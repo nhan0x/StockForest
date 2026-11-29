@@ -21,5 +21,9 @@ mockup/storage/framework/cache/data/
 mockup/storage/framework/sessions/
 mockup/storage/framework/views/
 
-# File > 100MB (vượt giới hạn GitHub)
-Video/Huong_dan_su_dung_StockForest.mp4
+# Video: không đẩy lên git
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
