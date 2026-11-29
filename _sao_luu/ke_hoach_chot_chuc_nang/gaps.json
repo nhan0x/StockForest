@@ -1,0 +1,403 @@
+{
+ "gaps": [
+  {
+   "screen": "Toàn app (nền dữ liệu)",
+   "gap": "There is no shared state. Each page keeps its own session keys over immutable seed arrays, and records join on product NAME rather than product key. Stock, variance, stats and badges cannot follow user actions. This is the prerequisite for most gaps below.",
+   "evidence": "SoKho::dong reads only DuLieuMau::soKho, so_kho.them and DeXuatMau. BangChenhTon::dong, TomTatBangChenh and DuyetDieuChinh::deXuat read DuLieuMau::kiem2511. Name joins: SoKho:90 filter, DoiChieuSalework::ngoaiFile/theoSanPham, BangChenhTon::chiTietTheoKhu, PhienInDon action (stores 'san_pham' => ten).",
+   "what_complete_looks_like": "One session-backed store (see proposal) holds all mutable records, keyed by product key. Every screen reads from it. Stock, variance, daily stats and badges are computed, never stored. One global reset restores a coherent seed.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Toàn app (người dùng và thời gian)",
+   "gap": "Only two identities exist (Admin, NV Kho 1). A recount assigned to NV Kho 2 can never be opened. A proposal made by Admin (DC-003, or any sent while Admin) can never be approved. Timestamps mix real now() with fixed 27/11.",
+   "evidence": "SoKho::nguoiHienTai and DemKho::nguoiHienTai return only 'Admin' or 'NV Kho 1'; DuyetDieuChinh::NGUOI_DANG_XEM='Admin'; BangChenhTon 'Người đếm lại' offers NV Kho 2. now() is used in PhienInDon, DeXuatMau::them, DoiChieu::soSanh, SoKho and DemKho; LichSuSua::ghi hard-codes 2026-11-27.",
+   "what_complete_looks_like": "Top bar user switch with Admin, Admin 2, NV Kho 1 and NV Kho 2, read from the account list. Every record stores the actual user. Self-approval compares user ids. A sample clock fixes the date to 27/11 and never runs earlier than the latest seed event.",
+   "priority": "must",
+   "needs_business_decision": "Is there a second approver in reality? Default: add a sample 'Admin 2' and keep the no-self-approval rule."
+  },
+  {
+   "screen": "Toàn app (Làm lại bản mẫu)",
+   "gap": "Reset is per page, partial and unguarded. Staff can wipe the day lock, the export confirmation and all approvals. Edit history is never cleared, so it can describe approvals that no longer exist.",
+   "evidence": "lamLai has no role check in PhienInDon, DoiChieuSalework, SoKho (calls DeXuatMau::lamLai) and DemKho. qt_lich_su is written by LichSuSua::ghi and never forgotten. SoKho reset does not dispatch refresh-sidebar.",
+   "what_complete_looks_like": "A single 'Làm lại toàn bộ dữ liệu mẫu' in the top bar, clearly labelled as a demo tool outside role permissions, with a confirmation. It forgets the one root key and refreshes the sidebar. Per-page reset buttons are removed.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Toàn app (validation)",
+   "gap": "Built-in validation errors show in English under APP_LOCALE=vi. This affects the out-of-file rows, paste codes, mismatch reason, ledger entry and proposal forms, in/out movements, recount request, variance reason (requiredIf), open round, rejection reason, product edit and add account.",
+   "evidence": "No lang/ directory in mockup. vendor/laravel/framework/.../Translation/lang contains only en. APP_FALLBACK_LOCALE=en. Custom validationMessages exist only for the two file uploads, the barcode and username regex, and the blank-lines checkbox.",
+   "what_complete_looks_like": "lang/vi/validation.php covering required, required_if, integer, min, max, accepted and regex, with Vietnamese attribute names. One test asserts a Vietnamese required message.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Toàn app (giai đoạn, nhãn nháp, test)",
+   "gap": "GĐ2 and GĐ3 badges and phase empty states remain. Draft and assumption wording ('chờ bạn xác nhận', 'Bản mẫu giữ nguyên số cũ', 'chưa lưu mã nào') will be false once functions work. The feature test pins current seed behaviour.",
+   "evidence": "HangHoan::getNavigationBadge 'GĐ2' and EmptyState; BaoCaoThang 'GĐ3'; MaTranQuyen description; BangChenhTon ghi_chu_trang_thai; VanDon notification. Tests assert 94 and 96 codes, 'Chưa xác nhận', and call lamLai on PhienInDon.",
+   "what_complete_looks_like": "No phase badge or placeholder. Keep the 'Dữ liệu mẫu' badge and short honest notes only where something is still simulated (files are not read, the skill send is simulated). Open business assumptions appear as small 'Giả định' hints. Tests are updated and extended for each cross-screen flow.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Phiên in đơn",
+   "gap": "Exactly one print session of one day is hard-coded across the app.",
+   "evidence": "phieuSalework rows are all 'Phiên 1'/2711-P1; table heading uses lanGui->first(); PhienInDonThongKeNgay has only p1_shopee and p1_tiktok columns and reads ngay2711 instead of the slips; KHOA_PHIEN='phieu_xuat_2711'; VanDon sets 'phien'=>'Phiên 1'; HomNayViecCanLam says 'Phiếu xuất Phiên 1'.",
+   "what_complete_looks_like": "A session collection per day with day and session selector. Each session has its own slips, waybills, status and confirmation. Stats columns are generated per session and computed from slip lines. 27/11 P1 keeps the 94 orders and 122 units. A clearly illustrative P2 can be added, and 26/11 is seeded as a confirmed, locked day.",
+   "priority": "must",
+   "needs_business_decision": "May the draft include an invented second session? Default: yes, labelled 'minh hoạ', and absent until the user presses the simulate button, so the real 27/11 totals stay intact."
+  },
+  {
+   "screen": "Phiên in đơn",
+   "gap": "The skill send, the core intended flow, cannot be seen or triggered. 'Không chạy skill? Lập từ file' deletes the upload and creates nothing. Slips have no per-slip detail view.",
+   "evidence": "lanGuiTuSkill is static; the napFile action only calls delete() and notifies; the table has no recordActions.",
+   "what_complete_looks_like": "'Giả lập skill gửi' with a JSON preview, sent per channel and merged by session code, adding slips and waybills. A repeated slip code is rejected with a message. 'Lập từ file' creates a canned session flagged 'Từ file' for a day without skill data. Each slip has a 'Chi tiết' modal with product lines.",
+   "priority": "must",
+   "needs_business_decision": "What are the JSON fields and who creates the shared session code? Default: ma_phien, ngay, kenh, and phieu[] with ma, gio, so_don, dong {salework_code: qty} and van_don[]."
+  },
+  {
+   "screen": "Phiên in đơn → Sổ kho",
+   "gap": "Export confirmation adds no ledger lines and deducts nothing. The seed ledger already holds 'Xuất đơn' lines for the still unconfirmed session.",
+   "evidence": "The xacNhan action only does session()->put(KHOA_PHIEN). soKho rows 1-3 are u50 -37, u30 -32, g100 -12 at 27/11 10:10. HomNayViecCanLam says 'Chưa xác nhận nên chưa trừ tồn'.",
+   "what_complete_looks_like": "Remove the three seed lines. Confirming P1 appends 9 'Xuất đơn' lines totalling -122, plus lines for out-of-file items, each linked to the session. Products with tru_ton=false are skipped. A second confirmation is impossible. Ledger, stock, Đối chiếu, Hôm nay and the report update.",
+   "priority": "must",
+   "needs_business_decision": "Which ledger type and area for each out-of-file reason? Default: Quà không hiện = 'Quà bổ sung'; Bù hàng = a new type 'Bù hàng'; hỏa tốc and ngoài sàn = 'Xuất đơn'; all from area A."
+  },
+  {
+   "screen": "Phiên in đơn",
+   "gap": "After confirmation nothing can be added or corrected. A late gift or a hỏa tốc code is impossible without a reset. The out-of-file code check only knows the seed codes.",
+   "evidence": "xacNhan is visible only while phieuXuat() is null; VanDon::loiMaKhaiTay checks DuLieuMau::vanDon() only.",
+   "what_complete_looks_like": "'Thêm hàng bổ sung' appends items, ledger lines and codes. 'Huỷ xác nhận' (Admin, with reason) appends reversing lines and never deletes. Both respect the day lock and write history. The duplicate check uses the whole waybill store.",
+   "priority": "must",
+   "needs_business_decision": "Who may undo a confirmation? Default: Admin only, reason required, by reversing lines."
+  },
+  {
+   "screen": "Phiên in đơn (Thống kê ngày)",
+   "gap": "Daily stats ignore out-of-file items and hand-entered orders, ignore the vao_thong_ke flag, and never show Mineoki even with 'Hiện cả sản phẩm bằng 0'.",
+   "evidence": "PhienInDonThongKeNgay::dong maps ngay2711, which has 13 rows and no mineoki; mineoki has vao_thong_ke=true in sanPham().",
+   "what_complete_looks_like": "Rows come from catalogue products with vao_thong_ke. Columns are per session Shopee and TikTok, then HT, ngoài sàn, other additions, and Tổng. The total follows every confirmation.",
+   "priority": "should",
+   "needs_business_decision": "Do gifts and replacements count in order statistics? Default: HT and NS count; gifts and replacements sit in a separate 'Bổ sung' column excluded from the order total."
+  },
+  {
+   "screen": "Vận đơn",
+   "gap": "'Dán mã hàng loạt' classifies codes and saves nothing.",
+   "evidence": "VanDon header action ends with the notification 'Bản phác thảo: chưa lưu mã nào.'; modal description says the same.",
+   "what_complete_looks_like": "A two-step modal: check, then 'Lưu N mã hợp lệ', with a session selector. Carrier and channel come from the prefix, or are chosen. Saved codes appear in tabs, counts, search and duplicate detection, with who and when. Invalid and duplicate codes are listed and not saved.",
+   "priority": "must",
+   "needs_business_decision": "Real formats and prefix mapping? Default: keep the fake regexes, plus a GHN sample prefix. The analysis lists 85/86 J&T, TT BEST, SP Shopee Express, GY/G8 GHN, 25 hỏa tốc."
+  },
+  {
+   "screen": "Vận đơn",
+   "gap": "Status is frozen at 'Đã in nhãn' or 'Khai tay'. There is no per-code detail or history and no way to mark a wrong code.",
+   "evidence": "vanDon() sets a constant trang_thai; the table has no recordActions.",
+   "what_complete_looks_like": "Statuses driven by Hàng bom, huỷ, hoàn (Đã in, Đã quét bàn giao, Huỷ, Bom/Hoàn về, Đã kiểm nhận). Status filter, a timeline modal per code, and 'Đánh dấu in lỗi / chưa đi' with reason. Nothing is deleted. Carrier tabs include any new carrier.",
+   "priority": "must",
+   "needs_business_decision": "Is the status chain right, and what does the sheet tab 'Bắn đơn' mean (analysis question 7)? Default: the chain above, shown as 'Giả định'."
+  },
+  {
+   "screen": "Đối chiếu Salework",
+   "gap": "The day lock is not enforced. Anyone, including staff, can re-compare or reset and clear the lock and reasons without a prompt. Phiên in đơn stays editable. The dialog promises edits with a reason, but no such function exists.",
+   "evidence": "soSanh() overwrites the 'doi_chieu' key without checking daChot(); lamLai has no check; PhienInDon never reads daChot(); chotNgay description says 'Sau khi chốt, sửa gì cũng phải ghi lý do.'",
+   "what_complete_looks_like": "A per-day lock enforced inside the store. When locked, upload, reason changes, confirm, supplement, undo and pasted codes for that day are disabled with an explanation. Admin has 'Mở khoá ngày' with a required reason. Lock and unlock record who and when, and go to history.",
+   "priority": "must",
+   "needs_business_decision": "May back-dated ledger lines be added to a locked day? Default: staff no; Admin yes with a required reason, shown as 'ghi sau chốt'. Counting and returns dated later stay open."
+  },
+  {
+   "screen": "Đối chiếu Salework",
+   "gap": "'Số đơn khớp mã vận đơn: 94 / 94' is fixed text, shown even before any file, in the mismatch scenario and on 26/11.",
+   "evidence": "DoiChieuSalework table()->description is a literal string.",
+   "what_complete_looks_like": "Computed per channel and per day: slip order counts against waybill counts, excluding manual and voided codes (Shopee 18/18, TikTok 76/76 = J&T 71 + BEST 5). It turns red with the difference when they differ.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Đối chiếu Salework",
+   "gap": "The 'Sổ kho' column is recomputed from skill figures plus extras and does not read the ledger. File name, time and who compared, gave reasons or locked are not shown or not stored. The sample toggle reverts to 'Có lệch' on every visit while the table keeps the saved result. Reasons cannot be edited and never reach history.",
+   "evidence": "theoSanPham so_kho = skill + them; soSanh stores ten_file and luc, which are never rendered; mount() always fills kich_ban 'lech'; ghiLyDo is hidden once a reason exists and does not call LichSuSua::ghi.",
+   "what_complete_looks_like": "The column sums that day's export-related ledger lines. A header line shows file, sample scenario, who and when. The toggle restores the saved scenario. 'Sửa lý do' works while unlocked, and compare, reason and lock are all logged. State is stored per day.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Đối chiếu Salework",
+   "gap": "A mismatch can only be explained, never resolved, and 26/11 is a bare 'no data' state.",
+   "evidence": "The only row actions are chiTiet and ghiLyDo; DateSelect offers '26/11' with no data.",
+   "what_complete_looks_like": "For 'Skill đọc sai' or 'Skill bỏ sót', an action 'Sửa theo file Excel' updates the slip and appends a ledger correction if already confirmed, keeping the old values. 26/11 shows a matched, locked sample day.",
+   "priority": "should",
+   "needs_business_decision": "When Excel and skill differ, may the app replace skill figures? Default: yes, only through an explicit action with a reason, with ledger correction lines."
+  },
+  {
+   "screen": "Hàng bom, huỷ, hoàn",
+   "gap": "The whole screen is a phase placeholder with a GĐ2 badge.",
+   "evidence": "HangHoan.php is only an EmptyState 'Giai đoạn 2'.",
+   "what_complete_looks_like": "Three tabs. (1) Quét bàn giao: enter or paste codes, sample time and user, duplicate and unknown warnings. (2) Đơn bom, huỷ: mark a code with type and reason; cancel before handover offers a reversal. (3) Kiểm hàng hoàn: queue, then per product good, damaged and missing quantities, which appends 'Hàng hoàn' lines and updates waybill status. Seed fake return cases, including one matching the 26/11 return lines (u50 +8, oil +1, NV Kho 2), with no customer data. The nav badge shows the number waiting for inspection.",
+   "priority": "must",
+   "needs_business_decision": "What happens to damaged returns, and are refund or complaint cases in scope (they hold customer usernames)? Default: only good units add stock; damaged units are recorded without a stock change, so nothing is subtracted twice; refund cases are excluded."
+  },
+  {
+   "screen": "Báo cáo tháng",
+   "gap": "The whole screen is a placeholder with a GĐ3 badge. The seed has far too little history to report on, and xuatTheoNgay is defined but unused.",
+   "evidence": "BaoCaoThang.php EmptyState 'Để giai đoạn 3'; soKho() has 12 rows; grep shows no caller of xuatTheoNgay.",
+   "what_complete_looks_like": "Month selector (11/2026). Per product: opening, in by type, out by type, adjustments, closing equal to the current stock function. Daily export totals by day, drill-down to ledger lines, and a counting-round variance summary. Seed daily export history (labelled sample) so no opening is negative; g330 needs at least 84 units of exports in the window because of the +2000 import. Optional CSV download.",
+   "priority": "must",
+   "needs_business_decision": "Which period and columns should replace 'TD XUẤT'? Default: from the 18/11 baseline, with the columns above. 27/11 shows ledger figures, not the hand total of 125."
+  },
+  {
+   "screen": "Sổ kho / tồn kho",
+   "gap": "No screen shows current stock per product, so the effect of exports, entries, returns and approvals is invisible.",
+   "evidence": "SoKho has only a transaction table; the only stock figures are kiem2511 ton_so on Admin pages.",
+   "what_complete_looks_like": "A 'Tồn kho' tab or page computed as the 25/11 closing balance plus later counted lines: opening, in, out, current, pending proposals, and drill-down. Hidden from staff. Totals only: per-area book stock cannot be derived from this data.",
+   "priority": "must",
+   "needs_business_decision": "May staff see current stock? Default: Admin only, to protect blind counting. Is a negative balance blocked? Default: warn, do not block."
+  },
+  {
+   "screen": "Sổ kho (đếm mù)",
+   "gap": "Staff see other people's pending and rejected proposals, which reveals variances during a blind count. Only sample-round proposals are hidden. The pending callout and the 'Dòng ghi sai' options follow the same list.",
+   "evidence": "SoKho::dongTuDeXuat rejects only nguon===DOT_KIEM && status != approved. New ones get nguon 'Gửi từ Sổ kho' or 'Sửa cho dòng...'; DC-004 is also visible.",
+   "what_complete_looks_like": "Staff see only their own proposals (with status) plus approved adjustment lines allowed by the rule. The callout counts only what is visible. A test sends a proposal as Admin and asserts that staff do not see it.",
+   "priority": "must",
+   "needs_business_decision": "Should approved adjustments of an open round also be hidden from staff? Default: yes until the round closes; staff always see their own proposals."
+  },
+  {
+   "screen": "Sổ kho",
+   "gap": "Entries and proposals are not logged. Approved adjustments keep the proposal time and proposer. The corrected-line link is only text. Sorting ignores the year and any date is accepted, including locked or future days. The sidebar badge does not refresh after a proposal.",
+   "evidence": "No LichSuSua::ghi in SoKho; dongTuDeXuat uses tao_luc and nguoi; dong_goc is folded into the nguon string; the sort key is mmdd plus time; no dispatch('refresh-sidebar').",
+   "what_complete_looks_like": "An approval appends a real ledger line with approval time, approver and proposal id. Lines carry ISO timestamps, ref and dong_goc. Date limits and lock checks apply. All writes are logged and the badge refreshes.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Đếm kho theo khu → Bảng chênh",
+   "gap": "Count submissions never reach the variance table. Combo counts are never split and in/out movements are never applied.",
+   "evidence": "Only DemKho reads dem_kho.*. BangChenhTon::dong and TomTatBangChenh use kiem2511. DemKho::COMBO has no composition.",
+   "what_complete_looks_like": "Counts are submitted into the open round. The table computes counted = latest submission per area + movements after that area's count time + split combos. The 25/11 round is seeded as six submissions that reproduce current totals. The new round starts with 'Chưa đếm' rather than zero or a variance, and fills as areas are submitted. Table and summary cards use the same function. A one-click 'Điền số mẫu' fills areas.",
+   "priority": "must",
+   "needs_business_decision": "Combo composition, especially Combo 3 Yoneya, and cutoff handling? Default: Goi xả = gy+xy, Xả+Oil = xy+oil, Kem ủ+Oil = ku+oil; Combo 3 stays unsplit with a warning; only movements between an area's count time and the common cutoff apply."
+  },
+  {
+   "screen": "Bảng chênh → Đếm kho",
+   "gap": "Recount requests never reach the counting screen. They finish only through the fake button, which changes no number.",
+   "evidence": "qt_kiem.dem_lai is read only in BangChenhTon; da_nop is set only by giaLapDuDieuKien; the note says 'Bản mẫu giữ nguyên số cũ'.",
+   "what_complete_looks_like": "The assignee sees a blind task list on Đếm kho (product and area only) with a nav badge, enters the new count per product and area, and submits. A new attempt is appended without overwriting. The table shows the new value and Admin sees all attempts in the drill-down.",
+   "priority": "must",
+   "needs_business_decision": "Does a recount replace the old figure automatically? Default: the latest attempt is used and older ones are kept and visible to Admin."
+  },
+  {
+   "screen": "Đếm kho theo khu",
+   "gap": "No round is attached. State is keyed by role, so two roles can submit the same area separately and two staff would share drafts. Area D is prefilled with the 25/11 figures. Old attempts cannot be viewed, nothing is logged, closing a round locks nothing ('Bỏ dòng' included), and Hôm nay 'Đếm kho' never completes.",
+   "evidence": "khoaPhien uses VaiTro::hienTai(); VI_DU_KHU_D in duLieuBanDau; boDong has no closed check; HomNayViecCanLam dem_kho is hard-coded 'Cần xử lý'.",
+   "what_complete_looks_like": "A header names the open round and cutoff. Drafts are per user and round, with one official submission per area. The D example moves to an explicit 'Xem ví dụ'. Closed or absent rounds are read-only with an empty state. Submissions and movements are logged, and Hôm nay shows 'n/6 khu'. Blind counting is kept.",
+   "priority": "must",
+   "needs_business_decision": "One counter per area, and when are B and C counted (the two paper documents disagree)? Default: whoever submits first owns the area; a free count time per area."
+  },
+  {
+   "screen": "Bảng chênh tồn",
+   "gap": "Close conditions are fake flags with invented evidence, satisfied by 'Giả lập đủ điều kiện chốt'. The draft export slip of 25/11 18:41 and the one-ended Xịt 40ml transfer exist nowhere, and the app's own transfer form cannot create a one-ended transfer.",
+   "evidence": "dieuKienChot reads qt_kiem.phieu_ok and chuyen_ok with literal text; SoKho::them with tachChuyenKhu always writes two rows.",
+   "what_complete_looks_like": "Seed a real draft supplementary export (with 'Xác nhận' or 'Huỷ') and a real incomplete transfer line (with 'Ghi đầu còn lại'). Conditions are derived from the store and link to the fixing action; the area condition lists unsubmitted areas and pending recounts. Remove the simulate button.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Bảng chênh tồn",
+   "gap": "'Mở đợt kiểm' stores only a name and time, discards the selected areas, allows only one new round, and the table stays on 25/11. Closing locks only this page's row actions.",
+   "evidence": "moDotKiem puts qt_kiem.dot_moi {ten, moc}; the notification says the table is still 25/11; da_chot is not read by DemKho, SoKho or DuyetDieuChinh.",
+   "what_complete_looks_like": "A list of rounds with a selector. Opening creates a round with chosen areas, cutoff and a book-stock snapshot from the ledger, and it feeds Đếm kho. Closing freezes counts, movements, recounts and reasons, and is logged.",
+   "priority": "must",
+   "needs_business_decision": "May several rounds be open, and can pending proposals be approved after closing? Default: one open round at a time (25/11 must close first); approvals remain allowed."
+  },
+  {
+   "screen": "Bảng chênh tồn",
+   "gap": "A variance cannot be turned into a proposal. Only the three seed proposals link to rows, so ku +40, g330 -96 and u10 +5 can never be proposed from here. The drill-down shows only seed ledger rows. A recorded reason cannot be edited.",
+   "evidence": "Row actions are chiTietKhu, yeuCauDemLai and ghiLyDo; deXuat is filtered by nguon===DOT_KIEM and keyBy('khoa'); giaoDich collects DuLieuMau::soKho(); ghiLyDo is limited to two statuses.",
+   "what_complete_looks_like": "A row action 'Đề xuất điều chỉnh' prefilled with the remaining difference and round id. Several proposals per product are summed and shown. The drill-down uses the live ledger, split into before and after cutoff, plus submission history. Reasons are editable until close and logged.",
+   "priority": "must",
+   "needs_business_decision": "May Admin create one here when a second Admin must approve? Default: yes."
+  },
+  {
+   "screen": "Duyệt điều chỉnh tồn → Bảng chênh",
+   "gap": "Approval changes no stock figure. The preview 'Tồn x → y' uses the frozen 25/11 constant, ignoring later movements and earlier approvals.",
+   "evidence": "deXuat ton_truoc = kiem2511[khoa].ton_so; luuXuLy writes only qt_de_xuat. u50 shows 1970→1969 although the 26/11 return already makes stock 1978.",
+   "what_complete_looks_like": "Approval appends an adjustment line. The preview uses live stock and the preview of other pending items updates. The variance table keeps the cutoff Tồn sổ and Chênh, adds 'Đã điều chỉnh' and 'Còn lệch', and the summary follows. The Tồn kho view and report change.",
+   "priority": "must",
+   "needs_business_decision": "Should approval rewrite the round's difference or leave it frozen? Default: frozen, with adjusted and remaining columns."
+  },
+  {
+   "screen": "Duyệt điều chỉnh tồn",
+   "gap": "The area and the corrected source line are not shown, and a proposer cannot withdraw a mistaken proposal.",
+   "evidence": "'khu' exists in DeXuatMau but has no column; no withdraw action; this page is Admin only.",
+   "what_complete_looks_like": "Add an Khu column and a detail modal with source links. 'Rút đề xuất' for the proposer while pending, from Sổ kho, adds the status 'Đã rút' and a history entry.",
+   "priority": "should",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Sản phẩm và combo",
+   "gap": "Product edits affect nothing else. The notification says so.",
+   "evidence": "Only SanPhamVaCombo reads qt_san_pham; every other screen calls DuLieuMau::sanPham, ten or chonSanPham.",
+   "what_complete_looks_like": "One catalogue accessor is used by all selects, labels, counting fieldsets, filters, slip matching (Salework code) and both flags. Renaming updates all screens because records store keys. History keeps the name at the time of the change. Remove the disclaimer.",
+   "priority": "must",
+   "needs_business_decision": "Do cups and accessories deduct stock? Default: tru_ton=true, shown as 'Giả định'."
+  },
+  {
+   "screen": "Sản phẩm và combo",
+   "gap": "Products cannot be added or deactivated. Combos are read-only, their notes are not shown, their names differ from Đếm kho and their component names ignore catalogue edits.",
+   "evidence": "No create action; BangCombo is static with an unused ghi_chu; 'Cặp gội xả' vs DemKho::COMBO 'Gội xả Yoneya'.",
+   "what_complete_looks_like": "'Thêm sản phẩm' and 'Ngừng dùng' (never delete). Combos live in the store with edit components, confirm, reason and history. Đếm kho and the split calculation use the same combos. A new product can be assigned to counting areas. Mineoki, which is in no area, is either added or explicitly marked not counted.",
+   "priority": "should",
+   "needs_business_decision": "Which area holds Mineoki, and what is in Combo 3? Default: Mineoki added to area A; Combo 3 components stay empty until entered."
+  },
+  {
+   "screen": "Tài khoản và quyền",
+   "gap": "New accounts appear nowhere else. There is no edit, lock or role change. 'Hoạt động gần nhất' is static.",
+   "evidence": "qt_tai_khoan is read only by this page; recount assignee and history user filter are hard-coded; no recordActions.",
+   "what_complete_looks_like": "Accounts are in the store and drive the user switcher, assignee select and history filter. Edit, lock and unlock with guards (not yourself, not the last Admin). Last activity comes from history. No passwords.",
+   "priority": "should",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Tài khoản và quyền (ma trận)",
+   "gap": "The permission matrix is static text, labelled as awaiting confirmation, and omits the new functions. Real checks are scattered, and some behaviour contradicts it (staff can clear a day lock).",
+   "evidence": "MaTranQuyen::dong literals; checks use VaiTro::laAdmin() per page.",
+   "what_complete_looks_like": "One permission table in code drives both the matrix and the store checks. It adds rows for returns, day unlock, undoing an export, viewing stock and the report. The group column is shown.",
+   "priority": "should",
+   "needs_business_decision": "Confirm the matrix. Default: keep the current rows; unlock, undo export, stock and report are Admin only; returns are open to both roles."
+  },
+  {
+   "screen": "Lịch sử sửa",
+   "gap": "Only product edits, account adds, variance reason, round close and approve or reject are logged. 'Sổ kho' and 'Thống kê ngày' are filter options that nothing ever writes. Staff actions never appear, and the user filter is fixed.",
+   "evidence": "LichSuSua::ghi callers: BangChenhTon (2), DuyetDieuChinh, SanPhamVaCombo, TaiKhoanVaQuyen.",
+   "what_complete_looks_like": "Every store mutation logs time, actual user, object type, object, field, old, new and reason, adding types such as Phiên in, Vận đơn, Đối chiếu and Hàng hoàn. Filters are built from data, with sample seed entries that match seed records.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Hôm nay",
+   "gap": "Figures and tasks are partly fixed: orders and units come from seed arrays, the task names one session and one round, 'Đếm kho' never completes, and nothing covers returns or recounts. Task details show only on hover, so they are invisible on a phone.",
+   "evidence": "HomNaySoLieu uses phieuSalework and ngay2711; HomNayViecCanLam keys and strings are literal; chi_tiet is only a tooltip.",
+   "what_complete_looks_like": "All cards and tasks derive from the store: all of today's sessions, unconfirmed count, reconciliation per day, open round progress, recounts assigned to the current user, pending proposals and returns waiting. The detail text is visible under each task.",
+   "priority": "must",
+   "needs_business_decision": ""
+  },
+  {
+   "screen": "Đếm kho / phiếu giấy và mất mạng",
+   "gap": "The analysis mentions offline counting, paper back-entry with the real count time, QR on sealed cartons and the 9h/13h board. None is a current screen. Only manual count time exists.",
+   "evidence": "Phan_tich_chuc_nang_app.md sections 3.4 and 5; no such controls in DemKho.",
+   "what_complete_looks_like": "Not needed to close the current screens. Paper back-entry can be a small 'Nhập bù từ phiếu giấy' flag on submission. Offline sync, QR and the 9h/13h board are listed as out of the draft without any phase wording in the UI.",
+   "priority": "later",
+   "needs_business_decision": "Are offline counting, carton QR or the 9h/13h board wanted in this closing round? Default: no."
+  }
+ ],
+ "state_map": [
+  {
+   "session_key": "vai_tro",
+   "written_by": "routes/web.php GET /vai-tro/{admin|nhan-vien}",
+   "read_by": "VaiTro::hienTai, used by canAccess, action visibility, actor names and DemKho::khoaPhien",
+   "shape": "string 'admin' (default) | 'nhan-vien'"
+  },
+  {
+   "session_key": "phieu_xuat_2711",
+   "written_by": "PhienInDon xacNhan (put); PhienInDon lamLai (forget, any role)",
+   "read_by": "PhienInDon (callouts, extras list, button); VanDon::danhSach (manual codes); DoiChieuSalework::ngoaiFile, theoSanPham, daXacNhanXuat; HomNayViecCanLam; feature test. Not read by SoKho or BangChenhTon",
+   "shape": "{nguoi, luc:'d/m H:i', so_salework:int, so_ngoai_file:int, ngoai_file:[{san_pham: NAME, so_luong:int, ly_do, ma_van_don:?string}]} or absent"
+  },
+  {
+   "session_key": "doi_chieu (nested .ly_do.{ma}, .da_chot)",
+   "written_by": "DoiChieuSalework soSanh (overwrites the whole key, ignores the lock), ghiLyDo, chotNgay; lamLai forgets",
+   "read_by": "DoiChieuSalework (including nav badge); HomNaySoLieu; HomNayViecCanLam. Not read by PhienInDon, SoKho or VanDon",
+   "shape": "{ten_file (never shown), kich_ban:'lech'|'khop', luc (never shown), ly_do:{maPhieu:string}, da_chot:bool}"
+  },
+  {
+   "session_key": "so_kho.stt, so_kho.them",
+   "written_by": "SoKho::them (ghiButToan); SoKho lamLai forgets so_kho",
+   "read_by": "SoKho::dong only",
+   "shape": "stt:int; them:{'moi-N' or 'moi-N-ra'/'-vao': {ngay:'d/m', gio, loai, san_pham: NAME, so_luong:signed int, tu_khu, den_khu, ly_do, nguoi, trang_thai:'Đã ghi', ghi_chu_khu?}}"
+  },
+  {
+   "session_key": "de_xuat_moi",
+   "written_by": "DeXuatMau::them (SoKho 'Đề xuất điều chỉnh'); DeXuatMau::lamLai forgets (SoKho and DuyetDieuChinh resets)",
+   "read_by": "DeXuatMau::tatCa, which feeds SoKho, DuyetDieuChinh (table and badge), BangChenhTon (only nguon 'Đợt kiểm 25/11') and HomNayViecCanLam",
+   "shape": "{id>=6: positional [tao_luc 'd/m H:i', sap_xep 'Y-m-d H:i', nguoi, khoa, so_luong signed, nguon, ly_do, trang_thai, null, khu]}"
+  },
+  {
+   "session_key": "qt_de_xuat.{id}",
+   "written_by": "DuyetDieuChinh::luuXuLy; cleared by DeXuatMau::lamLai",
+   "read_by": "DeXuatMau::tatCa (status overlay), so the same readers as de_xuat_moi",
+   "shape": "{trang_thai:'Đã duyệt'|'Từ chối', xu_ly:string}; no approval time or approver field"
+  },
+  {
+   "session_key": "qt_kiem (.dem_lai, .ly_do, .phieu_ok, .chuyen_ok, .da_chot, .dot_moi)",
+   "written_by": "BangChenhTon: yeuCauDemLai, ghiLyDo, giaLapDuDieuKien, moDotKiem, chotDotKiem; its lamLai forgets",
+   "read_by": "BangChenhTon; HomNaySoLieu (da_chot through daChot, dot_moi.ten); HomNayViecCanLam (daChot). Never read by DemKho",
+   "shape": "{dem_lai:{khoa:{khu:[], nguoi, da_nop:bool}}, ly_do:{khoa:{loai, ghi_chu}}, phieu_ok:bool, chuyen_ok:bool, da_chot:bool, dot_moi:{ten, moc}} (selected areas are discarded)"
+  },
+  {
+   "session_key": "qt_san_pham.{khoa}",
+   "written_by": "SanPhamVaCombo sua; its lamLai forgets",
+   "read_by": "SanPhamVaCombo::dong only",
+   "shape": "{ten, ngan, barcode, ma_salework:?string, vao_thong_ke:bool, tru_ton:bool}"
+  },
+  {
+   "session_key": "qt_tai_khoan",
+   "written_by": "TaiKhoanVaQuyen themTaiKhoan (push); its lamLai forgets",
+   "read_by": "TaiKhoanVaQuyen::dong only",
+   "shape": "list of {ten, dang_nhap, vai_tro, trang_thai, gan_nhat:null}"
+  },
+  {
+   "session_key": "qt_lich_su",
+   "written_by": "LichSuSua::ghi, called from BangChenhTon (reason, close), DuyetDieuChinh, SanPhamVaCombo, TaiKhoanVaQuyen. Never forgotten",
+   "read_by": "LichSuSua::dong",
+   "shape": "list of positional [luc '2026-11-27 H:i:s', nguoi, loai, doi_tuong, truong, cu, moi, ly_do]"
+  },
+  {
+   "session_key": "dem_kho.{role}.nhap",
+   "written_by": "DemKho::dehydrate on every request; DemKho lamLai forgets all of dem_kho",
+   "read_by": "DemKho::mount",
+   "shape": "{A..F:{gio, <sp>:{thung:?string, le:?string}, combo (A only):{kem_u_oil, combo_3, xa_oil, goi_xa}}}"
+  },
+  {
+   "session_key": "dem_kho.{role}.nop.{khu}",
+   "written_by": "DemKho nopKhu action; forgotten by demLai",
+   "read_by": "DemKho only (daNop, trangThaiKhu, tab badge)",
+   "shape": "{lan:int, nguoi, luc_nop:'H:i', so_dem: raw form data of the area}"
+  },
+  {
+   "session_key": "dem_kho.{role}.lich_su.{khu}",
+   "written_by": "DemKho demLai action",
+   "read_by": "DemKho::lanDem (count only; contents never shown)",
+   "shape": "list of earlier nop records"
+  },
+  {
+   "session_key": "dem_kho.ra_vao, dem_kho.stt",
+   "written_by": "DemKho ghiRaVao and boDong (shared across roles)",
+   "read_by": "DemKho table only",
+   "shape": "ra_vao:{'rv-N':{gio, khu, san_pham: NAME, so_luong:signed, nguoi}}; stt:int"
+  }
+ ],
+ "sample_data_inconsistencies": [
+  "Sổ kho seed already has 'Xuất đơn' lines dated 27/11 10:10 by NV Kho 1, while Phiên in đơn is unconfirmed and Hôm nay says 'Chưa xác nhận nên chưa trừ tồn' (DuLieuMau::soKho rows 1-3).",
+  "Those seed export lines cover only 3 products (u50 -37, u30 -32, g100 -12 = 81). The session has 9 products totalling 122; oil, u10, x120, x40, g330 and x100 have no export line.",
+  "Ủ 30ml: ledger -32 versus 31 on slips, in the confirm modal, in daily stats and in the Đối chiếu 'Sổ kho' column (ngay2711 so_kho=32, sw=7+24). This mirrors the real XUẤT discrepancy but is shown with no explanation. With export-by-confirmation the ledger should be -31.",
+  "Three different 27/11 totals exist: 122 (skill slips), 123 (ngay2711 so_kho column) and 125 (tk_tong and xuatTheoNgay['27/11'], including +1 u30 and 2 Gội Yoneya HT). The tk_*, ngay2711 so_kho and xuatTheoNgay data are unused now, but a month report must not mix them with 122.",
+  "The 2 Gội Yoneya hỏa tốc (ngay2711 tk_ht) have no waybill, no out-of-file item and no ledger line; the Hoả tốc tab starts at 0.",
+  "Đối chiếu description '94 / 94' is literal. It would be wrong on 26/11 and does not reflect added or manual codes.",
+  "Waybill 'Giờ thêm' runs 09:05-09:54 (sprintf with 5 + i%50), while the skill sends that carry the 18 and 76 codes arrived at 09:30 and 09:31.",
+  "Real now() is used for confirmation, comparison, proposals, ledger time and counts. A line created before 10:10 sorts below 'later' seed events, and on another real day proposals and confirmations carry a date that is not 27/11.",
+  "Approval previews use end-of-25/11 stock although 26/11 lines exist: u50 shows 1970 although 26/11 return +8 gives 1978; oil shows 964 although +1 gives 965 (964 only after confirming P1). g100 1.744-style frozen figure 2744 should be 2743 before P1 and 2731 after; x100 1505 should be 1504 before and 1492 after.",
+  "Expected current stock after confirming P1 with the seed 26/11 lines (a check for the store): oil 964, u50 1941, u30 4295, u10 1484, x120 1012, x40 1534, g330 1905, g100 2731, x100 1492.",
+  "Variance close condition cites a draft export 'xuất bổ sung 25/11 18:41' that appears on no screen and in no data.",
+  "Variance close condition cites a Xịt 40ml transfer out of D without an entry into A. No such ledger line exists (the only transfer is u50 D→A, both ends), and the transfer form cannot create a one-ended one.",
+  "'Đủ 6 khu, từ A đến F' is shown as met although the counting screen has no submissions and area D there is only a prefilled draft.",
+  "Area D prefill on Đếm kho (17:11, 8 of 9 lines) equals the 25/11 D column while the screen presents it as an in-progress, unsubmitted count; it also shows past figures to a blind counter.",
+  "Combo names and keys differ: DemKho 'Gội xả Yoneya' (goi_xa) versus BangCombo 'Cặp gội xả' (goi-xa). DemKho counts 'Combo 3 Yoneya', whose composition is unknown, so it cannot be split. DC-003 says Gội Yoneya +1 came 'sau khi cộng khu B và tách combo' although the combo column for gy is 0.",
+  "Mineoki has vao_thong_ke=true and tru_ton=true but is absent from daily stats (ngay2711), from every counting area and from the 25/11 round.",
+  "The ledger has no export lines before 27/11 (nothing on 18-26/11, including the 25/11 session behind the count), while xuatTheoNgay reports 293 to 565 units a day. With only the +2000 g330 import and -2 damage in the window, a back-calculated g330 opening is -84, so seeded history needs at least 84 units of g330 exports.",
+  "xuatTheoNgay skips 22/11 (a Sunday) and also Tuesday 24/11 with no explanation.",
+  "History seed shows oil area B 'Số đếm 5 → 50' as an edit, while the counting screen states that submitted numbers are never overwritten, only recounted. It should be presented as a second attempt.",
+  "History has samples for DC-004 and DC-005, but nothing for the ledger import, transfer, damage or Shopee shipment lines. Types 'Thống kê ngày' and (for new actions) 'Sổ kho' are never written.",
+  "Account 'Hoạt động gần nhất' (NV Kho 1 27/11 10:10) depends on the seed export lines that should be removed; derive it from history.",
+  "Numbers that DO agree and must be preserved: slip orders 18+20+56 = 94; slip units 28+21+73 = 122 (each product matches dongPhieu); waybills 18 + 71 + 5 = 94; all area columns reproduce the 25/11 totals and the D examples evaluate exactly; summary 3/13 matched, 7 over +54, 3 short -98, 3 large (u10, g330, ku)."
+ ],
+ "shared_store_proposal": "PRINCIPLES\n1. One session root key 'sf' = {v:1, ...}, lazily seeded on first read from pure seed classes. Reset = session()->forget('sf') (also forget old keys), then dispatch refresh-sidebar.\n2. config/session.php serialization is 'json': store only arrays and scalars. No Carbon, Collection, enum or DTO objects. Return Collections from read methods only.\n3. Records reference products by key ('u30'), never by name. Names resolve at render time through DanhMuc.\n4. Derived values are never stored: stock, variance, daily stats, reconciliation results, order/code match, badges, tasks, report, last activity.\n5. The ledger is append-only. Corrections are new lines with dong_goc or ref.\n6. Every write goes through a store method. Each method checks permission (Quyen) and lock (day or round), mutates, and calls NhatKy::ghi. A refusal throws LoiNghiepVu(string vietnameseMessage); pages catch it, show a notification and halt. UI visibility reuses the same predicates.\n7. Timestamps are ISO 'Y-m-d H:i'. Format at render time.\n8. IDs come from sf.stt.{type} counters.\nKeep the existing static-class style, under app/Support/Kho/. DuLieuMau stays as the immutable seed (split into DuLieuMau plus LichSuMau for the history if large). Move all business logic out of Page statics: VanDon::danhSach, DoiChieuSalework::phieu and theoSanPham, SoKho::dong, BangChenhTon::dong, DuyetDieuChinh::deXuat, PhienInDon::phieuXuat. DeXuatMau is folded into DeXuat.\n\nCLASSES, SHAPES, OPERATIONS\nKhoTam (root): lay(path), dat(path,val), them(path,row), soMoi(type), lamLai().\nDongHo: bayGio() returns '2026-11-27 H:i' = max(real VN time of day, latest recorded time that day + 1 minute); homNay().\nNguoiDung + Quyen: sf.nguoi_dung {id:{ten, vai_tro:'admin'|'nhan-vien', trang_thai}} with admin, admin2, nvkho1, nvkho2. Current id stays in its own session key 'nguoi_dung' (keep 'vai_tro' derived so VaiTro and tests keep working). Ops: hienTai(), laAdmin(), them(), sua(), khoa(), coQuyen(action). The Quyen table also renders MaTranQuyen.\nDanhMuc: san_pham {key:{ten, ngan, barcode, ma_salework, vao_thong_ke, tru_ton, dang_dung}}; combo {id:{ten, thanh_phan:{sp:qty}, xac_nhan:bool}} with ids shared with DemKho; khu {A..F:{ten, mo_ta, san_pham:[]}}; don_vi {id:{ten, kenh, regex}}. Ops: sanPham(), ten(k), chon(), theoMaSalework(code), luu(k,data,lyDo), them(), ngungDung(), luuCombo(), tachCombo(counts) returns {theo_sp, chua_tach}.\nPhienIn: phien {ma:'2711-P1':{ngay, so_tt, nguon:'skill'|'file', trang_thai:'cho_xac_nhan'|'da_xac_nhan'|'nhap', xac_nhan:?{nguoi,luc}, lan_gui:[{kenh,luc,so_phieu,so_don,so_van_don}]}}; phieu {maPhieu:{phien, kenh, gio, so_don, dong:{sp:qty}}}; bo_sung {id:{phien, sp, so_luong, ly_do_key:'qua'|'bu'|'hoa_toc'|'ngoai_san', ma_van_don, trang_thai, nguoi, luc}}. Ops: theoNgay(d), nhanTuSkill(payload) (merge by session code, reject a duplicate slip code, add waybills), lapTuFile(d), xacNhan(ma, boSung[]) (SoCai export lines with ref {loai:'phien', id}), themBoSung(), huyXacNhan(ma, lyDo) (reversing lines), suaTheoExcel(), thongKeNgay(d) returns per-product columns per session and channel plus ht, ns, bo_sung and tong.\nVanDonKho: {code:{ngay, phien, don_vi, kenh, nguon:'skill'|'dan'|'khai_tay', them_luc, nguoi, trang_thai, su_kien:[{luc,nguoi,tu,den,ghi_chu}]}}. Ops: danhSach(filter), kiemTra(block) (existing phanTich), them(codes, phien, don_vi?), kiemMaKhaiTay(), chuyenTrangThai(code,to,note), demTheoKenh(d). Manual codes are written here at confirm time instead of being derived on read.\nDoiChieuNgay: {ngay:{file:?{ten,kich_ban,luc,nguoi}, ly_do:{maPhieu:{loai,ghi_chu,nguoi,luc}}, chot:?{nguoi,luc}}}. Ops: napFile(), ketQua(d) (pure comparison of PhienIn slips and the canned Excel), theoSanPham(d) (ledger column from SoCai), khopMaDon(d), ghiLyDo(), chot(), moKhoa(lyDo), daKhoa(d). daKhoa is checked by PhienIn, VanDonKho, DoiChieuNgay and SoCai.\nSoCai: dong {id:{ngay, gio_ghi, loai, sp, so_luong(signed), tu_khu, den_khu, ly_do, nguoi, ref:?{loai:'phien'|'de_xuat'|'hoan'|'dot', id}, nhom_chuyen:?, dong_goc:?, ghi_sau_chot:bool}}; moc = {luc:'2026-11-25 23:59', ton:{sp: kiem2511.ton_so}}. ton(sp, toiLuc=null) = moc + sum(lines after moc), or moc - sum(lines between toiLuc and moc) for earlier dates. Transfers net to zero. A one-ended transfer is one line with nhom_chuyen and no partner, reported by chuyenThieuDau(). Seed lines up to the moc are history only, so the opening is back-calculated. Ops: loc(), ghi(), chuyenKhu(), ghiDauConLai(), ton(), baoCaoKy(tu,den). Draft supplementary exports belong to PhienIn (trang_thai 'nhap'), not the ledger. Do not compute per-area book stock.\nDeXuat: {id:{tao_luc, nguoi, sp, khu, so_luong, ly_do, dot:?id, dong_goc:?, trang_thai:'cho'|'duyet'|'tu_choi'|'rut', xu_ly:?{nguoi,luc,ghi_chu}, dong_so:?id}}. Ops: tao(), duyet(id) (no self-approval; SoCai::ghi with the approval time), tuChoi(), rut(), choDuyet(), nhinThayDuoc(user) for blind-count filtering (used by SoKho and all badges).\nDotKiem: {id:'2511':{ten, ngay, moc, khu:[], trang_thai:'mo'|'chot', ton_so:{sp:int} snapshot, nop:{khu:[{lan,nguoi,gio_dem,luc_nop,so_dem:{sp:{thung,le,tong}}, combo:{id:int}}]}, dem_lai:{id:{sp, khu, nguoi, trang_thai, yeu_cau_luc, ket_qua:?{tong,gio_dem,luc_nop}}}, ra_vao:{id:{gio,khu,sp,so_luong,nguoi}}, ly_do:{sp:{loai,ghi_chu,nguoi,luc}}, nhap:{userId:{khu:rawForm}}, chot:?{nguoi,luc}}}. Ops: dangMo(), mo(), luuNhap(), nopKhu(), yeuCauDemLai(), nopDemLai(), ghiRaVao(), boRaVao(), thucDem(id, sp) returns {theo_khu, combo, tong, du_khu:bool} (latest attempt per area, recount overriding that sp and area, plus movements between count time and cutoff, plus combo split), bangChenh(id) returns rows {ton_so, thuc_dem:?int, chenh:?int, lan_truoc (previous round), da_dieu_chinh, con_lech, trang_thai, de_xuat[]}, tomTat(id), dieuKienChot(id) (unsubmitted areas and recounts; draft exports; SoCai::chuyenThieuDau), chot(). Move tinhThung and tinhSoLe here. Seed 2511 with six submissions reproducing the kiem2511 columns. Its combo column (xy 7, oil 7) is seeded as 7 sets of 'xa_oil'. Seed lan_truoc from a previous_diff map for that first round.\nHoanHang: {id:{ma_van_don, loai:'bom'|'huy'|'hoan', ly_do, trang_thai:'cho_ve'|'cho_kiem'|'da_kiem', du_kien:{sp:qty}, kiem:?{dong:{sp:{dat,hong,thieu}}, nguoi, luc}, tao_luc}}. Ops: quetBanGiao(codes), danhDau(), nhanVe(), kiem(id, lines) (SoCai 'Hàng hoàn' for good units), choKiem().\nBaoCao (pure read): thang('2026-11') from SoCai::baoCaoKy, plus daily totals and round summaries.\nNhatKy: list of {id, luc, nguoi, loai, doi_tuong, truong, cu, moi, ly_do}. Ops: ghi(), loc(), hoatDongGanNhat(user). LichSuSua only renders it.\n\nSEED STATE (what the user sees first)\n- 26/11: confirmed, reconciled and locked sample day, with its returns matching the +8 u50 and +1 oil lines.\n- 27/11 P1: received and unconfirmed (94 orders, 122 units, 94 codes, times at or after 09:30). Remove ledger rows 1-3. Confirming gives -31 u30. An optional illustrative P2 arrives only through 'Giả lập skill gửi'.\n- Round 25/11: open, with real blockers (a draft supplementary export 25/11 18:41, and a one-ended x40 transfer D→A). Do not let the one-ended line or the draft alter the ton_so snapshot. Date them so they sit inside the moc balance, or exclude incomplete lines from ton().\n- DC-001..005 as today. DC-005 sits before the moc, so it must not be counted twice.\n- Returns: a few waiting for inspection, using separate fake codes dated before 27/11.\n- Daily export history for 19-26/11, labelled as sample, with g330 exports of at least 84 so no back-calculated opening is negative.\n\nBUILD ORDER\n(1) KhoTam, DongHo, NguoiDung/Quyen, DanhMuc, NhatKy, and lang/vi.\n(2) SoCai, PhienIn, VanDonKho, DoiChieuNgay.\n(3) DeXuat, DotKiem.\n(4) HoanHang, BaoCao, the stock view.\n(5) Hôm nay and badges.\n\nCROSS-SCREEN TESTS TO ADD\nConfirming writes -122 and changes stock. A locked day refuses every write. Pasted codes persist. A submission changes the variance table. A recount request appears for its assignee and its result updates the row. Approval changes stock but not the frozen cutoff difference. A rename shows on every screen. Staff see no one else's pending proposals. The counting screen never contains ton_so. A return inspection writes the ledger. The report closing balance equals SoCai::ton. Existing tests that assert 'Chưa xác nhận', 96 codes and per-page lamLai need updating.\n\nAUDIT NOTES\nThis audit was source reading only. Nothing in the project was changed, no tests or server were run, nothing was installed, and no skill was invoked. Paths: /Users/nguyenluke/Documents/StockForest/mockup/app, /Users/nguyenluke/Documents/StockForest/mockup/tests/Feature/BanPhacThaoTest.php and /Users/nguyenluke/Documents/StockForest/Resources/Phan_tich_chuc_nang_app.md. mockup/CLAUDE.md asks for Laravel Boost to be installed before app changes; nobody has approved that install, so whoever implements this should raise it with the user."
+}

@@ -1,0 +1,240 @@
+{
+ "tabs": [
+  {
+   "name": "Bom-Hủy (ĐƠN HÀNG)",
+   "purpose_vi": "Danh sách quét mã các đơn nằm trong luồng bom hoặc huỷ. Sheet chỉ lưu mã, giờ xử lý và đơn vị vận chuyển. Sheet không phân biệt bom, huỷ hay khách trả, không có sản phẩm, số lượng, tình trạng hàng hay việc nhập lại kho.",
+   "columns": [
+    "MÃ ĐƠN HÀNG (A)",
+    "NGÀY GIỜ XỬ LÝ (B)",
+    "MÃ2 (C = 2 ký tự đầu của mã)",
+    "ĐƠN VỊ (D, tra từ ĐVVC)",
+    "E-H: vùng phụ ghi rải rác, không phải cột dữ liệu chuẩn (E 11 ô, F-H 6-7 ô)"
+   ],
+   "category_values": "ĐƠN VỊ: Tiktok J&T 4.400; SHOPEE EXPRESS 2.432; Tiktok_BestExpress 1.057; #N/A 190; GHN 92; HỎA TỐC 20; VIETTEL POST 10; Ninja 1; LAZADA 1; lỗi hoặc trống 2. Vùng phụ E: 8 ô có chữ 'hoàn', 7 ô có chữ 'trả' (có thể cùng một ô).",
+   "volume": "8.205 dòng mã, không có mã trùng y hệt. 3.386 dòng mang ngày 30/12/1899. Dòng có ngày thật trải từ 12/2025 đến 27/11/2026, 87 ngày có quét, trung vị 28 kiện/ngày, cao nhất 244. Theo tháng: T9 447, T10 305, T11 520. Riêng 26/11 có 31, 27/11 có 86. Giờ ghi chủ yếu 9-11h và 14-17h.",
+   "formulas_or_flow": "B: IF(A=\"\",\"\",IF(B=\"\",NOW(),B)). C: LEFT(A,2). D: nếu C=\"25\" thì HỎA TỐC, ngược lại VLOOKUP sang 'ĐVVC'!A2:C14. Ô đếm B1 chỉ đếm B3:B988 trong ngày hôm nay. Mã trùng được tô bằng định dạng có điều kiện COUNTIF. Đối chiếu: 5.155/8.205 mã có trong Bắn đơn hoặc các tab lưu tháng. Trong 2.524 cặp có giờ ở cả hai nơi, khoảng cách từ giờ bắn đơn đến giờ ghi ở Bom-Hủy có trung vị 8,0 ngày, 10% dưới 1,6 ngày, 90% dưới 15,2 ngày (25 cặp bị âm). Từ 1/9: 19 ngày có quét kiện, 14 ngày có dòng nhập 'trả' ở QUẢN KHO, chỉ 9 ngày trùng nhau. Hai bên không có khoá nối.",
+   "confidence": "Cao về cột, công thức và số đếm. Trung bình về ý nghĩa 'giờ xử lý' (công thức NOW, nhiều khả năng là giờ quét hoặc dán, và quét theo đợt). Chưa biết 3.050 mã không khớp là loại mã gì."
+  },
+  {
+   "name": "CASE TRẢ HÀNG HOÀN TIỀN (ĐƠN HÀNG)",
+   "purpose_vi": "Sổ theo dõi hồ sơ trả hàng, hoàn tiền: khui hàng về, ghi sàn, shop, sản phẩm và tình trạng, rồi theo dõi khiếu nại với sàn và hạn xử lý.",
+   "columns": [
+    "NGÀY KHUI",
+    "TÊN NGƯỜI DÙNG (dữ liệu khách, chỉ 1 ô có dữ liệu)",
+    "MÃ ĐƠN TRẢ",
+    "MÃ VẬN ĐƠN / MÃ ĐƠN HÀNG",
+    "SÀN",
+    "ID ĐƠN",
+    "SHOP",
+    "SẢN PHẨM NHẬN VỀ",
+    "TÌNH TRẠNG SẢN PHẨM",
+    "TÌNH TRẠNG TỐ CÁO",
+    "HẠN XỬ LÝ",
+    "LÝ DO",
+    "M và N: không có tiêu đề (ghi chú tự do)"
+   ],
+   "category_values": "SÀN (list: TIKTOK, SHOPEE, trống): TikTok 26, Shopee 8, chữ 'trống' 69, còn lại bỏ trống. SHOP: MIDORI 100, LALA 22, YONEYA 9, HATOMUGI 6, SORA 1, MOSSY 1, '.' 36. TÌNH TRẠNG SẢN PHẨM (list): TRÁO HÀNG 62, ĐÃ DÙNG 1 PHẦN 42, NGUYÊN VẸN 24, BỂ 9, THIẾU SẢN PHẨM 2, '.' 37. TÌNH TRẠNG TỐ CÁO (list): KHÁNG NGHỊ THÀNH CÔNG 67, TRỐNG 46, DONE 26, ko thành công 20, CHỜ QUAY VIDEO 10, ĐANG KHIẾU NẠI 7. SẢN PHẨM NHẬN VỀ: list chữ gộp cả combo, nhiều nhất Ủ 30ml 37, Ủ 50ml 35, Ủ 10ml 20, Xịt 40ml 6; còn lại là combo hoặc Yoneya, Rose Oil, hàng tím.",
+   "volume": "176 dòng, trong đó 37 dòng giữ chỗ (sản phẩm là '.'), còn khoảng 139 hồ sơ có sản phẩm. NGÀY KHUI chỉ điền 46 dòng, từ 14/10/2025 đến 20/10/2026. HẠN XỬ LÝ 55 ô, LÝ DO 11 ô, MÃ ĐƠN TRẢ 135 ô.",
+   "formulas_or_flow": "Không có công thức, dùng danh sách chọn cho SÀN, SHOP, SẢN PHẨM, TÌNH TRẠNG, TỐ CÁO. HẠN XỬ LÝ được gõ bằng chữ kiểu số ngày hoặc giờ còn lại, không phải ngày giờ nên không tự đếm ngược. Cả 24 hồ sơ NGUYÊN VẸN đều ở trạng thái DONE. TRÁO HÀNG: 44 thành công, 12 không thành công. ĐÃ DÙNG 1 PHẦN: 21 thành công, 4 không thành công, 8 chờ quay video. BỂ: 2 thành công, 4 không thành công. Trong 11 ô LÝ DO, đếm theo từ khoá (có thể chồng nhau): nhóm đã dùng/tráo 4, nhóm video/khiếu nại 5, không khớp nhóm nào 2.",
+   "confidence": "Cao về cột, danh sách chọn và số đếm. Trung bình về thứ tự trạng thái khiếu nại (suy ra, sheet không có lịch sử)."
+  },
+  {
+   "name": "Bắn đơn (ĐƠN HÀNG)",
+   "purpose_vi": "Danh sách mã đã bắn trong tháng hiện tại. Mỗi mã được tự gán đơn vị vận chuyển. Đây là nguồn để đếm số đơn theo hãng.",
+   "columns": [
+    "MÃ ĐƠN HÀNG",
+    "NGÀY GIỜ XỬ LÝ",
+    "MÃ2",
+    "ĐƠN VỊ"
+   ],
+   "category_values": "Tháng 11 (5.882 dòng có giờ): Tiktok J&T 3.905; SHOPEE EXPRESS 1.214; Tiktok_BestExpress 648; GHN 40; VIETTEL POST 1; chưa phân loại 74 (trống 55, #N/A 19). Trong phần chưa phân loại, 45 mã đầu '26' dài 14 ký tự và 22 mã đầu 'VN' dài 15 ký tự.",
+   "volume": "7.232 mã theo ô đếm. 5.882 dòng có giờ, từ 3/11 đến 26/11 (16 ngày); 1.350 dòng không có giờ; 14 mã bị trùng.",
+   "formulas_or_flow": "C: LEFT(A,2). D ở phần đầu tab: nếu C=\"25\" thì HỎA TỐC, ngược lại IFERROR(VLOOKUP sang ĐVVC). Phần sau tab chỉ VLOOKUP. B là giá trị, trừ ô tiêu đề đếm COUNTA.",
+   "confidence": "Cao về số liệu. Chưa xác nhận 'bắn đơn' có nghĩa là đã bàn giao hay không."
+  },
+  {
+   "name": "Tab lưu tháng 2025-10 đến 2026-07, 'Chưa có ngày' (ẩn; xem kỹ 2025-10, 2025-11, 2026-05)",
+   "purpose_vi": "Bản lưu theo tháng của danh sách bắn đơn.",
+   "columns": [
+    "MÃ ĐƠN HÀNG",
+    "NGÀY GIỜ XỬ LÝ",
+    "MÃ2",
+    "ĐƠN VỊ"
+   ],
+   "category_values": "Ví dụ 2025-11: J&T 6.223; Shopee Express 4.291; BEST 918; HỎA TỐC 118; GHN 97; HỎA TỐC J&T 80; Viettel Post 6; Lazada 4; Chưa xác định 4. Hai tab 2026-06 và 2026-07 không có đơn vị.",
+   "volume": "Số mã duy nhất: T10/25 16.087; T11/25 11.741; T12/25 10.167; T1/26 8.152; T2/26 7.102; T3/26 9.922; T4/26 9.127; T5/26 17.413; T6/26 11.659; T7/26 12.013. Tab 2026-08 rỗng, bản tải về không có tab lưu T9 và T10/2026. 'Chưa có ngày' có 15.844 mã.",
+   "formulas_or_flow": "Không có công thức. Ở 2025-11, số dòng đủ 4 cột bằng số dòng chỉ có 2 cột (11.742 mỗi loại) và mã duy nhất bằng khoảng một nửa số dòng. Vì vậy đếm theo dòng sẽ gấp đôi. T5/2026 không đúng mẫu một nửa.",
+   "confidence": "Trung bình. Không nên dùng làm số báo cáo tháng khi chưa kiểm tra trùng và tháng thiếu."
+  },
+  {
+   "name": "ĐVVC và bản 'ĐVVC - sao lưu 13-11-2026'",
+   "purpose_vi": "Bảng mã tiền tố sang đơn vị vận chuyển và bảng theo dõi số đơn giao theo ngày, mỗi tháng một khối. Tiêu đề ghi rằng số đơn bao gồm cả đơn bị huỷ (phần chữ sau đó bị cắt khi đọc). Bản sao lưu chỉ được liệt kê, không phân tích.",
+   "columns": [
+    "Mã tiền tố (A)",
+    "KT (B)",
+    "ĐƠN VỊ (C)",
+    "Mỗi cột sau là một ngày, kèm các cột cộng"
+   ],
+   "category_values": "Tiền tố: G8 và GY là GHN; CY GHTK; 85 và 86 Tiktok J&T; EU VNPost Tiết Kiệm; TT Tiktok_BestExpress; LM Lazada; SP Shopee Express; SH Viettel Post; NJ Ninja; 25 là HỎA TỐC (bảng tự động của 2026 dùng 26); 58 HỎA TỐC J&T. Dòng thêm: FBS PLUS (các khối cũ), SHOPEE GÓI, KHO GÓI, TỔNG, Chưa phân loại.",
+   "volume": "14 khối từ 9/2025 đến 11/2026. Dòng SHOPEE GÓI cộng theo đúng tháng của khối: T7 2.245; T8 1.201; T9 1.710; T10 1.468. KHO GÓI T11 là 5.882.",
+   "formulas_or_flow": "Khối T11: mỗi hãng dùng SUMIFS sang TỰ ĐỘNG ĐVVC theo tiền tố và ngày. KHO GÓI là tổng mọi lượt quét trong ngày. SHOPEE GÓI ở khối T9 có ô là giá trị gõ tay (đã xem mẫu). Các khối cũ còn công thức COUNTIF(#REF!) hoặc COUNTIF vào Bắn đơn hiện tại không lọc ngày. Có khối mang ngày tháng 1/2026 cho tổng hãng trùng với tháng 11, các khối T4-T6 không cộng ra số hãng. Số lịch sử trong bản tải về không giữ được.",
+   "confidence": "Cao về bảng tiền tố và công thức. Thấp với số hãng của các tháng cũ. Nghĩa của SHOPEE GÓI (đơn do kho Shopee gói) là suy luận."
+  },
+  {
+   "name": "TỰ ĐỘNG ĐVVC",
+   "purpose_vi": "Tự gom Bắn đơn theo ngày và mã tiền tố, rồi đối soát tổng tháng.",
+   "columns": [
+    "Ngày",
+    "Mã ĐVVC",
+    "Số đơn",
+    "Bảng mã E1:G13",
+    "Khối đối soát: tổng dòng quét, đã phân loại, chưa phân loại, tổng hiển thị ĐVVC, Đối soát, Nguồn đếm"
+   ],
+   "category_values": "Bảng mã giống ĐVVC nhưng HỎA TỐC dùng '26' và HỎA TỐC J&T dùng '58'.",
+   "volume": "80 dòng ngày × mã. Tháng 11: tổng quét 5.882, đã phân loại 5.808, chưa phân loại 74, đối soát KHỚP. Các ô này là giá trị lưu sẵn trong file.",
+   "formulas_or_flow": "QUERY gom Bắn đơn theo ngày và MÃ2. Theo ghi chú trên tab, mỗi dòng có mã và giờ tính là một lượt giao, không trừ (phần chữ sau bị cắt). ĐVVC kéo số về bằng SUMIFS. Cộng các dòng hãng trong khối T11 của ĐVVC, gồm 45 hỏa tốc, ra 5.853, không trùng ô 5.808; chưa rõ do giá trị lưu cũ hay do cách gộp.",
+   "confidence": "Trung bình. Công thức Google bị bọc DUMMYFUNCTION khi xuất, nên phạm vi và giá trị lưu sẵn cần kiểm trên sheet gốc."
+  },
+  {
+   "name": "ĐƠN GÓI SAI",
+   "purpose_vi": "Sổ ghi đơn đóng sai hoặc thiếu, người làm, cách xử lý và thiệt hại.",
+   "columns": [
+    "NGÀY",
+    "CA LÀM",
+    "THÀNH VIÊN (tên nhân sự)",
+    "CHI TIẾT",
+    "MÃ ĐƠN",
+    "CÁCH XỬ LÝ",
+    "TỔNG THIỆT HẠI",
+    "Bảng phụ: NGÀY, CHI TIẾT"
+   ],
+   "category_values": "CÁCH XỬ LÝ: ĐÃ GỬI BÙ 18, GỬI BÙ KHÁCH 1, GỬI BÙ 1. Từ khoá trong 28 ô CHI TIẾT (có thể chồng nhau): thiếu 16, dư 4, sai hoặc nhầm 2, đổi 1.",
+   "volume": "Khoảng 30 dòng, ngày ghi từ 21/5 đến 29/10/2026 (22 ô ngày); CA LÀM chỉ 1 ô; MÃ ĐƠN 16 ô kể cả vài ô không phải mã.",
+   "formulas_or_flow": "Nhập tay. Chỉ có một công thức ở TỔNG THIỆT HẠI dạng đơn giá nhân số lượng. Đơn vị tiền không ghi rõ.",
+   "confidence": "Cao về tiêu đề. Thấp về đơn vị thiệt hại."
+  },
+  {
+   "name": "GHN",
+   "purpose_vi": "Mẫu in phiếu giao hàng để bên nhận ký. Có hai phiếu đặt cạnh nhau, cho Giao hàng nhanh và Viettel Post.",
+   "columns": [
+    "Đầu phiếu: ngày, số phiếu, bên giao, địa chỉ, bên nhận, số đơn đã bàn giao",
+    "Từ dòng 8: các cặp MÃ ĐƠN HÀNG và TG XUẤT, 3 cặp mỗi phiếu"
+   ],
+   "category_values": "Bên nhận: GIAO HÀNG NHANH, Viettel Post. Các tab J&T, SHOPEE EX, BEST cùng bố cục; ô đếm lần lượt đang là 71, 18, 5.",
+   "volume": "Bản tải về gần như trống: số đơn 0, chỉ còn 3 ô giờ.",
+   "formulas_or_flow": "TG XUẤT: IF(mã rỗng, rỗng, IF(giờ rỗng, NOW(), giờ cũ)). Số đơn là COUNTA các cột mã. A1 bị #REF!. Theo skill in đơn, mọi đơn Shopee, kể cả giao qua Giao hàng nhanh hay giao nhanh trong ngày, ghi vào SHOPEE EX chứ không vào GHN.",
+   "confidence": "Cao về bố cục. Chưa biết tab GHN còn dùng cho loại đơn nào."
+  },
+  {
+   "name": "THỐNG KÊ MỚI",
+   "purpose_vi": "Thống kê số lượng xuất theo ngày × sản phẩm × phiên in, có cột riêng cho đơn ngoài sàn và hỏa tốc.",
+   "columns": [
+    "Sản phẩm (14 dòng: 4 Yoneya, Ủ 50/30/10, Xịt 120/40, Gội và Xả FH 330 và 100, Mineoki)",
+    "B-M: 6 cặp Shopee/Tiktok",
+    "N-O: cặp thứ 7 (khối mới ghi N là 'Thiếu')",
+    "P: NS",
+    "Q: HT",
+    "R: TỔNG",
+    "T: NOTE"
+   ],
+   "category_values": "Kênh hoặc loại: Shopee, Tiktok, Thiếu, NS, HT. Tổng số lượng cột NS và HT: T9 427 và 123; T10 443 và 150; T11 đến 27/11 231 và 59.",
+   "volume": "78 khối ngày, từ 4/9 đến 27/11/2026. Tổng Shopee và Tiktok: T9 3.372 và 10.431; T10 3.058 và 10.110; T11 3.553 và 11.933. Có khối bị trùng nên các tổng này có thể đếm thừa.",
+   "formulas_or_flow": "R = SUM(B:Q), nên NS, HT và cột Thiếu đều cộng vào tổng. Nhiều ô cộng tay dạng 4+2+2. TỔNG được chép sang XUẤT. Theo skill, mỗi phiên dùng cặp cột trống đầu tiên; cốc tạo bọt không ghi; phiếu 'Nhập hàng hoàn' (đơn huỷ) không in, không cộng, không trừ.",
+   "confidence": "Cao về bố cục. Số tổng tháng chỉ để tham khảo."
+  },
+  {
+   "name": "THỐNG KÊ",
+   "purpose_vi": "Bản thống kê ngày kiểu cũ, đã được THỐNG KÊ MỚI thay.",
+   "columns": [
+    "Tên sản phẩm",
+    "Lần 1 đến Lần 8 (có đoạn đến Lần 12), mỗi lần Shoppe/Tiktok",
+    "đơn sỉ",
+    "ht",
+    "ns",
+    "HT",
+    "Tổng",
+    "Cột ghi chú và khối cộng phụ"
+   ],
+   "category_values": "Cột đặc biệt theo thời kỳ: đơn sỉ, ht, ns, HT. Danh mục sản phẩm rộng hơn bản mới (cốc, kẹp, Rose Oil, hàng tím, mã phụ khác).",
+   "volume": "Khoảng 48.984 dòng, ngày từ cuối 8/2025 đến 3/9/2026.",
+   "formulas_or_flow": "Tổng bằng SUM(B:Q), các ô cộng tay. Có 16 dòng ghi chú nhắc 'ngoài sàn' (đếm trên toàn tab). Khi chỉ xét các dòng đọc được tiêu đề khối, cả 8/8 dòng đều có số ở cột ns. Đây là bằng chứng NS nghĩa là ngoài sàn. Bố cục cột đổi theo thời gian, nên không cộng tổng lịch sử theo vị trí cột.",
+   "confidence": "Trung bình. Chỉ dùng để hiểu nghĩa cột."
+  },
+  {
+   "name": "BẢNG THỐNG KÊ",
+   "purpose_vi": "Không phải báo cáo thống kê. Đây là mẫu in 'Bảng kiểm hàng xuất - nhập' để đếm tay theo ngày.",
+   "columns": [
+    "STT",
+    "SẢN PHẨM",
+    "TẦNG 3 GÓI",
+    "TẦNG 3 LIVE",
+    "TẦNG 1 & TẦNG 5",
+    "TỔNG",
+    "SO VỚI FILE"
+   ],
+   "category_values": "Quy cách in sẵn gồm hàng lẻ, combo và số chai mỗi thùng.",
+   "volume": "50 dòng, form trống, không có công thức.",
+   "formulas_or_flow": "In ra và điền tay. Liên quan đến màn kiểm kho, không liên quan báo cáo tháng.",
+   "confidence": "Cao."
+  },
+  {
+   "name": "TD XUẤT HÀNG MỖI NGÀY (QUẢN KHO)",
+   "purpose_vi": "Báo cáo tháng hiện tại: lượng xuất mỗi sản phẩm theo từng ngày.",
+   "columns": [
+    "SẢN PHẨM",
+    "Cột ngày 1 đến cuối tháng",
+    "TỔNG (AK)"
+   ],
+   "category_values": "Khối T11 có 13 sản phẩm: Yoneya Gội, Xả, Ủ, Oil; Ủ 50/30/10; Xịt 120/40; Dầu gội và xả 330ml, 100ml. Khối cũ hơn có thêm phụ kiện, Rose Oil, hàng tím.",
+   "volume": "12 khối từ 12/2025 đến 11/2026. TỔNG T11 (khoảng 21 ngày có số) = 15.196: Gội Y 172, Xả Y 155, Ủ Y 131, Oil 495, Ủ50 2.648, Ủ30 2.570, Ủ10 576, X120 576, X40 1.369, G330 2.130, X330 1.325, G100 1.978, X100 1.071. T10 = 15.843.",
+   "formulas_or_flow": "Gõ tay, một số ô cộng tay; TỔNG là SUM theo dòng. Không kéo từ XUẤT. XUẤT cả tháng: T10 15.905, trong đó 2.072 có ghi chú gửi sàn; T11 16.615, trong đó 1.610 gửi sàn. Hai nguồn không bằng nhau, nhất là T11.",
+   "confidence": "Cao về bố cục và số đọc được. Chưa biết TD có gồm gửi kho Shopee hay không."
+  },
+  {
+   "name": "Nhập, XUẤT, Master (QUẢN KHO), phần liên quan hàng hoàn và báo cáo",
+   "purpose_vi": "Sổ nhập xuất. Hàng hoàn đạt được cộng lại kho bằng một dòng Nhập theo sản phẩm, có ghi chú 'trả'. Không có mã đơn.",
+   "columns": [
+    "Barcode",
+    "Tên hàng",
+    "Số lượng",
+    "Ngày giờ",
+    "Ghi chú",
+    "Master: Chưa nhận, Nhập tay, Nhap tu dong, Xuất, tồn, Phong reset, Kiểm kê, MA HANG SALEWORK"
+   ],
+   "category_values": "Nhập có chữ trả hoặc hoàn: 277 dòng, 2.960 đơn vị. Nhiều nhất: Ủ50 683, Ủ30 677, Ủ10 468, Xịt40 417, Gội100 180, Xịt120 137, Oil 101. Ghi chú XUẤT theo từ khoá (có thể chồng nhau): gửi sàn 37 dòng/6.879; mẫu, KOC, live 26/173; quà 13/58; điều chỉnh hoặc kiểm 7/37; bể, hỏng 4/6; ngoài sàn 1/1.",
+   "volume": "Nhập 745 dòng (9/2025 đến 26/11/2026), XUẤT 1.206 dòng. Dòng trả trong T11: 46. Số lượng trả nhập lại: T9 682, T10 376, T11 264.",
+   "formulas_or_flow": "Tên hàng VLOOKUP từ Master, giờ NOW, Nhập mặc định số lượng 1. Master dùng SUMIF theo tên. Loại giao dịch chỉ nằm trong ghi chú tự do. Không thấy ghi chú hỏa tốc trong Nhập và XUẤT.",
+   "confidence": "Cao về số đếm theo từ khoá. Trung bình về việc phân loại, vì dựa trên ghi chú tự do."
+  },
+  {
+   "name": "Đơn hỏa tốc và đơn ngoài sàn (tổng hợp nhiều tab)",
+   "purpose_vi": "Sheet xử lý hai loại này như ngoại lệ. Số lượng được gõ riêng vào cột HT và NS của THỐNG KÊ MỚI, không chia phiên và không gắn mã.",
+   "columns": [
+    "THỐNG KÊ MỚI: P = NS, Q = HT",
+    "ĐVVC: dòng HỎA TỐC và HỎA TỐC J&T",
+    "Bắn đơn, Bom-Hủy: ĐƠN VỊ = HỎA TỐC"
+   ],
+   "category_values": "HT T9-T11 theo sản phẩm (cộng 332): Ủ50 97, Ủ30 42, Gội100 40, Gội330 27, Oil 22, Xả100 22, Xịt40 21, Xả330 21, còn lại ít hơn. NS (cộng 1.101): Ủ30 276, Ủ50 172, Gội100 135, Oil 124, Kem ủ 122, Xả100 77, còn lại ít hơn.",
+   "volume": "HT có trong 20/26 khối T9, 22/27 khối T10, 15/25 khối T11. NS có trong 22, 26, 17 khối tương ứng.",
+   "formulas_or_flow": "Mã hỏa tốc dài 14 ký tự, 2 ký tự đầu trùng năm (25, rồi 26), nhiều khả năng là mã đơn Shopee. Bom-Hủy và phần đầu Bắn đơn vẫn ghi cứng \"25\". Vì vậy mã 26 bị chưa phân loại: 45 dòng ở Bắn đơn T11 và 44 dòng ở Bom-Hủy. Trong khi đó tab lưu 2026-03 có 112 mã '26' được gán HỎA TỐC và TỰ ĐỘNG ĐVVC dùng '26'. HỎA TỐC J&T: tiền tố 58, dài 18. Skill: đơn Shopee hỏa tốc có thể không đi đơn hàng loạt được; khi đó để lại, báo người phụ trách và loại khỏi phiên. Mã in thành công vào SHOPEE EX. Đơn ngoài sàn: không thấy tab hay danh sách mã riêng.",
+   "confidence": "Cao cho lỗi tiền tố và số dùng cột. NS = ngoài sàn là suy luận mạnh. Mã hỏa tốc là mã đơn Shopee là suy luận."
+  }
+ ],
+ "returns_screen": "MÀN \"Hàng bom, huỷ, hoàn\" (thay Bom-Hủy, CASE TRẢ HÀNG HOÀN TIỀN, và các dòng \"HÀNG TRẢ\" trong Nhập). Bỏ badge GĐ2. Chỉ là bản phác thảo: dữ liệu mẫu lưu trong session, mã giả theo kiểu mockup đang dùng.\n\n4 ô số đầu trang: Kiện về hôm nay; Chờ kiểm; Hồ sơ cần xử lý (Chờ quay video + Đang khiếu nại, tô đỏ hồ sơ sắp hết hạn); Số chai đã nhập lại trong tháng.\n\nTAB 1 \"Kiện về\" (thay Bom-Hủy)\n- Nút \"Quét / dán mã\": ô nhập nhiều dòng, vì hiện quét theo đợt (có ngày hàng trăm kiện). Có thể chọn loại chung cho cả đợt. Kết quả hiện: số mã thêm mới, mã trùng (chặn và chỉ ra dòng cũ), mã sai định dạng, mã không thấy trong danh sách vận đơn (vẫn nhận, gắn cờ \"Chưa khớp đơn\").\n- Cột: Mã vận đơn / mã đơn; Giờ nhận (app tự ghi, không dùng NOW của sheet); Đơn vị (J&T, Shopee Express, BEST, GHN, Viettel Post, Ninja, Lazada, Hỏa tốc, Hỏa tốc J&T, Chưa xác định; được sửa tay); Loại: Huỷ trước bàn giao / Bom hoặc giao không thành công / Khách trả hàng / Chưa phân loại (cột MỚI, sheet không có, cần kho xác nhận); Khớp đơn đã đi (ngày bàn giao, số ngày đi và về); Trạng thái; Người nhận.\n- Trạng thái: Chờ kiểm -> Đã nhập lại (mọi món đạt) | Nhập lại một phần | Không nhập lại (chuyển hồ sơ). Cờ riêng: Chưa khớp đơn. Dòng quét nhầm: \"Huỷ dòng\" có lý do, không xoá.\n- Lọc: trạng thái, loại, đơn vị, ngày.\n- Thao tác: Kiểm hàng (một kiện); Kiểm gộp nhiều kiện; Đổi loại; Mở hồ sơ trả hàng.\n\nHộp \"Kiểm hàng\"\n- Mỗi sản phẩm một dòng: Sản phẩm; SL đạt; SL bể; SL đã dùng 1 phần; SL bị tráo; SL thiếu; Khu cất hàng đạt (mặc định A); Ghi chú. Combo được chọn rồi tách thành món lẻ. Với hàng tráo, chọn sản phẩm đáng lẽ phải nhận.\n- Chế độ \"Kiểm gộp\": chọn nhiều kiện, nhập tổng theo sản phẩm. Giống cách đang làm (ghi Nhập theo sản phẩm, không theo đơn). Phiếu lưu danh sách kiện để truy ngược. Hàng có vấn đề phải chỉ đúng kiện.\n- Trước khi xác nhận hiện dòng tóm tắt: \"Sẽ cộng kho X chai; Y chai không cộng\".\n\nẢNH HƯỞNG TỒN KHO\n- Quét kiện, mở hoặc cập nhật hồ sơ, kết quả khiếu nại: không đổi tồn.\n- Xác nhận kiểm: chỉ SL đạt sinh dòng Sổ kho loại \"Hàng hoàn\" (+, vào khu đã chọn, lý do \"Hàng trả đạt\", dẫn mã phiếu kiểm). Đây đúng là loại đã có trong màn Sổ kho của mockup. Một phiếu chỉ sinh một lần. Bản phác thảo cần cho thấy dòng mới xuất hiện ở Sổ kho trong cùng session.\n- Bể, đã dùng, tráo, thiếu: không cộng tồn bán được. Không trừ thêm, vì lần xuất ban đầu đã trừ. Chỉ đếm để báo cáo. Món lạ do bị tráo không cộng vào bất kỳ mã nào.\n- Huỷ trước bàn giao: nếu phiếu xuất đã xác nhận thì kiểm và cất lại kệ để sinh dòng \"Hàng hoàn\" bù lại. Nếu đơn chưa được tính xuất (phiếu Salework \"Nhập hàng hoàn\" của đơn huỷ chưa in, không cộng không trừ) thì không sinh dòng nào. App phải hỏi hoặc tự đối chiếu để không cộng kho hai lần.\n- Sửa sau khi xác nhận: không sửa đè, tạo đề xuất điều chỉnh cho Admin duyệt.\n\nTAB 2 \"Hồ sơ trả hàng, hoàn tiền\" (thay CASE TRẢ HÀNG HOÀN TIỀN)\n- Tạo tự động từ phiếu kiểm khi có món bể, đã dùng, tráo hoặc thiếu; cũng tạo tay được.\n- Trường: Ngày khui; Sàn (TikTok, Shopee, Chưa rõ); Shop (MIDORI, LALA, YONEYA, HATOMUGI, MOSSY, SORA, Khác); Mã đơn trả; Mã vận đơn / mã đơn hàng; ID đơn; Sản phẩm nhận về (chọn nhiều sản phẩm kèm số lượng, thay chuỗi chữ gộp); Tình trạng (Nguyên vẹn, Bể, Đã dùng 1 phần, Tráo hàng, Thiếu sản phẩm); Trạng thái; Hạn xử lý (ngày giờ thật, app tự hiện \"còn 2 ngày 5 giờ\" hoặc \"Quá hạn\"); Lý do; Bằng chứng (link hoặc tên video); Lịch sử đổi trạng thái (ai, lúc nào).\n- Trạng thái: Chờ quay video -> Đang khiếu nại -> Kháng nghị thành công | Không thành công; Xong. Hàng nguyên vẹn tự đặt Xong (24/24 hồ sơ trong sheet như vậy).\n- Danh sách xếp theo hạn gần nhất. Tab con: Cần làm / Đang khiếu nại / Đã đóng / Tất cả.\n- Không có trường tên người dùng hay thông tin khách. Sheet có cột này nhưng chỉ 1 dòng điền. Mã đơn vẫn là dữ liệu cần phân quyền.\n\nTAB 3 \"Đơn gói sai\" (đề xuất thêm, tuỳ chọn; bản phân tích cũ chưa đưa vào): Ngày; Ca; Nhân sự (tên giả trong mẫu); Loại lỗi (Thiếu, Dư, Sai loại, Khác); Chi tiết; Mã đơn; Cách xử lý (Chờ xử lý, Đã gửi bù); Thiệt hại. Nếu gửi bù thì sinh dòng Sổ kho trừ tồn có lý do, và chỉ ghi một lần để không trùng với \"Quà bổ sung\".\n\nDữ liệu mẫu gợi ý: 26/11 có 31 kiện và 27/11 có 86 kiện (số đếm thật từ sheet; mã giả). Hiển thị vài chục dòng: đủ đơn vị, có 1 mã trùng khi dán thử, vài kiện \"Chưa khớp đơn\" và \"Chưa xác định\". 8-10 hồ sơ phủ đủ 5 tình trạng và các trạng thái, có 1 hồ sơ sắp hết hạn và 1 quá hạn. Giữ nhất quán với hai dòng \"Hàng hoàn\" 26/11 đã có trong dữ liệu mẫu Sổ kho (Ủ 50ml +8, Dầu dưỡng +1). Nhãn, số hồ sơ và hạn đều là số minh hoạ.\n\nQuyền (đề xuất): Nhân viên quét và kiểm. Admin xem và sửa hồ sơ khiếu nại, thiệt hại, tên nhân sự.",
+ "monthly_report": "MÀN \"Báo cáo tháng\" (thay TD XUẤT HÀNG MỖI NGÀY và bảng theo ngày của ĐVVC). Chỉ Admin, giữ như mockup. Bỏ badge GĐ3. Không có ô nào gõ tay tổng: mọi số cộng từ Sổ kho, danh sách vận đơn, phiếu hàng hoàn và hồ sơ. BẢNG THỐNG KÊ là phiếu đếm tay nên không thuộc màn này.\n\nĐầu trang: chọn tháng (mặc định 11/2026, ghi rõ \"tính đến 27/11\"); trạng thái Đang mở / Đã chốt; nút \"Xuất Excel\" (trong bản phác thảo chỉ thông báo hoặc tải file mẫu); nút \"Chốt tháng\". Sau khi chốt, số được giữ nguyên; sửa sau đó phải qua dòng điều chỉnh có lý do. Lý do: ở ĐVVC, công thức các khối cũ làm mất số lịch sử.\n\nÔ số: Số chai xuất theo đơn; Chai gửi kho Shopee (tách riêng vì T9-T11 chiếm hàng nghìn); Số mã đã bắn; Kiện bom/huỷ/hoàn về; Chai hoàn đã nhập lại; Hồ sơ đang mở và tỷ lệ kháng nghị thành công (= thành công / (thành công + không thành công)).\n\nTAB A \"Xuất theo ngày\" (đúng hình TD XUẤT)\n- Hàng là sản phẩm, cột là ngày 1-30, cuối là TỔNG; dòng cuối là tổng ngày. Cố định cột sản phẩm, cuộn ngang.\n- Bộ lọc loại: Xuất đơn (mặc định), Gửi kho Shopee, Quà bổ sung, Mẫu/KOC/live, Hỏng/bể, Tất cả. \"Chuyển khu\" không tính là xuất.\n- Bấm một ô để xem các dòng Sổ kho tạo ra số đó.\n\nTAB B \"Nhập - xuất - tồn\"\n- Cột theo sản phẩm: Tồn đầu (hoặc mốc đếm, ghi ngày), Nhập hàng, Hàng hoàn, Xuất đơn, Gửi kho Shopee, Quà, Mẫu/KOC/live, Hỏng/bể, Điều chỉnh, Tồn cuối, Thực đếm gần nhất, Chênh.\n- Tồn cuối = tồn đầu + nhập + hoàn - các loại xuất +/- điều chỉnh. Chuyển khu không làm đổi tổng tồn.\n\nTAB C \"Theo kênh\"\n- Sản phẩm × Shopee, TikTok, Hỏa tốc, Ngoài sàn, Bổ sung khác, Tổng. Số lấy từ phiên in và dòng ngoài file có lý do (mockup đã có \"Đơn hỏa tốc\" và \"Đơn ngoài sàn\"), thay cột HT và NS.\n- Tổng ở tab này phải khớp phần \"Xuất đơn\" và dòng bổ sung tương ứng ở tab A. Có dòng kiểm \"Khớp / Lệch n\". Phải quy định rõ đơn ngoài sàn ghi vào loại sổ kho nào.\n\nTAB D \"Đơn giao theo đơn vị\" (thay ĐVVC)\n- Đơn vị × ngày + Tổng: J&T, Shopee Express, BEST, GHN, Viettel Post, Hỏa tốc, Hỏa tốc J&T, đơn vị khác, Chưa xác định; dòng \"Kho gói\" (tổng mã) và dòng \"Shopee gói\" để riêng, ghi nguồn là nhập tay hoặc nạp, không cộng lẫn vào kho gói.\n- Ghi chú \"Gồm cả đơn sau đó bị huỷ\" đúng như sheet hiện tại. Cảnh báo \"n mã chưa xác định\", bấm để lọc.\n- Hỏa tốc phải nhận theo lý do hoặc loại đơn khai khi tạo, không ghi cứng tiền tố năm \"25\".\n\nTAB E \"Hàng hoàn\"\n- Kiện về theo đơn vị và theo loại; số kiện chờ kiểm.\n- Theo sản phẩm: nhập lại, bể, đã dùng, tráo, thiếu.\n- Hồ sơ theo tình trạng × kết quả, và theo sàn, shop.\n- Tỷ lệ hoàn phải ghi cách tính. \"Kiện về trong tháng / mã bắn trong tháng\" chỉ là tỷ lệ gần đúng, vì khoảng cách từ bắn đơn đến ghi bom, huỷ có trung vị 8 ngày.\n- Nếu dùng tab \"Đơn gói sai\": thêm số vụ theo loại lỗi và tổng thiệt hại.\n\nDữ liệu mẫu có căn cứ (chỉ là số tổng, không chứa thông tin khách):\n- Tổng TD XUẤT T11 là 15.196. Theo sản phẩm: Gội Y 172, Xả Y 155, Kem ủ Y 131, Oil 495, Ủ50 2.648, Ủ30 2.570, Ủ10 576, X120 576, X40 1.369, G330 2.130, X330 1.325, G100 1.978, X100 1.071. Số theo ngày do bản phác thảo chia ra thì ghi là mẫu, cột ngày phải cộng đúng tổng. Ngày 27/11 phải khớp dữ liệu mẫu của các màn khác.\n- Mã bắn T11 (dữ liệu có từ 3 đến 26/11): J&T 3.905, Shopee Express 1.214, BEST 648, GHN 40, Viettel Post 1, chưa phân loại 74 (45 trong đó có dạng mã hỏa tốc 26); tổng 5.882.\n- Kiện Bom-Hủy T11: 520. Chai ghi \"trả\" nhập lại: 264.\n- Gửi sàn trong XUẤT T11: 1.610. HT 59 và NS 231 theo THỐNG KÊ MỚI.\n- Các số trên lấy từ nhiều nguồn không khớp nhau, nên không được trình bày như báo cáo đã đối soát. Ghi rõ \"Dữ liệu mẫu\". Với tab B và C, bản phác thảo cần một bộ số minh hoạ tự cân.",
+ "open_assumptions": [
+  "Bom-Hủy không có cột loại. Ba loại Huỷ trước bàn giao, Bom/giao không thành công, Khách trả, cùng chuỗi trạng thái kiện, là đề xuất; cần kho xác nhận tab này gồm những trường hợp nào và dòng được ghi khi nào (lúc sàn báo huỷ hay lúc kiện về đến kho).",
+  "Giả định chỉ hàng đạt mới cộng lại tồn bán được. Chưa biết hàng bể, đã dùng được cất, huỷ hay có sổ riêng, và hàng đã gửi bù được trừ kho ở dòng nào.",
+  "Chưa biết đơn huỷ trước bàn giao đã bị trừ kho qua cột TỔNG và XUẤT hay chưa. Nếu không đối chiếu được thì có nguy cơ cộng kho hai lần.",
+  "Chưa biết khi nhập 'HÀNG TRẢ' vào Nhập, kho gộp những kiện nào, và có trường hợp nào không nhập. Số kiện quét và số chai nhập lại không có khoá nối.",
+  "NS được hiểu là 'ngoài sàn' (bằng chứng: 8/8 dòng ghi chú 'ngoài sàn' đọc được tiêu đề ở tab cũ đều có số ở cột ns), HT là hỏa tốc. Cần xác nhận, kèm nguồn đơn ngoài sàn, có mã vận đơn không, và cột 'Thiếu' (N) nghĩa là gì.",
+  "Mã hỏa tốc 14 ký tự bắt đầu bằng năm được coi là mã đơn Shopee (suy luận). Các mã chưa phân loại đầu VN và VT thuộc đơn vị nào chưa biết.",
+  "Thứ tự trạng thái khiếu nại Chờ quay video -> Đang khiếu nại -> kết quả là suy ra. DONE và 'Xong' được coi là một; chưa rõ TRỐNG nghĩa là chưa xử lý hay không cần khiếu nại.",
+  "HẠN XỬ LÝ trong sheet là chữ kiểu thời gian còn lại; chưa biết mốc tính. Trong app cần nhập hạn dạng ngày giờ.",
+  "Cần quyết định có đưa hồ sơ trả hàng và tab Đơn gói sai vào app không, cùng quyền xem mã đơn, tên nhân sự và thiệt hại. Đơn vị tiền của TỔNG THIỆT HẠI chưa rõ.",
+  "SHOPEE GÓI được hiểu là đơn do Shopee hoặc kho sàn gói, kho không xử lý; cũng chưa rõ quan hệ với FBS PLUS và các dòng 'gửi sàn' trong XUẤT.",
+  "Báo cáo ngày lấy theo giờ ghi sổ hay ngày nghiệp vụ, và TD XUẤT có gồm gửi kho Shopee, quà, mẫu hay không: chưa xác nhận.",
+  "Số tổng trong file chỉ là ảnh chụp bản tải về: có khối thống kê trùng, tab lưu tháng trùng hoặc thiếu, công thức ĐVVC cũ hỏng, một số giá trị Google lưu sẵn. Không dùng làm số lịch sử chính thức.",
+  "Không phân tích 'ĐVVC - sao lưu', 'Đặt vật tư' (chỉ xem cấu trúc), 'ĐƠN 10ML GIAO 30ML', '304', '0105', '0205' và 'Trang tính33'. Không sửa file dự án. Script tạm nằm trong thư mục scratchpad /private/tmp/claude-501/-Users-nguyenluke-Documents-StockForest/c0b2448d-6559-413f-960b-ca6f20acda2b/scratchpad/video."
+ ]
+}

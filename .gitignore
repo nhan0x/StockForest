@@ -1,0 +1,25 @@
+# OS junk
+.DS_Store
+__MACOSX/
+Thumbs.db
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+
+# Dependencies & build
+vendor/
+node_modules/
+mockup/public/build/
+mockup/public/hot
+mockup/.phpunit.result.cache
+
+# Laravel runtime
+mockup/storage/logs/
+mockup/storage/framework/cache/data/
+mockup/storage/framework/sessions/
+mockup/storage/framework/views/
+
+# File > 100MB (vượt giới hạn GitHub)
+Video/Huong_dan_su_dung_StockForest.mp4

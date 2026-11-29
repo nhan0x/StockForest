@@ -1,0 +1,489 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Support\DuLieuMau;
+use App\Support\VaiTro;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn as CotXem;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\TextSize;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Support\Collection;
+use UnitEnum;
+
+/**
+ * Đối chiếu cuối ngày: dữ liệu skill in đơn đã gửi so với file Excel xuất từ Salework.
+ * Bản phác thảo không đọc file tải lên; kết quả so được dựng sẵn để xem giao diện.
+ */
+class DoiChieuSalework extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    private const NGAY_CO_DU_LIEU = '27/11';
+
+    private const KHOA = 'doi_chieu';
+
+    public const KHOP = 'Khớp';
+
+    public const LECH_SO_LUONG = 'Lệch số lượng';
+
+    public const SKILL_THIEU = 'Skill gửi thiếu';
+
+    public const KHONG_CO_TRONG_EXCEL = 'Không có trong Excel';
+
+    private const CHO_FILE = 'Chờ file Excel';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedScale;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $navigationLabel = 'Đối chiếu Salework';
+
+    protected static ?string $title = 'Đối chiếu Salework';
+
+    protected static ?string $slug = 'doi-chieu-salework';
+
+    public function getSubheading(): string
+    {
+        return 'So sánh đơn skill in với Excel Salework cuối ngày · ghi lý do các phiếu lệch · Admin chốt ngày';
+    }
+
+    /** @var array<string, mixed>|null */
+    public ?array $data = [];
+
+    public function mount(): void
+    {
+        $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU, 'kich_ban' => 'lech']);
+    }
+
+    // ---------------------------------------------------------------- trạng thái
+
+    /** File đã nạp cho ngày 27/11 (chỉ lưu tạm trong session), null nếu chưa nạp. */
+    public static function daNap(): ?array
+    {
+        return session(self::KHOA);
+    }
+
+    public static function daChot(): bool
+    {
+        return (bool) (self::daNap()['da_chot'] ?? false);
+    }
+
+    /** Số phiếu không khớp mà chưa ghi lý do. */
+    public static function soPhieuChuaXuLy(): int
+    {
+        return self::phieu()
+            ->filter(fn (array $r): bool => self::canLyDo($r) && $r['ly_do'] === null)
+            ->count();
+    }
+
+    private static function canLyDo(array $r): bool
+    {
+        return ! in_array($r['ket_qua'], [self::KHOP, self::CHO_FILE], true);
+    }
+
+    /** Hợp của phiếu skill gửi và phiếu trong file Excel, ghép theo mã phiếu. */
+    public static function phieu(): Collection
+    {
+        $daNap = self::daNap();
+        $skill = DuLieuMau::dongPhieu();
+        $excel = $daNap ? DuLieuMau::excelDungSan($daNap['kich_ban']) : [];
+        $thongTin = DuLieuMau::phieuSalework();
+
+        return collect(array_keys($skill + $excel))->mapWithKeys(function (string $ma) use ($daNap, $skill, $excel, $thongTin): array {
+            $s = $skill[$ma] ?? null;
+            $e = $excel[$ma]['dong'] ?? null;
+
+            $ketQua = match (true) {
+                $daNap === null => self::CHO_FILE,
+                $s === null => self::SKILL_THIEU,
+                $e === null => self::KHONG_CO_TRONG_EXCEL,
+                self::bangNhau($s, $e) => self::KHOP,
+                default => self::LECH_SO_LUONG,
+            };
+
+            return [$ma => [
+                'ma' => $ma,
+                'kenh' => $thongTin[$ma]['kenh'] ?? $excel[$ma]['kenh'],
+                'dong_skill' => $s,
+                'dong_excel' => $e,
+                'sp_skill' => $s === null ? null : array_sum($s),
+                'sp_excel' => $e === null ? null : array_sum($e),
+                'ket_qua' => $ketQua,
+                'ly_do' => $daNap['ly_do'][$ma] ?? null,
+            ]];
+        });
+    }
+
+    private static function bangNhau(array $a, array $b): bool
+    {
+        ksort($a);
+        ksort($b);
+
+        return $a === $b;
+    }
+
+    /** Hàng ngoài file đã khai khi xác nhận phiếu xuất, gộp theo tên sản phẩm. */
+    private static function ngoaiFile(): Collection
+    {
+        return collect(PhienInDon::phieuXuat()['ngoai_file'] ?? [])
+            ->groupBy('san_pham')
+            ->map(fn (Collection $nhom): int => $nhom->sum('so_luong'));
+    }
+
+    /** So theo sản phẩm. Sổ kho chỉ có số sau khi phiếu xuất được xác nhận. */
+    public static function theoSanPham(): Collection
+    {
+        $phieu = self::phieu();
+        $ngoaiFile = self::ngoaiFile();
+        $daXacNhan = PhienInDon::phieuXuat() !== null;
+
+        return collect(DuLieuMau::sanPham())
+            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $daXacNhan): array {
+                $skill = $phieu->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0);
+                $excel = $phieu->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0);
+                $them = $ngoaiFile[$sp['ten']] ?? 0;
+
+                return [
+                    'san_pham' => $sp['ten'],
+                    'skill' => $skill,
+                    'excel' => $excel,
+                    'chenh' => $skill - $excel,
+                    'ngoai_file' => $them,
+                    'so_kho' => $daXacNhan ? (string) ($skill + $them) : 'Chưa xác nhận',
+                ];
+            })
+            ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0)
+            ->values();
+    }
+
+    private static function daXacNhanXuat(): bool
+    {
+        return PhienInDon::phieuXuat() !== null;
+    }
+
+    /** Chỉ hiện dòng đáng chú ý: có chênh, hoặc có hàng ngoài file. */
+    public static function sanPhamCanXem(): Collection
+    {
+        return self::theoSanPham()
+            ->filter(fn (array $r): bool => $r['chenh'] !== 0 || $r['ngoai_file'] > 0)
+            ->values();
+    }
+
+    private static function dauSo(int $so): string
+    {
+        return $so > 0 ? "+{$so}" : (string) $so;
+    }
+
+    private function dangXemNgayCoDuLieu(): bool
+    {
+        return ($this->data['ngay'] ?? null) === self::NGAY_CO_DU_LIEU;
+    }
+
+    // ---------------------------------------------------------------- menu
+
+    public static function getNavigationBadge(): ?string
+    {
+        if (self::daNap() === null) {
+            return 'Chờ file';
+        }
+
+        $con = self::soPhieuChuaXuLy();
+
+        return $con > 0 ? (string) $con : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return self::daNap() === null ? 'warning' : 'danger';
+    }
+
+    // ---------------------------------------------------------------- giao diện
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->components([
+                Grid::make(['default' => 1, 'lg' => 4])->schema([
+                    Select::make('ngay')->label('Ngày đối chiếu')->native(false)->selectablePlaceholder(false)->live()
+                        ->options(['27/11' => '27/11/2026', '26/11' => '26/11/2026'])
+                        ->afterStateUpdated(fn () => $this->resetTable()),
+                    FileUpload::make('file')->label('File Excel Salework (.xlsx)')
+                        ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+                        ->maxSize(5120)
+                        ->storeFiles(false)
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Chọn file Excel Salework trước khi so sánh.',
+                            'mimetypes' => 'File này không phải Excel .xlsx. Hãy chọn đúng file xuất từ Salework.',
+                            'max' => 'File quá lớn (tối đa 5 MB).',
+                        ])
+                        ->columnSpan(['lg' => 2]),
+                    ToggleButtons::make('kich_ban')->label('Kết quả mẫu')->inline()->required()
+                        ->options(['lech' => 'Có lệch', 'khop' => 'Khớp'])
+                        ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Bản phác thảo chưa đọc file: kết quả là dữ liệu dựng sẵn'),
+                ]),
+            ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        $coDuLieu = fn (): bool => $this->dangXemNgayCoDuLieu();
+        $daSo = fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() !== null;
+
+        return $schema->components([
+            Section::make()
+                ->compact()
+                ->schema([
+                    Form::make([EmbeddedSchema::make('form')])
+                        ->livewireSubmitHandler('soSanh')
+                        ->footer([
+                            Actions::make([
+                                Action::make('nutSoSanh')->label('So sánh (kết quả mẫu)')->icon(Heroicon::OutlinedArrowsRightLeft)->submit('soSanh'),
+                            ])->key('hanh-dong-so-sanh'),
+                        ]),
+                ]),
+
+            Callout::make('Ngày này skill chưa gửi dữ liệu')
+                ->warning()
+                ->visible(fn (): bool => ! $this->dangXemNgayCoDuLieu()),
+
+            Callout::make('Chưa có file để so')
+                ->info()
+                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() === null),
+
+            Callout::make(function (): string {
+                $con = self::soPhieuChuaXuLy();
+
+                return $con > 0 ? "Còn {$con} phiếu lệch cần ghi lý do" : 'Không còn phiếu thiếu lý do';
+            })
+                ->color(fn (): string => self::soPhieuChuaXuLy() > 0 ? 'danger' : 'success')
+                ->visible(fn (): bool => $daSo() && ! self::daChot()),
+
+            Callout::make('Ngày 27/11 đã chốt')
+                ->success()
+                ->visible(fn (): bool => $daSo() && self::daChot()),
+
+            Grid::make(['default' => 2, 'lg' => 4])
+                ->schema(collect([self::KHOP, self::LECH_SO_LUONG, self::SKILL_THIEU, self::KHONG_CO_TRONG_EXCEL])
+                    ->map(fn (string $ketQua, int $i): TextEntry => TextEntry::make("dem_{$i}")->hiddenLabel()->badge()
+                        ->size(TextSize::Large)
+                        ->state(fn (): string => $ketQua.': '.self::phieu()->where('ket_qua', $ketQua)->count())
+                        ->color(fn (string $state): string => match (true) {
+                            str_ends_with($state, ': 0') => 'gray',
+                            $ketQua === self::KHOP => 'success',
+                            default => 'danger',
+                        }))->all())
+                ->visible($daSo),
+
+            EmbeddedTable::make(),
+
+            Section::make('Sản phẩm bị chênh')
+                ->compact()
+                ->schema([
+                    RepeatableEntry::make('theo_san_pham')->label('Sản phẩm bị chênh')->hiddenLabel()
+                        ->state(fn (): array => self::sanPhamCanXem()->all())
+                        ->table(fn (): array => array_merge(
+                            [CotXem::make('Sản phẩm'), CotXem::make('Skill gửi'), CotXem::make('File Excel'), CotXem::make('Chênh')],
+                            self::daXacNhanXuat() ? [CotXem::make('Ngoài file'), CotXem::make('Sổ kho')] : [],
+                        ))
+                        ->schema([
+                            TextEntry::make('san_pham')->weight('medium'),
+                            TextEntry::make('skill'),
+                            TextEntry::make('excel'),
+                            TextEntry::make('chenh')->badge()
+                                ->formatStateUsing(fn (int $state): string => self::dauSo($state))
+                                ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
+                            TextEntry::make('ngoai_file')->visible(fn (): bool => self::daXacNhanXuat()),
+                            TextEntry::make('so_kho')->visible(fn (): bool => self::daXacNhanXuat()),
+                        ]),
+                ])
+                ->visible(fn (): bool => $daSo() && self::sanPhamCanXem()->isNotEmpty()),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading('Theo mã phiếu')
+            ->description('Số đơn khớp mã vận đơn: 94 / 94')
+            ->records(fn (): array => $this->dangXemNgayCoDuLieu() ? self::phieu()->all() : [])
+            ->columns([
+                TextColumn::make('ma')->label('Mã phiếu')->weight('medium'),
+                TextColumn::make('kenh')->label('Kênh')->badge()
+                    ->color(fn (string $state): string => $state === 'Shopee' ? 'warning' : 'gray'),
+                TextColumn::make('sp_skill')->label('Skill gửi')->alignEnd()->placeholder('Không có'),
+                TextColumn::make('sp_excel')->label('File Excel')->alignEnd()
+                    ->placeholder(fn (): string => self::daNap() === null ? '—' : 'Không có'),
+                TextColumn::make('ket_qua')->label('Kết quả')->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        self::KHOP => 'success', self::CHO_FILE => 'gray', default => 'danger',
+                    })
+                    ->description(fn (array $record): ?string => $record['ly_do'] ? 'Lý do: '.$record['ly_do'] : null),
+            ])
+            ->emptyStateHeading('Không có phiếu nào')
+            ->recordActions([
+                Action::make('chiTiet')
+                    ->label('Chi tiết')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->iconButton()
+                    ->tooltip('Chi tiết')
+                    ->color('gray')
+                    ->modalHeading(fn (array $record): string => 'Phiếu '.$record['ma'])
+                    ->modalDescription(fn (array $record): string => $record['ket_qua'])
+                    ->schema(fn (array $record): array => [
+                        RepeatableEntry::make('dong')->label('Sản phẩm trong phiếu')->hiddenLabel()
+                            ->state(self::chiTietPhieu($record))
+                            ->table([CotXem::make('Sản phẩm'), CotXem::make('Skill gửi'), CotXem::make('File Excel')])
+                            ->schema([
+                                TextEntry::make('san_pham'),
+                                TextEntry::make('skill'),
+                                TextEntry::make('excel'),
+                            ]),
+                    ])
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Đóng'),
+                Action::make('ghiLyDo')
+                    ->label('Ghi lý do')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->visible(fn (array $record): bool => self::canLyDo($record) && $record['ly_do'] === null && ! self::daChot())
+                    ->modalHeading(fn (array $record): string => "{$record['ket_qua']} · {$record['ma']}")
+                    ->schema([
+                        Select::make('loai')->label('Lý do')->required()->native(false)->options([
+                            'Skill đọc sai số lượng' => 'Skill đọc sai số lượng',
+                            'Skill bỏ sót phiếu' => 'Skill bỏ sót phiếu',
+                            'File Excel lọc thiếu phiếu' => 'File Excel lọc thiếu phiếu',
+                            'Phiếu bị huỷ' => 'Phiếu bị huỷ',
+                            'Khác' => 'Khác',
+                        ]),
+                        Textarea::make('ghi_chu')->label('Ghi chú')->rows(2)->maxLength(200),
+                    ])
+                    ->action(function (array $data, array $record): void {
+                        $lyDo = $data['loai'].(filled($data['ghi_chu'] ?? null) ? " ({$data['ghi_chu']})" : '');
+                        session()->put(self::KHOA.'.ly_do.'.$record['ma'], $lyDo);
+                        $this->flushCachedTableRecords();
+                        $this->dispatch('refresh-sidebar');
+                        Notification::make()->title('Đã ghi lý do (chỉ lưu tạm để xem thử)')->success()->send();
+                    }),
+            ])
+            ->paginated(false);
+    }
+
+    /** @return list<array{san_pham: string, skill: int, excel: string}> */
+    private static function chiTietPhieu(array $record): array
+    {
+        $skill = $record['dong_skill'] ?? [];
+        $excel = $record['dong_excel'] ?? [];
+
+        return collect(array_keys($skill + $excel))
+            ->map(fn (string $khoa): array => [
+                'san_pham' => DuLieuMau::ten($khoa),
+                'skill' => $skill[$khoa] ?? 0,
+                'excel' => self::daNap() === null ? '—' : (string) ($excel[$khoa] ?? 0),
+            ])
+            ->all();
+    }
+
+    // ---------------------------------------------------------------- thao tác
+
+    public function soSanh(): void
+    {
+        $data = $this->form->getState();
+
+        if (($data['ngay'] ?? null) !== self::NGAY_CO_DU_LIEU) {
+            Notification::make()->title('Ngày này chưa có dữ liệu skill gửi để so')->warning()->send();
+
+            return;
+        }
+
+        $tenFile = $data['file']->getClientOriginalName();
+        // Bản phác thảo không đọc nội dung file: xoá luôn file tải tạm.
+        $data['file']->delete();
+
+        // Nạp file mới thì lý do cũ và trạng thái chốt không còn giá trị.
+        session()->put(self::KHOA, [
+            'ten_file' => $tenFile,
+            'kich_ban' => $data['kich_ban'],
+            'luc' => now()->format('d/m H:i'),
+            'ly_do' => [],
+            'da_chot' => false,
+        ]);
+
+        $this->form->fill(['ngay' => $data['ngay'], 'kich_ban' => $data['kich_ban']]);
+        $this->flushCachedTableRecords();
+        $this->dispatch('refresh-sidebar');
+
+        Notification::make()
+            ->title('Đã so sánh (kết quả dựng sẵn)')
+            ->info()
+            ->send();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('lamLai')
+                ->label('Làm lại bản mẫu')
+                ->iconButton()
+                ->icon(Heroicon::OutlinedArrowPath)
+                ->tooltip('Làm lại bản mẫu')
+                ->color('gray')
+                ->action(function (): void {
+                    session()->forget(self::KHOA);
+                    $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU, 'kich_ban' => 'lech']);
+                    $this->resetTable();
+                    $this->dispatch('refresh-sidebar');
+                }),
+            Action::make('chotNgay')
+                ->label('Duyệt đối chiếu và chốt ngày')
+                ->icon(Heroicon::OutlinedLockClosed)
+                ->visible(fn (): bool => VaiTro::laAdmin() && $this->dangXemNgayCoDuLieu() && ! self::daChot())
+                ->disabled(fn (): bool => self::daNap() === null)
+                ->tooltip(fn (): ?string => self::daNap() === null ? 'Nạp file Excel và so sánh trước' : null)
+                ->requiresConfirmation()
+                ->modalDescription('Sau khi chốt, sửa gì cũng phải ghi lý do.')
+                ->action(function (): void {
+                    if (self::daNap() === null) {
+                        return;
+                    }
+
+                    $con = self::soPhieuChuaXuLy();
+
+                    if ($con > 0) {
+                        Notification::make()->title("Chưa chốt được: còn {$con} phiếu không khớp chưa có lý do")->danger()->send();
+
+                        return;
+                    }
+
+                    session()->put(self::KHOA.'.da_chot', true);
+                    $this->flushCachedTableRecords();
+                    $this->dispatch('refresh-sidebar');
+                    Notification::make()->title('Đã chốt ngày 27/11 (bản mẫu)')->success()->send();
+                }),
+        ];
+    }
+}
