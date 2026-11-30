@@ -202,3 +202,6 @@ button.fi-btn.fi-color-primary.fi-bg-color-400, a.fi-btn.fi-color-primary.fi-bg-
 button.fi-btn.fi-color-primary.fi-bg-color-400:hover, a.fi-btn.fi-color-primary.fi-bg-color-400:hover { background-color: var(--primary-700); }
 button.fi-btn.fi-color-primary.fi-bg-color-400 svg, a.fi-btn.fi-color-primary.fi-bg-color-400 svg { color: #fff; }
 button.fi-btn.fi-color-primary.fi-bg-color-400[disabled], button.fi-btn.fi-color-primary.fi-bg-color-400[aria-disabled="true"] { background-color: var(--gray-300); color: var(--gray-500); box-shadow: none; }
+
+/* ---------- Ít chữ: ẩn dòng mô tả dưới tiêu đề ---------- */
+.fi-header-subheading { display: none !important; }

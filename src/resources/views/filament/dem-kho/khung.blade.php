@@ -125,7 +125,7 @@
         @if (! $k['da_nop'] || $k['nop']['cua_toi'])
             <div class="dk-list" wire:key="list-{{ $ma }}">
                 <div class="sf-count-hint" style="margin-bottom:.5rem">
-                    Nhập <b>số thùng × số chai mỗi thùng</b> vào ô Thùng nguyên (ví dụ <b>3x48</b> là 3 thùng 48 chai), chai lẻ ghi vào ô Lẻ. Tổng tự cộng.
+                    Thùng: <b>3x48</b> = 3 thùng × 48 chai. Chai lẻ ghi ở ô Lẻ.
                 </div>
                 <div class="dk-head"><div>Sản phẩm</div><div>Thùng nguyên</div><div>Lẻ</div><div style="text-align:end">Tổng</div></div>
                 @foreach ($k['san_pham'] as $sp)

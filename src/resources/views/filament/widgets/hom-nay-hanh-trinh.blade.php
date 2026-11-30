@@ -1,13 +1,6 @@
-<div data-testid="hanh-trinh" x-data="{ chao: localStorage.getItem('sf-da-chao') !== '1' }">
-    <div class="sf-welcome" x-show="chao" x-cloak style="margin-bottom:1rem">
-        <p><b>Lần đầu dùng StockForest?</b> Xem hướng dẫn 2 phút để biết một ngày làm việc diễn ra thế nào.</p>
-        <button type="button" x-on:click="$dispatch('open-modal', { id: 'sf-huong-dan' })">Xem hướng dẫn</button>
-        <button type="button" class="ghost" x-on:click="chao = false; localStorage.setItem('sf-da-chao', '1')">Đã biết, ẩn đi</button>
-    </div>
-
+<div data-testid="hanh-trinh">
     <div class="sf-journey">
-        <h3>Hành trình hôm nay</h3>
-        <ol class="sf-steps">
+                <ol class="sf-steps">
             @foreach ($buoc as $b)
                 <li class="sf-step {{ $b['trang_thai'] }}">
                     <a href="{{ $b['url'] }}" title="{{ $b['ten'] }}">
@@ -30,18 +23,14 @@
         @if ($hienTai)
             <div class="sf-next" data-testid="viec-tiep-theo">
                 <div class="sf-next-text">
-                    <small>Việc tiếp theo</small>
                     <b>{{ $hienTai['tieu_de'] }}</b>
-                    <span>{{ $hienTai['mo_ta'] }}</span>
                 </div>
                 <a href="{{ $hienTai['url'] }}">{{ $hienTai['nut'] }} →</a>
             </div>
         @else
             <div class="sf-next sf-next--done" data-testid="viec-tiep-theo">
                 <div class="sf-next-text">
-                    <small>Hoàn tất</small>
-                    <b>Đã xong mọi bước trong ngày</b>
-                    <span>Số liệu đã chốt. Bạn có thể xem báo cáo hoặc lịch sử thay đổi.</span>
+                    <b>Đã xong hôm nay</b>
                 </div>
             </div>
         @endif
