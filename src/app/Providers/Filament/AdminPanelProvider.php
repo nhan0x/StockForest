@@ -2,6 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Modules\SharedKernel\Infrastructure\Security\EnsureAccountActive;
+use App\Modules\SharedKernel\Infrastructure\Security\SecureHeaders;
+use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
@@ -15,11 +18,6 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
-/**
- * Bản phác thảo giao diện: cố ý không có đăng nhập vì chưa có backend.
- * Chỉ chạy trên máy cá nhân, không đưa lên máy chủ công khai.
- * Phong cách theo repo tham khảo: giao diện Filament mặc định, màu chủ đạo Amber.
- */
 class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
@@ -28,6 +26,8 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            ->login()
+            ->userMenu(false)
             ->brandName('StockForest')
             ->brandLogo(fn () => view('stockforest.brand'))
             ->brandLogoHeight('2.4rem')
@@ -54,11 +54,16 @@ class AdminPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                EnsureAccountActive::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                SecureHeaders::class,
+            ])
+            ->authMiddleware([
+                Authenticate::class,
             ]);
     }
 }

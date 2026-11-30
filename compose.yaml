@@ -1,0 +1,155 @@
+x-app-env: &app-env
+  APP_NAME: ${APP_NAME:-StockForest}
+  APP_ENV: ${APP_ENV:-local}
+  APP_KEY: ${APP_KEY:-base64:l/iaFzr8e4XE7Ce7RTwr7md3ZQT3bZlh1Vgu0IQWZ94=}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_URL: ${APP_URL:-http://localhost:8123}
+  APP_LOCALE: ${APP_LOCALE:-vi}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
+  LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-stockforest}
+  DB_USERNAME: ${DB_USERNAME:-stockforest}
+  DB_PASSWORD: ${DB_PASSWORD:-stockforest_secret}
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+  REDIS_PORT: 6379
+  CACHE_STORE: redis
+  SESSION_DRIVER: redis
+  SESSION_LIFETIME: 120
+  QUEUE_CONNECTION: redis
+  SF_CACHE_PREFIX: ${SF_CACHE_PREFIX:-sf}
+  SF_CACHE_TTL: ${SF_CACHE_TTL:-300}
+  SF_LEGACY_UI: ${SF_LEGACY_UI:-true}
+  SF_DEMO_ENABLED: ${SF_DEMO_ENABLED:-false}
+  SF_ADMIN_NAME: ${SF_ADMIN_NAME:-Admin StockForest}
+  SF_ADMIN_EMAIL: ${SF_ADMIN_EMAIL:-}
+  SF_ADMIN_PASSWORD: ${SF_ADMIN_PASSWORD:-}
+  SF_SKILL_API_TOKEN: ${SF_SKILL_API_TOKEN:-}
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stockforest-app
+    env_file:
+      - path: ./src/.env
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: app
+      SF_AUTO_MIGRATE: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - stockforest
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: stockforest-nginx
+    ports:
+      - "${APP_PORT:-8123}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./src/public:/var/www/html/public:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - stockforest
+
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stockforest-queue
+    env_file:
+      - path: ./src/.env
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: queue
+      SF_AUTO_MIGRATE: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - stockforest
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stockforest-scheduler
+    env_file:
+      - path: ./src/.env
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: scheduler
+      SF_AUTO_MIGRATE: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - stockforest
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
+    container_name: stockforest-postgres
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-stockforest}
+      POSTGRES_USER: ${DB_USERNAME:-stockforest}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-stockforest_secret}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - sf_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-stockforest} -d ${DB_DATABASE:-stockforest}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - stockforest
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:alpine}
+    container_name: stockforest-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - sf_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - stockforest
+
+volumes:
+  sf_pgdata:
+  sf_redisdata:
+
+networks:
+  stockforest:
+    driver: bridge

@@ -3,13 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Support\DuLieuMau;
+use App\Support\SaleworkExcelReader;
 use App\Support\VaiTro;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn as CotXem;
 use Filament\Infolists\Components\TextEntry;
@@ -33,8 +33,7 @@ use Illuminate\Support\Collection;
 use UnitEnum;
 
 /**
- * Đối chiếu cuối ngày: dữ liệu skill in đơn đã gửi so với file Excel xuất từ Salework.
- * Bản phác thảo không đọc file tải lên; kết quả so được dựng sẵn để xem giao diện.
+ * Đối chiếu dữ liệu skill hoặc nhập tay với file Excel xuất từ Salework.
  */
 class DoiChieuSalework extends Page implements HasTable
 {
@@ -68,7 +67,7 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function getSubheading(): string
     {
-        return 'So sánh đơn skill in với Excel Salework cuối ngày · ghi lý do các phiếu lệch · Admin chốt ngày';
+        return 'So sánh dữ liệu skill hoặc nhập tay với Excel Salework · ghi lý do các phiếu lệch · Admin chốt ngày';
     }
 
     /** @var array<string, mixed>|null */
@@ -76,12 +75,12 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function mount(): void
     {
-        $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU, 'kich_ban' => 'lech']);
+        $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU]);
     }
 
     // ---------------------------------------------------------------- trạng thái
 
-    /** File đã nạp cho ngày 27/11 (chỉ lưu tạm trong session), null nếu chưa nạp. */
+    /** File Excel đã đọc cho ngày 27/11 (chỉ lưu tạm trong session), null nếu chưa nạp. */
     public static function daNap(): ?array
     {
         return session(self::KHOA);
@@ -109,27 +108,32 @@ class DoiChieuSalework extends Page implements HasTable
     public static function phieu(): Collection
     {
         $daNap = self::daNap();
-        $skill = DuLieuMau::dongPhieu();
-        $excel = $daNap ? DuLieuMau::excelDungSan($daNap['kich_ban']) : [];
-        $thongTin = DuLieuMau::phieuSalework();
+        $skill = PhienInDon::duLieuSkill();
+        $excel = $daNap['excel'] ?? [];
+        $thongTin = PhienInDon::thongTinPhieuSkill();
 
         return collect(array_keys($skill + $excel))->mapWithKeys(function (string $ma) use ($daNap, $skill, $excel, $thongTin): array {
             $s = $skill[$ma] ?? null;
             $e = $excel[$ma]['dong'] ?? null;
+            $soDonSkill = $thongTin[$ma]['so_don'] ?? null;
+            $soDonExcel = $excel[$ma]['so_don'] ?? null;
+            $lechSoDon = $soDonExcel !== null && $soDonExcel > 0 && $soDonSkill !== $soDonExcel;
 
             $ketQua = match (true) {
                 $daNap === null => self::CHO_FILE,
                 $s === null => self::SKILL_THIEU,
                 $e === null => self::KHONG_CO_TRONG_EXCEL,
-                self::bangNhau($s, $e) => self::KHOP,
+                self::bangNhau($s, $e) && ! $lechSoDon => self::KHOP,
                 default => self::LECH_SO_LUONG,
             };
 
             return [$ma => [
                 'ma' => $ma,
-                'kenh' => $thongTin[$ma]['kenh'] ?? $excel[$ma]['kenh'],
+                'kenh' => $thongTin[$ma]['kenh'] ?? $excel[$ma]['kenh'] ?? 'Khác',
                 'dong_skill' => $s,
                 'dong_excel' => $e,
+                'so_don_skill' => $soDonSkill,
+                'so_don_excel' => $soDonExcel,
                 'sp_skill' => $s === null ? null : array_sum($s),
                 'sp_excel' => $e === null ? null : array_sum($e),
                 'ket_qua' => $ketQua,
@@ -243,9 +247,6 @@ class DoiChieuSalework extends Page implements HasTable
                             'max' => 'File quá lớn (tối đa 5 MB).',
                         ])
                         ->columnSpan(['lg' => 2]),
-                    ToggleButtons::make('kich_ban')->label('Kết quả mẫu')->inline()->required()
-                        ->options(['lech' => 'Có lệch', 'khop' => 'Khớp'])
-                        ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Bản phác thảo chưa đọc file: kết quả là dữ liệu dựng sẵn'),
                 ]),
             ]);
     }
@@ -263,12 +264,12 @@ class DoiChieuSalework extends Page implements HasTable
                         ->livewireSubmitHandler('soSanh')
                         ->footer([
                             Actions::make([
-                                Action::make('nutSoSanh')->label('So sánh (kết quả mẫu)')->icon(Heroicon::OutlinedArrowsRightLeft)->submit('soSanh'),
+                                Action::make('nutSoSanh')->label('Đọc file và so sánh')->icon(Heroicon::OutlinedArrowsRightLeft)->submit('soSanh'),
                             ])->key('hanh-dong-so-sanh'),
                         ]),
                 ]),
 
-            Callout::make('Ngày này skill chưa gửi dữ liệu')
+            Callout::make('Ngày này chưa có dữ liệu skill hoặc nhập tay')
                 ->warning()
                 ->visible(fn (): bool => ! $this->dangXemNgayCoDuLieu()),
 
@@ -308,7 +309,7 @@ class DoiChieuSalework extends Page implements HasTable
                     RepeatableEntry::make('theo_san_pham')->label('Sản phẩm bị chênh')->hiddenLabel()
                         ->state(fn (): array => self::sanPhamCanXem()->all())
                         ->table(fn (): array => array_merge(
-                            [CotXem::make('Sản phẩm'), CotXem::make('Skill gửi'), CotXem::make('File Excel'), CotXem::make('Chênh')],
+                            [CotXem::make('Sản phẩm'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')],
                             self::daXacNhanXuat() ? [CotXem::make('Ngoài file'), CotXem::make('Sổ kho')] : [],
                         ))
                         ->schema([
@@ -330,13 +331,23 @@ class DoiChieuSalework extends Page implements HasTable
     {
         return $table
             ->heading('Theo mã phiếu')
-            ->description('Số đơn khớp mã vận đơn: 94 / 94')
+            ->description(function (): string {
+                $skill = array_keys(PhienInDon::duLieuSkill());
+                $excel = array_keys(self::daNap()['excel'] ?? []);
+                $trung = count(array_intersect($skill, $excel));
+
+                return self::daNap() === null
+                    ? 'So sánh theo mã phiếu sau khi nạp file Excel'
+                    : "Mã phiếu trùng: {$trung} · Dữ liệu nhập: ".count($skill)." · File Excel: ".count($excel);
+            })
             ->records(fn (): array => $this->dangXemNgayCoDuLieu() ? self::phieu()->all() : [])
             ->columns([
                 TextColumn::make('ma')->label('Mã phiếu')->weight('medium'),
                 TextColumn::make('kenh')->label('Kênh')->badge()
                     ->color(fn (string $state): string => $state === 'Shopee' ? 'warning' : 'gray'),
-                TextColumn::make('sp_skill')->label('Skill gửi')->alignEnd()->placeholder('Không có'),
+                TextColumn::make('so_don_skill')->label('Số đơn nhập')->alignEnd()->placeholder('Không có'),
+                TextColumn::make('so_don_excel')->label('Số đơn Excel')->alignEnd()->placeholder('Không có'),
+                TextColumn::make('sp_skill')->label('Skill / nhập tay')->alignEnd()->placeholder('Không có'),
                 TextColumn::make('sp_excel')->label('File Excel')->alignEnd()
                     ->placeholder(fn (): string => self::daNap() === null ? '—' : 'Không có'),
                 TextColumn::make('ket_qua')->label('Kết quả')->badge()
@@ -358,7 +369,7 @@ class DoiChieuSalework extends Page implements HasTable
                     ->schema(fn (array $record): array => [
                         RepeatableEntry::make('dong')->label('Sản phẩm trong phiếu')->hiddenLabel()
                             ->state(self::chiTietPhieu($record))
-                            ->table([CotXem::make('Sản phẩm'), CotXem::make('Skill gửi'), CotXem::make('File Excel')])
+                            ->table([CotXem::make('Sản phẩm'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel')])
                             ->schema([
                                 TextEntry::make('san_pham'),
                                 TextEntry::make('skill'),
@@ -421,25 +432,39 @@ class DoiChieuSalework extends Page implements HasTable
         }
 
         $tenFile = $data['file']->getClientOriginalName();
-        // Bản phác thảo không đọc nội dung file: xoá luôn file tải tạm.
+
+        try {
+            $duongDan = $data['file']->getRealPath();
+            if (! is_string($duongDan) || ! is_file($duongDan)) {
+                throw new \RuntimeException('Không đọc được tệp Excel đã tải lên.');
+            }
+
+            $excel = (new SaleworkExcelReader)->read($duongDan);
+        } catch (\RuntimeException $exception) {
+            $data['file']->delete();
+            Notification::make()->title($exception->getMessage())->danger()->send();
+
+            return;
+        }
+
         $data['file']->delete();
 
         // Nạp file mới thì lý do cũ và trạng thái chốt không còn giá trị.
         session()->put(self::KHOA, [
             'ten_file' => $tenFile,
-            'kich_ban' => $data['kich_ban'],
+            'excel' => $excel,
             'luc' => now()->format('d/m H:i'),
             'ly_do' => [],
             'da_chot' => false,
         ]);
 
-        $this->form->fill(['ngay' => $data['ngay'], 'kich_ban' => $data['kich_ban']]);
+        $this->form->fill(['ngay' => $data['ngay']]);
         $this->flushCachedTableRecords();
         $this->dispatch('refresh-sidebar');
 
         Notification::make()
-            ->title('Đã so sánh (kết quả dựng sẵn)')
-            ->info()
+            ->title('Đã đọc Excel và so sánh '.count($excel).' mã phiếu')
+            ->success()
             ->send();
     }
 
@@ -454,7 +479,7 @@ class DoiChieuSalework extends Page implements HasTable
                 ->color('gray')
                 ->action(function (): void {
                     session()->forget(self::KHOA);
-                    $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU, 'kich_ban' => 'lech']);
+                    $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');
                 }),

@@ -1,0 +1,135 @@
+# High-speed local Docker Compose (native Linux FS + OPcache + no Xdebug + 8 workers + Postgres 18 + Redis)
+# Không cần tải image từ Docker Hub. Chỉnh .env.docker rồi chạy: docker compose -f compose.local.yaml up -d
+
+x-app-env: &app-env
+  APP_NAME: ${APP_NAME:-StockForest}
+  APP_ENV: ${APP_ENV:-production}
+  APP_KEY: ${APP_KEY:-base64:l/iaFzr8e4XE7Ce7RTwr7md3ZQT3bZlh1Vgu0IQWZ94=}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_URL: ${APP_URL:-http://localhost:8123}
+  APP_LOCALE: ${APP_LOCALE:-vi}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
+  LOG_CHANNEL: stderr
+  XDEBUG_MODE: "off"
+  PHP_CLI_SERVER_WORKERS: "8"
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-stockforest}
+  DB_USERNAME: ${DB_USERNAME:-stockforest}
+  DB_PASSWORD: ${DB_PASSWORD:-stockforest_secret}
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  REDIS_PASSWORD: "null"
+  REDIS_PORT: 6379
+  CACHE_STORE: redis
+  SESSION_DRIVER: redis
+  SESSION_LIFETIME: 120
+  QUEUE_CONNECTION: redis
+  SF_CACHE_PREFIX: sf
+  SF_CACHE_TTL: 300
+  SF_LEGACY_UI: "true"
+  SF_DEMO_ENABLED: "false"
+  SF_SKILL_API_TOKEN: ${SF_SKILL_API_TOKEN:-change-me-strong-token}
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+      pull: false
+    image: stockforest-local:latest
+    container_name: stockforest-app
+    working_dir: /var/www/html
+    entrypoint: ["bash", "-lc"]
+    command:
+      - >
+        php artisan optimize:clear &&
+        php artisan migrate --force --no-interaction &&
+        php artisan sf:admin:sync --no-interaction &&
+        php artisan db:seed --class="App\\Modules\\Catalog\\Database\\Seeders\\CatalogDemoSeeder" --force --no-interaction &&
+        php artisan optimize &&
+        php artisan filament:optimize &&
+        exec php artisan serve --host=0.0.0.0 --port=80
+    ports:
+      - "${APP_PORT:-8123}:80"
+    volumes:
+      - ./src/.env:/var/www/html/.env:ro
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - stockforest
+
+  queue:
+    image: stockforest-local:latest
+    pull_policy: never
+    container_name: stockforest-queue
+    working_dir: /var/www/html
+    entrypoint: ["bash", "-lc"]
+    command:
+      - exec php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+    volumes:
+      - ./src/.env:/var/www/html/.env:ro
+    environment:
+      <<: *app-env
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - stockforest
+
+  postgres:
+    image: postgres:18-alpine
+    pull_policy: never
+    container_name: stockforest-postgres
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-stockforest}
+      POSTGRES_USER: ${DB_USERNAME:-stockforest}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-stockforest_secret}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - sf_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-stockforest} -d ${DB_DATABASE:-stockforest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - stockforest
+
+  redis:
+    image: redis:alpine
+    pull_policy: never
+    container_name: stockforest-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - sf_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - stockforest
+
+volumes:
+  sf_pgdata:
+  sf_redisdata:
+
+networks:
+  stockforest:
+    driver: bridge

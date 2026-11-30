@@ -1,0 +1,308 @@
+@php
+    use App\Filament\Pages\PhienInDon;
+    use App\Support\DuLieuMau;
+
+    $lichSu = PhienInDon::lichSuPhien();
+    $daChotNgay = PhienInDon::daChotNgay();
+    $soPhienHienTai = PhienInDon::soPhienHienTai();
+    $sanPham = DuLieuMau::sanPham();
+@endphp
+
+<style>
+.lsp { height: 100%; }
+.lsp-box {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--sf-radius, .875rem);
+    border: 1px solid var(--sf-border, var(--gray-200));
+    background: var(--sf-surface, #fff);
+    box-shadow: var(--sf-shadow);
+    overflow: hidden;
+}
+
+.lsp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--sf-border-subtle, var(--gray-100));
+}
+
+.lsp-head-left { display: flex; flex-direction: column; gap: .12rem; }
+.lsp-title {
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    color: var(--gray-950);
+}
+.dark .lsp-title { color: #fff; }
+.lsp-subtitle {
+    font-size: .78rem;
+    color: var(--gray-500);
+}
+.dark .lsp-subtitle { color: var(--gray-400); }
+
+.lsp-head-badges {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+
+.lsp-badge {
+    font-size: .7rem;
+    font-weight: 700;
+    padding: .18rem .6rem;
+    border-radius: 999px;
+    background: var(--gray-100);
+    color: var(--gray-600);
+}
+.dark .lsp-badge { background: var(--gray-800); color: var(--gray-300); }
+
+.lsp-badge-ok {
+    background: var(--primary-50);
+    color: var(--primary-700);
+    border: 1px solid var(--primary-200);
+}
+.dark .lsp-badge-ok { background: rgb(16 185 129 / .16); color: var(--primary-300); border-color: rgb(16 185 129 / .3); }
+
+.lsp-body {
+    flex: 1;
+    padding: .85rem 1.15rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+}
+
+.lsp-empty {
+    margin: auto 0;
+    padding: 1.4rem 1rem;
+    text-align: center;
+    border: 1.5px dashed var(--sf-border, var(--gray-200));
+    border-radius: .75rem;
+    background: var(--sf-canvas, var(--gray-50));
+}
+.dark .lsp-empty { background: rgb(255 255 255 / .02); }
+.lsp-empty-ico {
+    width: 2.35rem;
+    height: 2.35rem;
+    margin: 0 auto .6rem;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--primary-50);
+    color: var(--primary-600);
+}
+.dark .lsp-empty-ico { background: rgb(16 185 129 / .14); color: var(--primary-400); }
+.lsp-empty-ico svg { width: 1.15rem; height: 1.15rem; }
+.lsp-empty b { display: block; font-size: .86rem; color: var(--gray-800); margin-bottom: .25rem; }
+.dark .lsp-empty b { color: var(--gray-100); }
+.lsp-empty p { margin: 0; font-size: .78rem; color: var(--gray-500); line-height: 1.5; }
+.dark .lsp-empty p { color: var(--gray-400); }
+
+.lsp-item {
+    border: 1px solid var(--sf-border, var(--gray-200));
+    border-radius: .7rem;
+    background: var(--sf-canvas, var(--gray-50));
+    overflow: hidden;
+    transition: border-color .15s, box-shadow .15s;
+}
+.dark .lsp-item { background: rgb(255 255 255 / .025); }
+.lsp-item[open] {
+    border-color: var(--primary-300);
+    background: var(--sf-surface, #fff);
+    box-shadow: var(--sf-shadow-xs);
+}
+.dark .lsp-item[open] { border-color: rgb(16 185 129 / .4); background: var(--sf-surface, #111827); }
+
+.lsp-summary {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .68rem .85rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+.lsp-summary::-webkit-details-marker { display: none; }
+
+.lsp-step-num {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: .5rem;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
+    color: #fff;
+    font-size: .74rem;
+    font-weight: 800;
+    flex: none;
+    box-shadow: 0 2px 5px rgb(5 150 105 / .24);
+}
+
+.lsp-info { flex: 1; min-width: 0; }
+.lsp-info-top {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    flex-wrap: wrap;
+}
+.lsp-name {
+    font-size: .84rem;
+    font-weight: 700;
+    color: var(--gray-900);
+}
+.dark .lsp-name { color: #fff; }
+.lsp-src {
+    font-size: .68rem;
+    font-weight: 600;
+    padding: .08rem .45rem;
+    border-radius: 999px;
+    background: var(--gray-200);
+    color: var(--gray-700);
+}
+.dark .lsp-src { background: var(--gray-800); color: var(--gray-300); }
+
+.lsp-meta {
+    margin-top: .12rem;
+    font-size: .75rem;
+    color: var(--gray-500);
+}
+.dark .lsp-meta { color: var(--gray-400); }
+
+.lsp-qty-col {
+    text-align: right;
+    flex: none;
+}
+.lsp-qty-big {
+    display: block;
+    font-size: .92rem;
+    font-weight: 800;
+    color: var(--primary-700);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+.dark .lsp-qty-big { color: var(--primary-400); }
+.lsp-qty-sub {
+    font-size: .68rem;
+    color: var(--gray-400);
+}
+
+.lsp-detail {
+    padding: 0 .85rem .8rem;
+    border-top: 1px solid var(--sf-border-subtle, var(--gray-100));
+}
+.lsp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .78rem;
+    margin-top: .55rem;
+}
+.lsp-table th, .lsp-table td {
+    padding: .35rem .45rem;
+    border-bottom: 1px solid var(--sf-border-subtle, var(--gray-100));
+}
+.lsp-table th {
+    color: var(--gray-500);
+    font-weight: 700;
+    text-align: left;
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.lsp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.lsp-table tr:last-child td { border-bottom: 0; }
+.lsp-table .mute { color: var(--gray-400); }
+</style>
+
+<div class="lsp">
+    <div class="lsp-box">
+        <div class="lsp-head">
+            <div class="lsp-head-left">
+                <span class="lsp-title">Lịch sử phiên trong ngày</span>
+                <span class="lsp-subtitle">
+                    @if ($daChotNgay)
+                        Đã chốt kiểm · Qua ngày mới sẽ reset về Phiên 1
+                    @else
+                        Đang mở: Phiên {{ $soPhienHienTai }} · Nhấp từng phiên để xem chi tiết
+                    @endif
+                </span>
+            </div>
+            <div class="lsp-head-badges">
+                <span class="lsp-badge {{ count($lichSu) > 0 ? 'lsp-badge-ok' : '' }}">
+                    {{ count($lichSu) }} phiên đã nộp
+                </span>
+            </div>
+        </div>
+
+        <div class="lsp-body">
+            @if (empty($lichSu))
+                <div class="lsp-empty">
+                    <div class="lsp-empty-ico" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z" clip-rule="evenodd"/></svg>
+                    </div>
+                    <b>Chưa có phiên nào được nộp</b>
+                    <p>Nhấn <strong>Nộp phiên {{ $soPhienHienTai }}</strong> ở bảng bên trái để lưu vào lịch sử và tự động chuyển sang <strong>Phiên {{ $soPhienHienTai + 1 }}</strong>.</p>
+                </div>
+            @else
+                @foreach ($lichSu as $item)
+                    @php
+                        $dongSp = collect($item['theo_san_pham'] ?? [])
+                            ->map(fn (array $so, string $khoa): array => [
+                                'ten' => $sanPham[$khoa]['ten'] ?? $khoa,
+                                'shopee' => (int) ($so['Shopee'] ?? 0),
+                                'tiktok' => (int) ($so['TikTok'] ?? 0),
+                                'tong' => (int) ($so['Shopee'] ?? 0) + (int) ($so['TikTok'] ?? 0),
+                            ])
+                            ->filter(fn (array $r): bool => $r['tong'] > 0)
+                            ->values();
+                    @endphp
+                    <details class="lsp-item">
+                        <summary class="lsp-summary">
+                            <span class="lsp-step-num">P{{ $item['so_phien'] }}</span>
+                            <div class="lsp-info">
+                                <div class="lsp-info-top">
+                                    <span class="lsp-name">Phiên {{ $item['so_phien'] }} · {{ $item['ma_phien'] }}</span>
+                                    <span class="lsp-src">{{ $item['nguon'] ?? 'Ghi thủ công' }}</span>
+                                </div>
+                                <div class="lsp-meta">
+                                    {{ $item['nguoi_nop'] ?? 'Admin' }} · {{ $item['luc_nop'] ?? '' }} · {{ $item['so_don'] ?? 0 }} đơn
+                                </div>
+                            </div>
+                            <div class="lsp-qty-col">
+                                <span class="lsp-qty-big">{{ $item['so_sp'] ?? 0 }}</span>
+                                <span class="lsp-qty-sub">sản phẩm</span>
+                            </div>
+                        </summary>
+                        @if ($dongSp->isNotEmpty())
+                            <div class="lsp-detail">
+                                <table class="lsp-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Sản phẩm</th>
+                                            <th class="num">Shopee</th>
+                                            <th class="num">TikTok</th>
+                                            <th class="num">Tổng</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($dongSp as $r)
+                                            <tr>
+                                                <td>{{ $r['ten'] }}</td>
+                                                <td class="num {{ $r['shopee'] === 0 ? 'mute' : '' }}">{{ $r['shopee'] === 0 ? '–' : $r['shopee'] }}</td>
+                                                <td class="num {{ $r['tiktok'] === 0 ? 'mute' : '' }}">{{ $r['tiktok'] === 0 ? '–' : $r['tiktok'] }}</td>
+                                                <td class="num"><strong>{{ $r['tong'] }}</strong></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </details>
+                @endforeach
+            @endif
+        </div>
+    </div>
+</div>

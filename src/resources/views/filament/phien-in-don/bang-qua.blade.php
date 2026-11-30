@@ -3,139 +3,176 @@
     use App\Support\DuLieuMau;
 
     $rules = DuLieuMau::chuongTrinhQua();
-    $sp    = DuLieuMau::sanPham();
-    $pending   = PhienInDon::ngoaiFilePending();
+    $sp = DuLieuMau::sanPham();
+    $pending = PhienInDon::ngoaiFilePending();
     $daXacNhan = PhienInDon::phieuXuat() !== null;
 @endphp
 
 <style>
-.pq { font-family: inherit; }
+.pq { display: flex; flex-direction: column; gap: .75rem; }
 .pq-box {
-    border-radius: .75rem;
-    border: 1px solid var(--gray-200);
+    border-radius: var(--sf-radius, .875rem);
+    border: 1px solid var(--sf-border, var(--gray-200));
+    background: var(--sf-surface, #fff);
+    box-shadow: var(--sf-shadow);
     overflow: hidden;
-    margin-bottom: .75rem;
-    background: #fff;
 }
-.dark .pq-box { border-color: var(--gray-700); background: var(--gray-900); }
 
 .pq-head {
     display: flex;
     align-items: center;
-    gap: .5rem;
-    padding: .6rem .875rem;
-    background: var(--gray-50);
-    border-bottom: 1px solid var(--gray-200);
-    font-size: .8125rem;
-    font-weight: 600;
+    gap: .55rem;
+    padding: .7rem 1.1rem;
+    background: var(--sf-canvas, var(--gray-50));
+    border-bottom: 1px solid var(--sf-border-subtle, var(--gray-100));
+    font-size: .82rem;
+    font-weight: 700;
     cursor: pointer;
     list-style: none;
-    color: var(--gray-700);
+    color: var(--gray-800);
+    user-select: none;
 }
-.dark .pq-head { background: var(--gray-800); border-color: var(--gray-700); color: var(--gray-200); }
+.dark .pq-head { background: rgb(255 255 255 / .03); color: var(--gray-200); }
 .pq-head::-webkit-details-marker { display: none; }
+.pq-head-ico {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: .45rem;
+    display: grid;
+    place-items: center;
+    background: var(--primary-100);
+    color: var(--primary-700);
+    flex: none;
+}
+.dark .pq-head-ico { background: rgb(16 185 129 / .2); color: var(--primary-300); }
+.pq-head-ico svg { width: .95rem; height: .95rem; }
 
 .pq-badge {
     margin-inline-start: auto;
     font-size: .7rem;
-    font-weight: 500;
-    padding: .1rem .5rem;
+    font-weight: 700;
+    padding: .16rem .6rem;
     border-radius: 999px;
-    background: var(--success-100);
-    color: var(--success-700);
+    background: var(--primary-50);
+    color: var(--primary-700);
+    border: 1px solid var(--primary-200);
 }
-.dark .pq-badge { background: var(--success-900); color: var(--success-300); }
+.dark .pq-badge { background: rgb(16 185 129 / .16); color: var(--primary-300); border-color: rgb(16 185 129 / .3); }
+
+.pq-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding: .8rem 1.1rem;
+}
+.pq-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .38rem .72rem;
+    border-radius: .6rem;
+    background: var(--sf-canvas, var(--gray-50));
+    border: 1px solid var(--sf-border, var(--gray-200));
+    font-size: .8rem;
+    transition: border-color .15s, background .15s;
+}
+.pq-chip:hover {
+    border-color: var(--primary-300);
+    background: var(--primary-50);
+}
+.dark .pq-chip { background: rgb(255 255 255 / .04); }
+.dark .pq-chip:hover { background: rgb(16 185 129 / .12); border-color: rgb(16 185 129 / .35); }
+
+.pq-chinh { font-weight: 600; color: var(--gray-800); }
+.dark .pq-chinh { color: var(--gray-100); }
+.pq-arrow { color: var(--gray-400); font-size: .75rem; }
+.pq-qua { color: var(--primary-700); font-weight: 700; }
+.dark .pq-qua { color: var(--primary-300); }
+.pq-qty {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .08rem .4rem;
+    border-radius: 999px;
+    background: var(--primary-100);
+    color: var(--primary-800);
+}
+.dark .pq-qty { background: rgb(16 185 129 / .22); color: var(--primary-200); }
+
+/* Pending box */
+.pq-box-warn { border-color: #fde68a; }
+.dark .pq-box-warn { border-color: rgb(245 158 11 / .35); }
+.pq-head-warn {
+    background: #fffbeb;
+    border-color: #fef3c7;
+    color: #92400e;
+    cursor: default;
+}
+.dark .pq-head-warn { background: rgb(245 158 11 / .12); border-color: rgb(245 158 11 / .25); color: #fcd34d; }
+.pq-badge-warn { background: #fde68a; color: #92400e; border-color: transparent; }
+.dark .pq-badge-warn { background: rgb(245 158 11 / .25); color: #fde68a; }
 
 .pq-row {
     display: flex;
     align-items: center;
-    gap: .375rem .75rem;
-    padding: .35rem .875rem;
-    border-top: 1px solid var(--gray-100);
-    font-size: .8125rem;
+    gap: .4rem .75rem;
+    padding: .5rem 1.1rem;
+    border-top: 1px solid var(--sf-border-subtle, var(--gray-100));
+    font-size: .82rem;
     flex-wrap: wrap;
 }
-.dark .pq-row { border-color: var(--gray-800); }
-
-.pq-chinh { font-weight: 500; min-width: 7.5rem; color: var(--gray-800); }
-.dark .pq-chinh { color: var(--gray-200); }
-.pq-arrow { color: var(--gray-400); font-size: .75rem; }
-.pq-qua { color: var(--success-700); font-weight: 500; }
-.dark .pq-qua { color: var(--success-400); }
-.pq-qty { font-size: .75rem; color: var(--gray-500); min-width: 1.5rem; text-align: end; }
-
-/* Pending box */
-.pq-box-warn { border-color: var(--warning-200); }
-.dark .pq-box-warn { border-color: var(--warning-700); }
-.pq-head-warn {
-    background: var(--warning-50);
-    border-color: var(--warning-200);
-    color: var(--warning-800);
-}
-.dark .pq-head-warn { background: var(--warning-950); border-color: var(--warning-700); color: var(--warning-300); }
-.pq-badge-warn {
-    background: var(--warning-200);
-    color: var(--warning-800);
-}
-.dark .pq-badge-warn { background: var(--warning-800); color: var(--warning-200); }
-
-.pq-sp  { font-weight: 600; color: var(--gray-800); }
-.dark .pq-sp { color: var(--gray-200); }
-.pq-ly  { color: var(--gray-500); font-size: .78rem; }
-.pq-luc { margin-inline-start: auto; color: var(--gray-400); font-size: .75rem; }
-
+.pq-sp { font-weight: 700; color: var(--gray-900); }
+.dark .pq-sp { color: #fff; }
+.pq-ly { color: var(--gray-500); font-size: .78rem; }
+.pq-luc { margin-inline-start: auto; color: var(--gray-400); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .pq-hint {
-    padding: .35rem .875rem;
-    font-size: .78rem;
+    padding: .45rem 1.1rem;
+    font-size: .76rem;
     color: var(--gray-500);
-    border-top: 1px solid var(--gray-100);
+    border-top: 1px solid var(--sf-border-subtle, var(--gray-100));
     font-style: italic;
 }
-.dark .pq-hint { border-color: var(--gray-800); color: var(--gray-500); }
 </style>
 
 <div class="pq">
-    {{-- Bảng quy tắc quà tặng --}}
-    @if (!empty($rules))
-    @php
-        $giaiDoanDau = $rules[0]['giai_doan'] ?? '';
-    @endphp
-    <details class="pq-box" open>
-        <summary class="pq-head">
-            🎁 Quà tặng đang áp dụng
-            @if ($giaiDoanDau)
-                <span class="pq-badge">{{ $giaiDoanDau }}</span>
-            @endif
-        </summary>
-        @foreach ($rules as $r)
-            <div class="pq-row">
-                <span class="pq-chinh">{{ $sp[$r['chinh']]['ten'] ?? $r['chinh'] }}</span>
-                <span class="pq-arrow">→ tặng</span>
-                <span class="pq-qua">{{ $sp[$r['qua']]['ten'] ?? $r['qua'] }}</span>
-                <span class="pq-qty">×{{ $r['so_luong'] }}</span>
-                @if (isset($r['giai_doan']) && $r['giai_doan'] !== $giaiDoanDau)
-                    <span class="pq-qty" style="color:var(--warning-600)">{{ $r['giai_doan'] }}</span>
+    @if (! empty($rules))
+        @php $giaiDoanDau = $rules[0]['giai_doan'] ?? ''; @endphp
+        <details class="pq-box" open>
+            <summary class="pq-head">
+                <span class="pq-head-ico" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M14 6a2.5 2.5 0 0 0-4-3 2.5 2.5 0 0 0-4 3H3.25C2.56 6 2 6.56 2 7.25v.5C2 8.44 2.56 9 3.25 9H4v6.75C4 16.99 5.01 18 6.25 18h7.5c1.24 0 2.25-1.01 2.25-2.25V9h.75c.69 0 1.25-.56 1.25-1.25v-.5C18 6.56 17.44 6 16.75 6H14Zm-4.5-1.5a1 1 0 1 0-2 0V6h2V4.5Zm3 0a1 1 0 1 0-2 0V6h2V4.5ZM9.25 9H5.5v6.75c0 .41.34.75.75.75h3V9Zm1.5 0v7.5h3c.41 0 .75-.34.75-.75V9h-3.75Z" clip-rule="evenodd"/></svg>
+                </span>
+                <span>Quà tặng đang áp dụng</span>
+                @if ($giaiDoanDau)
+                    <span class="pq-badge">{{ $giaiDoanDau }}</span>
                 @endif
+            </summary>
+            <div class="pq-chips">
+                @foreach ($rules as $r)
+                    <div class="pq-chip">
+                        <span class="pq-chinh">{{ $sp[$r['chinh']]['ten'] ?? $r['chinh'] }}</span>
+                        <span class="pq-arrow">→</span>
+                        <span class="pq-qua">{{ $sp[$r['qua']]['ten'] ?? $r['qua'] }}</span>
+                        <span class="pq-qty">×{{ $r['so_luong'] }}</span>
+                    </div>
+                @endforeach
             </div>
-        @endforeach
-    </details>
+        </details>
     @endif
 
-    {{-- Hàng ngoài file chờ xác nhận --}}
-    @if (!$daXacNhan && !empty($pending))
-    <div class="pq-box pq-box-warn">
-        <div class="pq-head pq-head-warn">
-            ⏳ Hàng ngoài file chờ xác nhận
-            <span class="pq-badge pq-badge-warn">{{ count($pending) }} dòng</span>
-        </div>
-        @foreach ($pending as $item)
-            <div class="pq-row">
-                <span class="pq-sp">{{ $sp[$item['san_pham']]['ten'] ?? $item['san_pham'] }} ×{{ $item['so_luong'] }}</span>
-                <span class="pq-ly">· {{ $item['ly_do'] }}</span>
-                <span class="pq-luc">{{ $item['luc'] }}</span>
+    @if (! $daXacNhan && ! empty($pending))
+        <div class="pq-box pq-box-warn">
+            <div class="pq-head pq-head-warn">
+                <span>Hàng ngoài file chờ xác nhận</span>
+                <span class="pq-badge pq-badge-warn">{{ count($pending) }} dòng</span>
             </div>
-        @endforeach
-        <div class="pq-hint">Những dòng này sẽ được gộp vào phiếu xuất khi bạn xác nhận.</div>
-    </div>
+            @foreach ($pending as $item)
+                <div class="pq-row">
+                    <span class="pq-sp">{{ $sp[$item['san_pham']]['ten'] ?? $item['san_pham'] }} ×{{ $item['so_luong'] }}</span>
+                    <span class="pq-ly">· {{ $item['ly_do'] }}</span>
+                    <span class="pq-luc">{{ $item['luc'] }}</span>
+                </div>
+            @endforeach
+            <div class="pq-hint">Những dòng này sẽ được gộp vào phiếu xuất khi bạn xác nhận.</div>
+        </div>
     @endif
 </div>

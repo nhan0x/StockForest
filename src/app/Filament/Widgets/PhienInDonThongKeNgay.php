@@ -2,14 +2,13 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Pages\PhienInDon;
 use App\Support\DuLieuMau;
-use Filament\Tables\Columns\ColumnGroup;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
-use Filament\Tables\Table;
-use Filament\Widgets\TableWidget;
+use Filament\Notifications\Notification;
+use Filament\Widgets\Widget;
+use Livewire\Attributes\On;
 
-class PhienInDonThongKeNgay extends TableWidget
+class PhienInDonThongKeNgay extends Widget
 {
     protected static bool $isDiscovered = false;
 
@@ -17,56 +16,78 @@ class PhienInDonThongKeNgay extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
-    /** Sản phẩm × kênh của từng phiên, tính từ file Salework, kèm dòng tổng cộng ở cuối. */
-    protected static function dong(): array
-    {
-        $dong = collect(DuLieuMau::ngay2711())
-            ->map(fn (array $r): array => [
-                'san_pham' => $r['san_pham'],
-                'p1_shopee' => $r['sw_shopee'],
-                'p1_tiktok' => $r['sw_tiktok'],
-                'tong' => $r['sw_shopee'] + $r['sw_tiktok'],
-            ]);
+    protected string $view = 'filament.widgets.phien-in-don-thong-ke-ngay';
 
-        return $dong->all() + [
-            'tong_cong' => [
-                'san_pham' => 'Tổng cộng',
-                'p1_shopee' => $dong->sum('p1_shopee'),
-                'p1_tiktok' => $dong->sum('p1_tiktok'),
-                'tong' => $dong->sum('tong'),
-            ],
-        ];
+    public bool $hienCaKhong = true;
+
+    #[On('phien-in-don-updated')]
+    public function lamMoi(): void
+    {
+        // Trigger Livewire re-render when session data changes from PhienInDon.
     }
 
-    public function table(Table $table): Table
+    public function capNhatSoLuong(string $sanPham, string $kenh, string|int|null $giaTri): void
     {
-        $laDongTong = fn (array $record): bool => $record['san_pham'] === 'Tổng cộng';
+        if (PhienInDon::daChotNgay()) {
+            Notification::make()
+                ->title('Ngày đã chốt kiểm, không thể chỉnh sửa số lượng')
+                ->warning()
+                ->send();
 
-        $cotSo = fn (string $ten, string $nhan): TextColumn => TextColumn::make($ten)
-            ->label($nhan)
-            ->numeric()
-            ->formatStateUsing(fn (int $state): string => $state === 0 ? '–' : (string) $state)
-            ->alignEnd()
-            ->color(fn (int $state): ?string => $state === 0 ? 'gray' : null)
-            ->weight(fn (array $record): ?string => $laDongTong($record) ? 'bold' : null);
+            return;
+        }
 
-        return $table
-            ->heading('Thống kê ngày 27/11')
-            ->records(fn (array $filters): array => ($filters['hien_ca_0']['isActive'] ?? false)
-                ? self::dong()
-                : array_filter(self::dong(), fn (array $r): bool => $r['tong'] > 0))
-            ->filters([
-                Filter::make('hien_ca_0')->label('Hiện cả sản phẩm bằng 0')->toggle(),
-            ])
-            ->columns([
-                TextColumn::make('san_pham')->label('Sản phẩm')
-                    ->weight(fn (array $record): string => $laDongTong($record) ? 'bold' : 'medium'),
-                ColumnGroup::make('Phiên 1', [
-                    $cotSo('p1_shopee', 'Shopee'),
-                    $cotSo('p1_tiktok', 'TikTok'),
-                ])->alignCenter(),
-                $cotSo('tong', 'Tổng')->weight('bold'),
-            ])
-            ->paginated(false);
+        $chuoi = preg_replace('/[^0-9]/', '', (string) $giaTri) ?? '';
+        $soLuong = $chuoi === '' ? 0 : (int) $chuoi;
+
+        PhienInDon::capNhatSoLuongThuCong($sanPham, $kenh, $soLuong);
+        $this->dispatch('phien-in-don-updated');
+    }
+
+    /** @return array<string, mixed> */
+    protected function getViewData(): array
+    {
+        $soPhienHienTai = PhienInDon::soPhienHienTai();
+        $maPhienHienTai = PhienInDon::maPhienHienTai();
+        $daChotNgay = PhienInDon::daChotNgay();
+        $hienTaiTheoSp = PhienInDon::theoSanPhamPhienHienTai();
+
+        $tongShopee = 0;
+        $tongTiktok = 0;
+        foreach ($hienTaiTheoSp as $so) {
+            $tongShopee += (int) ($so['Shopee'] ?? 0);
+            $tongTiktok += (int) ($so['TikTok'] ?? 0);
+        }
+
+        $tongPhienHienTai = $tongShopee + $tongTiktok;
+        $hienTatCa = $this->hienCaKhong || $tongPhienHienTai === 0;
+
+        $rows = [];
+        foreach (DuLieuMau::sanPham() as $khoa => $sp) {
+            $shopee = (int) ($hienTaiTheoSp[$khoa]['Shopee'] ?? 0);
+            $tiktok = (int) ($hienTaiTheoSp[$khoa]['TikTok'] ?? 0);
+            $tongDong = $shopee + $tiktok;
+
+            if ($hienTatCa || $tongDong > 0) {
+                $rows[] = [
+                    'khoa' => $khoa,
+                    'san_pham' => $sp['ten'],
+                    'shopee' => $shopee,
+                    'tiktok' => $tiktok,
+                    'tong' => $tongDong,
+                ];
+            }
+        }
+
+        return [
+            'rows' => $rows,
+            'soPhienHienTai' => $soPhienHienTai,
+            'maPhienHienTai' => $maPhienHienTai,
+            'daChotNgay' => $daChotNgay,
+            'tongShopee' => $tongShopee,
+            'tongTiktok' => $tongTiktok,
+            'tongPhien' => $tongPhienHienTai,
+            'tuDongHienTatCa' => $tongPhienHienTai === 0,
+        ];
     }
 }
