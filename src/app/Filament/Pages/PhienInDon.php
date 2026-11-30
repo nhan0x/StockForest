@@ -8,8 +8,6 @@ use App\Support\VaiTro;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn as CotNhap;
 use Filament\Forms\Components\Select;
@@ -253,53 +251,6 @@ class PhienInDon extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        $phu = [
-            Action::make('lamLai')
-                ->label('Làm lại bản mẫu')
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->color('gray')
-                ->action(function (): void {
-                    session()->forget(self::KHOA_PHIEN);
-                    session()->forget(self::KHOA_NGOAI_FILE);
-                    $this->resetTable();
-                }),
-            Action::make('sangDoiChieu')
-                ->label('Đối chiếu cuối ngày')
-                ->icon(Heroicon::OutlinedScale)
-                ->color('gray')
-                ->url(url('/admin/doi-chieu-salework')),
-            Action::make('napFile')
-                ->label('Không chạy skill? Lập từ file')
-                ->icon(Heroicon::OutlinedArrowUpTray)
-                ->color('gray')
-                ->modalHeading('Lập thống kê từ file Salework')
-                ->modalDescription('Chỉ dùng cho ngày không chạy skill.')
-                ->modalSubmitActionLabel('Lập thống kê')
-                ->schema([
-                    FileUpload::make('file')
-                        ->label('File xuất nhập của Salework (.xlsx)')
-                        ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
-                        ->maxSize(5120)
-                        ->storeFiles(false)
-                        ->required()
-                        ->validationMessages([
-                            'required' => 'Chọn file Excel Salework trước.',
-                            'mimetypes' => 'File này không phải Excel .xlsx. Hãy chọn đúng file xuất từ Salework.',
-                            'max' => 'File quá lớn (tối đa 5 MB).',
-                        ]),
-                ])
-                ->action(function (array $data): void {
-                    // Bản phác thảo không đọc nội dung file: xoá luôn file tải tạm.
-                    $data['file']?->delete();
-
-                    Notification::make()
-                        ->title('Bản phác thảo: chưa đọc nội dung file')
-                        ->body('File tạm đã được xoá. Số trên màn hình vẫn là dữ liệu mẫu ngày 27/11.')
-                        ->info()
-                        ->send();
-                }),
-        ];
-
         return [
             Action::make('xacNhan')
                 ->label('Xác nhận phiếu xuất')
@@ -388,7 +339,6 @@ class PhienInDon extends Page implements HasTable
                         ->send();
                 }),
             $this->themNgoaiFileAction(),
-            ActionGroup::make($phu)->label('Khác')->icon(Heroicon::OutlinedEllipsisVertical)->color('gray')->button(),
         ];
     }
 }
