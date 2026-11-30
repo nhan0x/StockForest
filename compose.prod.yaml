@@ -1,7 +1,15 @@
+# Production lấy các biến này từ môi trường của server hoặc file .env cạnh compose.yaml.
+x-sf-secrets: &sf-secrets
+  SF_ADMIN_NAME: ${SF_ADMIN_NAME:-Admin StockForest}
+  SF_ADMIN_EMAIL: ${SF_ADMIN_EMAIL:-}
+  SF_ADMIN_PASSWORD: ${SF_ADMIN_PASSWORD:-}
+  SF_SKILL_API_TOKEN: ${SF_SKILL_API_TOKEN:-}
+
 services:
   app:
     restart: unless-stopped
     environment:
+      <<: *sf-secrets
       APP_ENV: production
       APP_DEBUG: "false"
       SF_AUTO_MIGRATE: "true"
@@ -12,12 +20,14 @@ services:
   queue:
     restart: unless-stopped
     environment:
+      <<: *sf-secrets
       APP_ENV: production
       APP_DEBUG: "false"
 
   scheduler:
     restart: unless-stopped
     environment:
+      <<: *sf-secrets
       APP_ENV: production
       APP_DEBUG: "false"
 

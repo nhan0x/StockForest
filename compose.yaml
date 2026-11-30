@@ -25,10 +25,7 @@ x-app-env: &app-env
   SF_CACHE_TTL: ${SF_CACHE_TTL:-300}
   SF_LEGACY_UI: ${SF_LEGACY_UI:-true}
   SF_DEMO_ENABLED: ${SF_DEMO_ENABLED:-false}
-  SF_ADMIN_NAME: ${SF_ADMIN_NAME:-Admin StockForest}
-  SF_ADMIN_EMAIL: ${SF_ADMIN_EMAIL:-}
-  SF_ADMIN_PASSWORD: ${SF_ADMIN_PASSWORD:-}
-  SF_SKILL_API_TOKEN: ${SF_SKILL_API_TOKEN:-}
+  # SF_ADMIN_* và SF_SKILL_API_TOKEN không khai báo ở đây để đọc trực tiếp từ src/.env (env_file).
 
 services:
   app:

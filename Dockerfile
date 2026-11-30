@@ -4,7 +4,9 @@
 FROM composer:2.8 AS vendor
 WORKDIR /app
 COPY src/composer.json src/composer.lock ./
+# ext-intl chỉ thiếu ở image composer; stage "app" bên dưới có cài intl.
 RUN composer install \
+    --ignore-platform-req=ext-intl \
     --no-dev \
     --no-interaction \
     --no-progress \
