@@ -7,7 +7,7 @@ Dòng thời gian (ngày nghiệp vụ 30/11/2026, thứ Hai):
   14:10  Skill gửi phiên P2 (2 phiếu, 28 đơn, 28 mã).
   16:30  Quét bàn giao các mã cho hãng vận chuyển; có kiện hoàn về (bom/huỷ/khách trả).
   17:40  Nạp file Excel Salework để đối chiếu; xử lý 3 loại lệch; chốt ngày.
-  18:30  Mở đợt kiểm, nhân viên đếm mù theo khu A-F, nộp, đếm lại, đề xuất điều chỉnh, duyệt, chốt đợt.
+  18:30  Đề xuất điều chỉnh tồn (nếu cần), Admin duyệt.
 
 Module này không phụ thuộc vào web: chỉ mô tả dữ liệu và kết quả mong đợi (để test tự kiểm tra
 và để các bước E2E so sánh).

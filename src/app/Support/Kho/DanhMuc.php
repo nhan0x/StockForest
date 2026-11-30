@@ -247,7 +247,7 @@ class DanhMuc
         return array_keys(array_filter(self::khu(), fn (array $k): bool => in_array($khoa, $k['san_pham'], true)));
     }
 
-    /** Gán sản phẩm vào các khu đếm. Đợt kiểm đang mở giữ nguyên danh sách của nó. */
+    /** Gán sản phẩm vào các khu kho. */
     public static function datKhu(string $khoa, array $khu, string $lyDo): void
     {
         Quyen::yeuCau('san_pham');

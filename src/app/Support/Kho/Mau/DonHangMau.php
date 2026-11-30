@@ -85,7 +85,7 @@ class DonHangMau
         ];
     }
 
-    /** Phiếu xuất bổ sung còn nháp từ tối 25/11: một trong các điều kiện chưa đạt của đợt kiểm. */
+    /** Phiếu xuất bổ sung còn nháp từ tối 25/11. */
     public static function phieuNhap(): array
     {
         return [

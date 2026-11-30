@@ -16,7 +16,7 @@ class SoCaiMau
 {
     private static ?array $tatCa = null;
 
-    /** Giờ ghi phiếu xuất của mỗi ngày lịch sử (trước mốc đếm 17:30 của đợt kiểm 25/11). */
+    /** Giờ ghi phiếu xuất của mỗi ngày lịch sử. */
     private const GIO_XUAT_LICH_SU = '17:00';
 
     /** @return array<string, array<string, mixed>> khóa là mã dòng, theo thứ tự ghi */
@@ -98,7 +98,7 @@ class SoCaiMau
         }
 
         // 5. Điều chỉnh đã duyệt trong lịch sử.
-        foreach (KiemKhoMau::deXuatGoc() as $x) {
+        foreach (DieuChinhMau::deXuatGoc() as $x) {
             if ($x['trang_thai'] === 'duyet' && $x['dong_so'] !== null) {
                 $luc = $x['xu_ly']['luc'];
                 $them($luc, self::dong(substr($luc, 0, 10), $luc, SoCai::DIEU_CHINH, $x['sp'], $x['so_luong'], $x['so_luong'] < 0 ? $x['khu'] : null, $x['so_luong'] > 0 ? $x['khu'] : null, $x['ly_do'], $x['xu_ly']['nguoi'], ['loai' => 'de_xuat', 'id' => $x['id']]));

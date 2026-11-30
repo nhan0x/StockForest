@@ -158,7 +158,7 @@ class DoiChieuSalework extends Page implements HasTable
             ->map(fn (Collection $nhom): int => $nhom->sum('so_luong'));
     }
 
-    /** So theo sản phẩm. Sổ kho chỉ có số sau khi phiếu xuất được xác nhận. */
+    /** So theo sản phẩm. Tổng đã xác nhận chỉ có số sau khi phiếu xuất được xác nhận. */
     public static function theoSanPham(): Collection
     {
         $phieu = self::phieu();
@@ -177,7 +177,7 @@ class DoiChieuSalework extends Page implements HasTable
                     'excel' => $excel,
                     'chenh' => $skill - $excel,
                     'ngoai_file' => $them,
-                    'so_kho' => $daXacNhan ? (string) ($skill + $them) : 'Chưa xác nhận',
+                    'tong_xuat' => $daXacNhan ? (string) ($skill + $them) : 'Chưa xác nhận',
                 ];
             })
             ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0)
@@ -277,6 +277,16 @@ class DoiChieuSalework extends Page implements HasTable
                 ->info()
                 ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() === null),
 
+            Callout::make(fn (): string => 'Còn '.PhienInDon::soPhienChoKiemQua().' phiên đang gắn cờ "Cần kiểm tra quà"')
+                ->description('Mở lại Phiên in đơn để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
+                ->warning()
+                ->actions([
+                    Action::make('moPhienInDon')
+                        ->label('Mở Phiên in đơn')
+                        ->url(url('/admin/phien-in-don')),
+                ])
+                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && ! self::daChot() && PhienInDon::soPhienChoKiemQua() > 0),
+
             Callout::make(function (): string {
                 $con = self::soPhieuChuaXuLy();
 
@@ -310,7 +320,7 @@ class DoiChieuSalework extends Page implements HasTable
                         ->state(fn (): array => self::sanPhamCanXem()->all())
                         ->table(fn (): array => array_merge(
                             [CotXem::make('Sản phẩm'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')],
-                            self::daXacNhanXuat() ? [CotXem::make('Ngoài file'), CotXem::make('Sổ kho')] : [],
+                            self::daXacNhanXuat() ? [CotXem::make('Ngoài file'), CotXem::make('Tổng xuất')] : [],
                         ))
                         ->schema([
                             TextEntry::make('san_pham')->weight('medium'),
@@ -320,7 +330,7 @@ class DoiChieuSalework extends Page implements HasTable
                                 ->formatStateUsing(fn (int $state): string => self::dauSo($state))
                                 ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
                             TextEntry::make('ngoai_file')->visible(fn (): bool => self::daXacNhanXuat()),
-                            TextEntry::make('so_kho')->visible(fn (): bool => self::daXacNhanXuat()),
+                            TextEntry::make('tong_xuat')->visible(fn (): bool => self::daXacNhanXuat()),
                         ]),
                 ])
                 ->visible(fn (): bool => $daSo() && self::sanPhamCanXem()->isNotEmpty()),
@@ -493,6 +503,16 @@ class DoiChieuSalework extends Page implements HasTable
                 ->modalDescription('Sau khi chốt, sửa gì cũng phải ghi lý do.')
                 ->action(function (): void {
                     if (self::daNap() === null) {
+                        return;
+                    }
+
+                    if (($choQua = PhienInDon::soPhienChoKiemQua()) > 0) {
+                        Notification::make()
+                            ->title("Chưa chốt được: còn {$choQua} phiên đang gắn cờ \"Cần kiểm tra quà\"")
+                            ->body('Mở Phiên in đơn → Lịch sử phiên để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
+                            ->warning()
+                            ->send();
+
                         return;
                     }
 

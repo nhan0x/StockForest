@@ -30,7 +30,7 @@ class PhienInDonThongKeNgay extends Widget
     {
         if (PhienInDon::daChotNgay()) {
             Notification::make()
-                ->title('Ngày đã chốt kiểm, không thể chỉnh sửa số lượng')
+                ->title('Ngày đã chốt, không thể chỉnh sửa số lượng')
                 ->warning()
                 ->send();
 

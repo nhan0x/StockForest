@@ -39,7 +39,7 @@ class BaoCaoThang extends Page
     {
         return $schema->components([
             EmptyState::make('Để giai đoạn 3')
-                ->description('Báo cáo ngày và tháng, app tự tính từ sổ kho')
+                ->description('Báo cáo đơn hàng và sản phẩm bán theo ngày, tháng')
                 ->icon(Heroicon::OutlinedCalendarDays),
         ]);
     }

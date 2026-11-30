@@ -23,7 +23,7 @@ class LichSuSua extends Page implements HasTable
     use InteractsWithTable;
 
     private const DOI_TUONG = [
-        'Sản phẩm', 'Combo', 'Sổ kho', 'Thống kê ngày', 'Đợt kiểm', 'Đề xuất điều chỉnh', 'Tài khoản',
+        'Sản phẩm', 'Combo', 'Thống kê ngày', 'Tài khoản',
     ];
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
@@ -60,13 +60,8 @@ class LichSuSua extends Page implements HasTable
         // [thời điểm, người, loại đối tượng, đối tượng, trường, giá trị cũ, giá trị mới, lý do]
         $mau = [
             ['2026-11-27 09:40:00', 'Admin', 'Sản phẩm', 'Ủ 10ml', 'Mã Salework', 'GOI_TIM_HATOMUGI', 'FOREST_HAIR_10ML', 'Mã cũ không khớp file Salework'],
-            ['2026-11-26 18:54:00', 'NV Kho 1', 'Sổ kho', 'Gội FH 100ml', 'Thêm dòng', 'Chưa có dòng', 'Quà bổ sung −1', 'Đơn không hiện quà'],
-            ['2026-11-26 18:54:00', 'NV Kho 1', 'Sổ kho', 'Xả FH 100ml', 'Thêm dòng', 'Chưa có dòng', 'Quà bổ sung −1', 'Đơn không hiện quà'],
-            ['2026-11-25 18:30:00', 'NV Kho 2', 'Đợt kiểm', 'Dầu dưỡng Yoneya · khu B', 'Số đếm', '5', '50', 'Gõ thiếu một chữ số'],
-            ['2026-11-25 17:50:00', 'Admin', 'Đợt kiểm', 'Đợt kiểm 25/11 · khu A', 'Giờ đếm', 'Chưa ghi', '17:11', 'Bổ sung giờ ghi trên phiếu giấy'],
-            ['2026-11-24 08:30:00', 'Admin', 'Tài khoản', 'NV Kho 2', 'Trạng thái', 'Tạm khoá', 'Đang dùng', 'Mở lại để đếm kho'],
-            ['2026-11-20 08:30:00', 'Admin', 'Đề xuất điều chỉnh', 'DC-004 · Gội FH 330ml', 'Trạng thái', 'Chờ duyệt', 'Từ chối', 'Đã có dòng Hỏng / bể trong sổ kho'],
-            ['2026-11-18 18:05:00', 'Admin', 'Đề xuất điều chỉnh', 'DC-005 · Ủ 30ml', 'Trạng thái', 'Chờ duyệt', 'Đã duyệt', 'Thêm dòng Điều chỉnh +4'],
+            ['2026-11-26 19:20:00', 'Admin', 'Thống kê ngày', 'Đối chiếu 26/11', 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Khớp số liệu Salework'],
+            ['2026-11-24 08:30:00', 'Admin', 'Tài khoản', 'NV Kho 2', 'Trạng thái', 'Tạm khoá', 'Đang dùng', 'Mở lại tài khoản nhân viên'],
         ];
 
         $soDongMau = count($mau);

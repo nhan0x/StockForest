@@ -16,7 +16,7 @@ final class SecurityAuthRbacTest extends TestCase
     public function test_guest_is_redirected_to_login_and_demo_role_route_is_removed(): void
     {
         $this->get('/admin/phien-in-don')->assertRedirect('/admin/login');
-        $this->get('/admin/bang-chenh')->assertRedirect('/admin/login');
+        $this->get('/admin/tai-khoan')->assertRedirect('/admin/login');
         $this->get('/vai-tro/admin')->assertNotFound();
 
         $this->get('/admin/login')
@@ -47,13 +47,16 @@ final class SecurityAuthRbacTest extends TestCase
             ->assertDontSee('Chế độ demo')
             ->assertSee('Admin Real');
 
-        $this->actingAs($admin)->get('/admin/bang-chenh')->assertOk();
         $this->actingAs($admin)->get('/admin/tai-khoan')->assertOk();
+        $this->actingAs($admin)->get('/admin/san-pham')->assertOk();
+        $this->actingAs($admin)->get('/admin/dem-kho')->assertNotFound();
+        $this->actingAs($admin)->get('/admin/bang-chenh')->assertNotFound();
+        $this->actingAs($admin)->get('/admin/so-kho')->assertNotFound();
+        $this->actingAs($admin)->get('/admin/duyet-dieu-chinh')->assertNotFound();
 
         // Staff can access operational pages but is strictly forbidden from Admin pages
         $this->actingAs($staff)->get('/admin/phien-in-don')->assertOk();
-        $this->actingAs($staff)->get('/admin/bang-chenh')->assertForbidden();
-        $this->actingAs($staff)->get('/admin/duyet-dieu-chinh')->assertForbidden();
+        $this->actingAs($staff)->get('/admin/san-pham')->assertForbidden();
         $this->actingAs($staff)->get('/admin/tai-khoan')->assertForbidden();
     }
 

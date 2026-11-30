@@ -1,4 +1,5 @@
-# Production lấy các biến này từ môi trường của server hoặc file .env cạnh compose.yaml.
+# Production tối ưu gọn nhẹ cho VPS còn ~1 GiB RAM trống (tổng trần RAM 4 container <= 576 MB).
+# Lấy biến mật từ môi trường server hoặc file .env đặt cạnh compose.yaml.
 x-sf-secrets: &sf-secrets
   SF_ADMIN_NAME: ${SF_ADMIN_NAME:-Admin StockForest}
   SF_ADMIN_EMAIL: ${SF_ADMIN_EMAIL:-}
@@ -8,6 +9,7 @@ x-sf-secrets: &sf-secrets
 services:
   app:
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       <<: *sf-secrets
       APP_ENV: production
@@ -16,28 +18,15 @@ services:
 
   nginx:
     restart: unless-stopped
-
-  queue:
-    restart: unless-stopped
-    environment:
-      <<: *sf-secrets
-      APP_ENV: production
-      APP_DEBUG: "false"
-
-  scheduler:
-    restart: unless-stopped
-    environment:
-      <<: *sf-secrets
-      APP_ENV: production
-      APP_DEBUG: "false"
+    mem_limit: 32m
 
   postgres:
     restart: unless-stopped
-    ports: []
+    mem_limit: 192m
 
   redis:
     restart: unless-stopped
-    ports: []
+    mem_limit: 96m
     command:
       - redis-server
       - --appendonly
@@ -45,6 +34,6 @@ services:
       - --requirepass
       - "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}"
       - --maxmemory
-      - "512mb"
+      - "64mb"
       - --maxmemory-policy
       - "allkeys-lru"

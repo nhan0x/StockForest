@@ -675,7 +675,7 @@ class PhienIn
         return $n;
     }
 
-    /** Xác nhận phiếu nháp: trừ kho với ngày hôm nay (tồn sổ đã chụp của đợt kiểm không đổi). @return list<string> */
+    /** Xác nhận phiếu nháp: trừ kho với ngày hôm nay. @return list<string> */
     public static function xacNhanPhieuNhap(string $id): array
     {
         Quyen::yeuCau('xac_nhan_xuat');

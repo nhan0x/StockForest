@@ -3,11 +3,8 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Filament\Pages\DuyetDieuChinh;
 use App\Filament\Pages\PhienInDon;
-use App\Filament\Pages\SoKho;
 use App\Filament\Pages\VanDon;
-use App\Support\DeXuatMau;
 use App\Support\VaiTro;
 use Illuminate\Http\UploadedFile;
 use Livewire\Features\SupportTesting\Testable;
@@ -15,12 +12,12 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/** Kiểm nhanh bản phác thảo: mọi màn mở được, đúng quyền, và luồng đề xuất → duyệt chạy thông. */
+/** Kiểm nhanh bản phác thảo: mọi màn mở được, đúng quyền. */
 class BanPhacThaoTest extends TestCase
 {
-    private const CHUNG = ['', '/phien-in-don', '/van-don', '/doi-chieu-salework', '/hang-hoan', '/so-kho', '/dem-kho'];
+    private const CHUNG = ['', '/phien-in-don', '/van-don', '/doi-chieu-salework', '/hang-hoan'];
 
-    private const CHI_ADMIN = ['/bang-chenh', '/duyet-dieu-chinh', '/san-pham', '/tai-khoan', '/lich-su', '/bao-cao-thang'];
+    private const CHI_ADMIN = ['/san-pham', '/tai-khoan', '/lich-su', '/bao-cao-thang'];
 
     public static function trang(): array
     {
@@ -40,37 +37,6 @@ class BanPhacThaoTest extends TestCase
     {
         $this->withSession(['vai_tro' => VaiTro::ADMIN])->get("/admin{$duongDan}")->assertOk();
         $this->withSession(['vai_tro' => VaiTro::NHAN_VIEN])->get("/admin{$duongDan}")->assertStatus($maCuaNhanVien);
-    }
-
-    public function test_nhan_vien_de_xuat_admin_duyet_so_kho_cap_nhat(): void
-    {
-        session(['vai_tro' => VaiTro::NHAN_VIEN]);
-        Livewire::test(SoKho::class)
-            ->callAction('deXuatDieuChinh', ['san_pham' => 'u30', 'khu' => 'A', 'chieu' => 'giam', 'so_luong' => 1, 'ly_do' => 'Thử luồng đề xuất'])
-            ->assertHasNoActionErrors()
-            ->assertSee('Thử luồng đề xuất');
-
-        $moi = DeXuatMau::tatCa()->last();
-        $this->assertSame([-1, 'NV Kho 1', DeXuatMau::CHO_DUYET], [$moi['so_luong'], $moi['nguoi'], $moi['trang_thai']]);
-
-        session(['vai_tro' => VaiTro::ADMIN]);
-        Livewire::test(DuyetDieuChinh::class)
-            ->assertSee('Thử luồng đề xuất')
-            ->callTableAction('duyet', $moi['id'])
-            ->assertHasNoTableActionErrors();
-
-        $this->assertSame(DeXuatMau::DA_DUYET, DeXuatMau::tatCa()[$moi['id']]['trang_thai']);
-        $this->assertTrue(DeXuatMau::tatCa()->contains('ma', $moi['ma']));
-        Livewire::test(SoKho::class)->assertSee('Thử luồng đề xuất');
-    }
-
-    public function test_nhan_vien_khong_thay_muc_chenh_cua_dot_kiem_trong_so_kho(): void
-    {
-        session(['vai_tro' => VaiTro::NHAN_VIEN]);
-        Livewire::test(SoKho::class)->assertDontSee('Đếm thiếu 1 so với sổ')->assertDontSee('Đếm dư 2 so với sổ');
-
-        session(['vai_tro' => VaiTro::ADMIN]);
-        Livewire::test(SoKho::class)->assertSee('Đếm thiếu 1 so với sổ');
     }
 
     public function test_doi_chieu_chua_co_file_thi_khong_so_va_khong_chot_duoc(): void
@@ -126,18 +92,18 @@ class BanPhacThaoTest extends TestCase
         $man->callAction('chotNgay')->assertNotified('Đã chốt ngày 27/11 (bản mẫu)');
     }
 
-    public function test_doi_chieu_so_kho_chi_co_so_sau_khi_xac_nhan_phieu_xuat(): void
+    public function test_doi_chieu_tong_xuat_chi_co_so_sau_khi_xac_nhan_phieu_xuat(): void
     {
         session(['vai_tro' => VaiTro::NHAN_VIEN]);
         $this->napFile('khop');
-        $this->assertSame(['Chưa xác nhận'], DoiChieuSalework::theoSanPham()->pluck('so_kho')->unique()->values()->all());
+        $this->assertSame(['Chưa xác nhận'], DoiChieuSalework::theoSanPham()->pluck('tong_xuat')->unique()->values()->all());
 
         Livewire::test(PhienInDon::class)
             ->assertSee('2711-P1')
             ->callAction('xacNhan')
             ->assertHasNoActionErrors();
 
-        $this->assertSame(122, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['so_kho']));
+        $this->assertSame(122, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
         Livewire::test(DoiChieuSalework::class)->assertActionHidden('chotNgay');
     }
 
@@ -196,11 +162,5 @@ class BanPhacThaoTest extends TestCase
             ->fillForm(['ngay' => '27/11', 'file' => $file, 'kich_ban' => $kichBan])
             ->call('soSanh')
             ->assertHasNoFormErrors();
-    }
-
-    public function test_khong_tu_duyet_de_xuat_cua_minh(): void
-    {
-        session(['vai_tro' => VaiTro::ADMIN]);
-        Livewire::test(DuyetDieuChinh::class)->assertTableActionDisabled('duyet', 3);
     }
 }

@@ -100,8 +100,7 @@ class SoCai
     }
 
     /**
-     * Đếm mù: Nhân viên không thấy dòng "Điều chỉnh", trừ dòng do chính họ đề xuất
-     * hoặc dòng thuộc một đợt kiểm đã chốt.
+     * Nhân viên chỉ thấy dòng "Điều chỉnh" do chính họ đề xuất; Admin thấy tất cả.
      */
     public static function nhinThay(array $dong, ?string $nguoi = null): bool
     {
@@ -121,8 +120,7 @@ class SoCai
             return false;
         }
 
-        return $deXuat['nguoi'] === $nguoi
-            || ($deXuat['dot'] !== null && (KhoTam::lay('dot_kiem')[$deXuat['dot']]['trang_thai'] ?? null) === DotKiem::DA_CHOT);
+        return $deXuat['nguoi'] === $nguoi;
     }
 
     /**
@@ -350,7 +348,7 @@ class SoCai
         return $ky;
     }
 
-    /** Cảnh báo (không chặn) khi tồn sẽ âm. Chỉ trả cho người được xem tồn, để không lộ số khi đếm mù. */
+    /** Cảnh báo (không chặn) khi tồn sẽ âm. Chỉ trả cho người được xem tồn. */
     public static function canhBaoAm(string $sp, int $thayDoi): ?string
     {
         if ($thayDoi >= 0 || ! Quyen::co('xem_ton')) {

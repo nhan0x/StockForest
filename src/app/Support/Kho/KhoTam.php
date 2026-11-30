@@ -3,9 +3,9 @@
 namespace App\Support\Kho;
 
 use App\Support\Kho\Mau\DanhMucMau;
+use App\Support\Kho\Mau\DieuChinhMau;
 use App\Support\Kho\Mau\DonHangMau;
 use App\Support\Kho\Mau\HoanHangMau;
-use App\Support\Kho\Mau\KiemKhoMau;
 
 /**
  * Kho tạm của bản phác thảo: không có database, mọi thứ thay đổi được nằm trong một khóa session 'sf'.
@@ -22,8 +22,8 @@ class KhoTam
 
     /** Khóa session của các trang bản phác thảo cũ, xoá cùng lúc khi làm lại dữ liệu mẫu. */
     private const KHOA_CU = [
-        'phieu_xuat_2711', 'doi_chieu', 'so_kho', 'de_xuat_moi', 'qt_de_xuat', 'qt_kiem',
-        'qt_san_pham', 'qt_tai_khoan', 'qt_lich_su', 'dem_kho',
+        'phieu_xuat_2711', 'doi_chieu', 'so_kho', 'de_xuat_moi', 'qt_de_xuat',
+        'qt_san_pham', 'qt_tai_khoan', 'qt_lich_su',
     ];
 
     /** @return array<string, mixed> toàn bộ kho, tự nạp dữ liệu mẫu ở lần đọc đầu */
@@ -86,24 +86,19 @@ class KhoTam
             'doi_chieu' => DonHangMau::doiChieu(),
             'van_don' => [],
             'so_cai' => [],
-            'de_xuat' => KiemKhoMau::deXuat(),
-            'dot_kiem' => KiemKhoMau::dotKiem(),
+            'de_xuat' => DieuChinhMau::deXuat(),
             'kien' => $hoan['kien'],
             'phieu_kiem' => $hoan['phieu_kiem'],
             'ho_so' => $hoan['ho_so'],
             'nhat_ky' => [],
             'stt' => [
                 'so_cai' => 0,
-                'de_xuat' => count(KiemKhoMau::deXuat()),
+                'de_xuat' => count(DieuChinhMau::deXuat()),
                 'bo_sung' => count(DonHangMau::boSung()),
                 'phieu_nhap' => count(DonHangMau::phieuNhap()),
                 'kien' => count($hoan['kien']),
                 'phieu_kiem' => count($hoan['phieu_kiem']),
                 'ho_so' => count($hoan['ho_so']),
-                'nop' => KiemKhoMau::SO_NOP_MAU,
-                'dem_lai' => 0,
-                'ra_vao' => KiemKhoMau::SO_RA_VAO_MAU,
-                'dot' => 0,
             ],
         ];
     }

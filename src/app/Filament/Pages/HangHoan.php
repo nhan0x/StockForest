@@ -299,7 +299,7 @@ class HangHoan extends Page implements HasTable
         $ho = count($kq['ho_so']);
 
         Notification::make()
-            ->title("Đã kiểm · cộng kho {$kq['cong_kho']}".($kq['khong_cong'] > 0 ? " · không cộng {$kq['khong_cong']}" : ''))
+            ->title("Đã kiểm · đạt {$kq['cong_kho']}".($kq['khong_cong'] > 0 ? " · lỗi/thiếu {$kq['khong_cong']}" : ''))
             ->body(implode('<br>', array_filter([
                 $ho > 0 ? "Đã mở {$ho} hồ sơ trả hàng" : null,
                 $kq['khong_cong_vi'],
@@ -324,7 +324,7 @@ class HangHoan extends Page implements HasTable
         return new HtmlString(
             '<div style="font-size:.875rem"><p>'.e($p['ten_nguoi']).' · '.e(DongHo::gon($p['luc'])).' · khu '.e($p['khu']).'</p>'
             .'<table style="width:100%;margin-block:.75rem"><thead><tr><th style="text-align:left">Sản phẩm</th>'.$dau.'</tr></thead><tbody>'.$dong.'</tbody></table>'
-            .'<p>Cộng kho '.$tt['cong_kho'].' · không cộng '.$tt['khong_cong'].($p['ghi_chu'] !== '' ? ' · '.e($p['ghi_chu']) : '').'</p></div>',
+            .'<p>Đạt '.$tt['cong_kho'].' · lỗi/thiếu '.$tt['khong_cong'].($p['ghi_chu'] !== '' ? ' · '.e($p['ghi_chu']) : '').'</p></div>',
         );
     }
 

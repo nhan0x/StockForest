@@ -47,22 +47,12 @@ class NhatKyMau
         $ghi('2026-11-26 19:20', 'admin', 'Đối chiếu', 'Ngày 26/11', 'Chốt ngày', 'Chưa chốt', 'Đã chốt');
 
         // Đề xuất điều chỉnh.
-        foreach (KiemKhoMau::deXuatGoc() as $x) {
+        foreach (DieuChinhMau::deXuatGoc() as $x) {
             $ma = DeXuat::ma($x['id']).' · '.DanhMucMau::sanPham()[$x['sp']]['ten'];
             $ghi($x['tao_luc'], $x['nguoi'], 'Đề xuất điều chỉnh', $ma, 'Gửi đề xuất', null, ($x['so_luong'] > 0 ? '+' : '−').abs($x['so_luong']), $x['ly_do']);
 
             if ($x['xu_ly'] !== null) {
                 $ghi($x['xu_ly']['luc'], $x['xu_ly']['nguoi'], 'Đề xuất điều chỉnh', $ma, 'Trạng thái', 'Chờ duyệt', DeXuat::TRANG_THAI[$x['trang_thai']][0], $x['xu_ly']['ghi_chu']);
-            }
-        }
-
-        // Đợt kiểm 25/11.
-        $dot = KiemKhoMau::dotKiem()[KiemKhoMau::MA_DOT];
-        $ghi($dot['mo']['luc'], $dot['mo']['nguoi'], 'Đợt kiểm', $dot['ten'], 'Mở đợt', null, 'Khu '.implode(', ', array_keys($dot['khu'])).' · mốc '.substr($dot['moc'], 11, 5));
-
-        foreach ($dot['nop'] as $khu => $lan) {
-            foreach ($lan as $n) {
-                $ghi($n['luc_nop'], $n['nguoi'], 'Đợt kiểm', "{$dot['ten']} · khu {$khu}", 'Nộp số đếm', null, "Lần {$n['lan']} · giờ đếm {$n['gio_dem']}");
             }
         }
 

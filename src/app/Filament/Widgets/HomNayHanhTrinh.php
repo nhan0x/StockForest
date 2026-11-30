@@ -2,7 +2,6 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\BangChenhTon;
 use App\Filament\Pages\DoiChieuSalework;
 use App\Filament\Pages\PhienInDon;
 use App\Support\DuLieuMau;
@@ -31,7 +30,6 @@ class HomNayHanhTrinh extends Widget
         $chuaXuLy = $daNap ? DoiChieuSalework::soPhieuChuaXuLy() : 0;
         $daDoiChieu = $daNap && $chuaXuLy === 0;
         $daChotNgay = DoiChieuSalework::daChot();
-        $daKiem = BangChenhTon::daChot();
 
         $buoc = [
             [
@@ -42,8 +40,8 @@ class HomNayHanhTrinh extends Widget
             ],
             [
                 'khoa' => 'xuat', 'ten' => 'Xác nhận phiếu xuất', 'xong' => $daXacNhan,
-                'ghi_chu' => $daXacNhan ? 'Kho đã được trừ' : 'Chưa trừ kho',
-                'tieu_de' => 'Xác nhận phiếu xuất để trừ kho', 'mo_ta' => 'Kiểm số lượng, thêm quà hoặc hàng ngoài file nếu có, rồi bấm xác nhận.',
+                'ghi_chu' => $daXacNhan ? 'Đã xác nhận' : 'Chờ xác nhận',
+                'tieu_de' => 'Xác nhận phiếu xuất phiên in', 'mo_ta' => 'Kiểm số lượng, thêm quà hoặc hàng ngoài file nếu có, rồi bấm xác nhận.',
                 'nut' => 'Xác nhận phiếu xuất', 'url' => url('/admin/phien-in-don'),
             ],
             [
@@ -64,13 +62,6 @@ class HomNayHanhTrinh extends Widget
                 'tieu_de' => $laAdmin ? 'Chốt ngày' : 'Chờ Admin chốt ngày',
                 'mo_ta' => $laAdmin ? 'Mọi phiếu đã có lý do. Chốt để khoá số liệu của ngày.' : 'Admin sẽ chốt sau khi xem đối chiếu.',
                 'nut' => $laAdmin ? 'Duyệt và chốt ngày' : 'Xem đối chiếu', 'url' => url('/admin/doi-chieu-salework'),
-            ],
-            [
-                'khoa' => 'kiem', 'ten' => 'Kiểm kho', 'xong' => $daKiem,
-                'ghi_chu' => $daKiem ? 'Đợt đã chốt' : 'Đang mở',
-                'tieu_de' => $laAdmin ? 'Xử lý chênh lệch đợt kiểm' : 'Đếm kho theo khu',
-                'mo_ta' => $laAdmin ? 'So tồn sổ với số thực đếm, yêu cầu đếm lại hoặc đề xuất điều chỉnh.' : 'Chọn khu của bạn, nhập số đếm rồi nộp. Bạn không thấy tồn sổ.',
-                'nut' => $laAdmin ? 'Mở Bảng chênh tồn' : 'Đi đếm kho', 'url' => url($laAdmin ? '/admin/bang-chenh' : '/admin/dem-kho'),
             ],
         ];
 

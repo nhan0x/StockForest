@@ -2,9 +2,7 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\BangChenhTon;
 use App\Filament\Pages\DoiChieuSalework;
-use App\Filament\Pages\DuyetDieuChinh;
 use App\Filament\Pages\PhienInDon;
 use App\Support\VaiTro;
 use Filament\Tables\Columns\TextColumn;
@@ -37,9 +35,6 @@ class HomNayViecCanLam extends TableWidget
         ];
 
         if (VaiTro::laAdmin()) {
-            $daChot = BangChenhTon::daChot();
-            $choDuyet = (int) DuyetDieuChinh::getNavigationBadge();
-
             return [
                 'doi_chieu' => $dong(
                     'Chốt đối chiếu 27/11',
@@ -60,24 +55,10 @@ class HomNayViecCanLam extends TableWidget
                 ),
                 'phien_in' => $dong(
                     'Phiếu xuất Phiên 1',
-                    $daXacNhan ? 'Phiếu xuất đã được xác nhận' : 'Chưa xác nhận nên chưa trừ tồn',
+                    $daXacNhan ? 'Phiếu xuất đã được xác nhận' : 'Chưa xác nhận phiếu xuất',
                     'Phiên in đơn',
                     $daXacNhan ? 'Đã xong' : 'Đang chờ',
                     '/admin/phien-in-don',
-                ),
-                'bang_chenh' => $dong(
-                    'Bảng chênh đợt 25/11',
-                    $daChot ? 'Đợt đã chốt' : 'So tồn sổ với thực đếm, yêu cầu đếm lại nếu cần',
-                    'Bảng chênh tồn',
-                    $daChot ? 'Đã xong' : 'Cần xử lý',
-                    '/admin/bang-chenh',
-                ),
-                'duyet' => $dong(
-                    'Duyệt điều chỉnh tồn',
-                    $choDuyet > 0 ? "{$choDuyet} đề xuất đang chờ · tồn chỉ đổi sau khi Admin duyệt" : 'Không còn đề xuất chờ duyệt',
-                    'Duyệt điều chỉnh tồn',
-                    $choDuyet > 0 ? 'Cần xử lý' : 'Đã xong',
-                    '/admin/duyet-dieu-chinh',
                 ),
             ];
         }
@@ -100,13 +81,6 @@ class HomNayViecCanLam extends TableWidget
                 'Đối chiếu Salework',
                 ! $daNap || $chuaXuLy > 0 ? 'Cần xử lý' : 'Đã xong',
                 '/admin/doi-chieu-salework',
-            ),
-            'dem_kho' => $dong(
-                'Đếm kho',
-                'Đếm mù: không hiện tồn sổ và số của người khác',
-                'Đếm kho theo khu',
-                'Cần xử lý',
-                '/admin/dem-kho',
             ),
         ];
     }

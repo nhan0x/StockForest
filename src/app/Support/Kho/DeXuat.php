@@ -44,26 +44,22 @@ class DeXuat
 
     private static function lamGiau(array $d): array
     {
-        $dot = $d['dot'] === null ? null : (KhoTam::lay('dot_kiem')[$d['dot']] ?? null);
         $goc = $d['dong_goc'] === null ? null : (SoCai::tho()[$d['dong_goc']] ?? null);
 
         return array_merge($d, [
             'ma' => self::ma($d['id']),
             'ten_sp' => DanhMuc::ten($d['sp']),
             'ten_nguoi' => NguoiDung::ten($d['nguoi']),
-            'ten_dot' => $dot['ten'] ?? null,
-            'nguon' => match (true) {
-                $dot !== null => $dot['ten'],
-                $goc !== null => 'Sửa dòng '.DongHo::ngayNgan($goc['ngay'])." · {$goc['loai']}",
-                default => 'Sổ kho',
-            },
+            'nguon' => $goc !== null
+                ? 'Sửa dòng '.DongHo::ngayNgan($goc['ngay'])." · {$goc['loai']}"
+                : 'Sổ kho',
             'ten_trang_thai' => self::TRANG_THAI[$d['trang_thai']][0],
             'mau' => self::TRANG_THAI[$d['trang_thai']][1],
             'xu_ly' => $d['xu_ly'] === null ? null : $d['xu_ly'] + ['ten_nguoi' => NguoiDung::ten($d['xu_ly']['nguoi'])],
         ]);
     }
 
-    /** Đếm mù: Admin thấy tất cả, người khác chỉ thấy đề xuất của chính mình. */
+    /** Admin thấy tất cả, người khác chỉ thấy đề xuất của chính mình. */
     public static function nhinThayDuoc(?string $nguoi = null): Collection
     {
         $nguoi ??= NguoiDung::hienTaiId();
@@ -75,7 +71,7 @@ class DeXuat
     /**
      * Đề xuất người đang dùng được thấy: chờ duyệt lên đầu, mới nhất trước.
      *
-     * @param  array{trang_thai?: ?string, sp?: ?string, dot?: ?string, tim?: ?string}  $loc
+     * @param  array{trang_thai?: ?string, sp?: ?string, tim?: ?string}  $loc
      */
     public static function loc(array $loc = []): Collection
     {
@@ -84,7 +80,6 @@ class DeXuat
         return self::nhinThayDuoc()
             ->filter(fn (array $d): bool => (blank($loc['trang_thai'] ?? null) || $d['trang_thai'] === $loc['trang_thai'])
                 && (blank($loc['sp'] ?? null) || $d['sp'] === $loc['sp'])
-                && (blank($loc['dot'] ?? null) || $d['dot'] === $loc['dot'])
                 && ($tim === '' || str_contains(Str::lower("{$d['ma']} {$d['ten_sp']} {$d['ten_nguoi']} {$d['ly_do']} {$d['nguon']}"), $tim)))
             ->sort(fn (array $a, array $b): int => [$b['trang_thai'] === self::CHO_DUYET, $b['tao_luc'], $b['id']]
                 <=> [$a['trang_thai'] === self::CHO_DUYET, $a['tao_luc'], $a['id']]);
@@ -146,7 +141,7 @@ class DeXuat
     }
 
     /**
-     * @param  array{sp?: ?string, khu?: ?string, so_luong?: mixed, ly_do?: ?string, dot?: ?string, dong_goc?: ?string}  $data  'so_luong' có dấu
+     * @param  array{sp?: ?string, khu?: ?string, so_luong?: mixed, ly_do?: ?string, dong_goc?: ?string}  $data  'so_luong' có dấu
      */
     public static function tao(array $data): int
     {
@@ -156,7 +151,6 @@ class DeXuat
         $khu = (string) ($data['khu'] ?? '');
         $so = filter_var($data['so_luong'] ?? null, FILTER_VALIDATE_INT);
         $lyDo = trim((string) ($data['ly_do'] ?? ''));
-        $dot = blank($data['dot'] ?? null) ? null : (string) $data['dot'];
         $goc = blank($data['dong_goc'] ?? null) ? null : (string) $data['dong_goc'];
 
         if (DanhMuc::tim($sp) === null) {
@@ -175,16 +169,6 @@ class DeXuat
             throw new LoiNghiepVu('Nhập lý do.');
         }
 
-        if ($dot !== null) {
-            if (! Quyen::co('quan_ly_dot')) {
-                throw new LoiNghiepVu('Chỉ Admin gửi đề xuất từ bảng chênh.');
-            }
-
-            if (DotKiem::tim($dot) === null) {
-                throw new LoiNghiepVu('Không có đợt kiểm này.');
-            }
-        }
-
         if ($goc !== null) {
             $dongGoc = SoCai::tim($goc);
 
@@ -198,7 +182,7 @@ class DeXuat
         $tatCa = KhoTam::lay('de_xuat');
         $tatCa[$id] = [
             'id' => $id, 'tao_luc' => $luc, 'nguoi' => NguoiDung::hienTaiId(), 'sp' => $sp, 'khu' => $khu,
-            'so_luong' => $so, 'ly_do' => $lyDo, 'dot' => $dot, 'dong_goc' => $goc,
+            'so_luong' => $so, 'ly_do' => $lyDo, 'dong_goc' => $goc,
             'trang_thai' => self::CHO_DUYET, 'xu_ly' => null, 'dong_so' => null,
         ];
         KhoTam::dat('de_xuat', $tatCa);

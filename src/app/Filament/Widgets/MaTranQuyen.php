@@ -28,13 +28,8 @@ class MaTranQuyen extends TableWidget
             ['Đơn hàng', 'Nạp file Excel đối chiếu, dán mã vận đơn', 'Được', 'Được'],
             ['Đơn hàng', 'Ghi lý do khi đối chiếu lệch', 'Được', 'Được'],
             ['Đơn hàng', 'Duyệt đối chiếu và chốt ngày', 'Được', 'Không'],
-            ['Kho và kiểm kho', 'Thêm dòng sổ kho', 'Được', 'Được'],
-            ['Kho và kiểm kho', 'Sửa đè hoặc xoá dòng sổ kho', 'Không', 'Không'],
-            ['Kho và kiểm kho', 'Đếm kho (đếm mù)', 'Đếm mù', 'Đếm mù'],
-            ['Kho và kiểm kho', 'Xem bảng chênh tồn', 'Được', 'Không'],
-            ['Kho và kiểm kho', 'Mở đợt, yêu cầu đếm lại, chốt đợt kiểm', 'Được', 'Không'],
-            ['Kho và kiểm kho', 'Điều chỉnh tồn', 'Đề xuất và duyệt', 'Chỉ đề xuất'],
-            ['Kho và kiểm kho', 'Duyệt đề xuất của chính mình', 'Không', 'Không'],
+            ['Hàng hoàn', 'Quét bàn giao, nhận kiện về, kiểm hàng', 'Được', 'Được'],
+            ['Hàng hoàn', 'Tạo và sửa hồ sơ trả hàng', 'Được', 'Không'],
             ['Quản trị', 'Sửa sản phẩm và combo', 'Được', 'Không'],
             ['Quản trị', 'Quản lý tài khoản', 'Được', 'Không'],
             ['Quản trị', 'Xem lịch sử sửa và báo cáo tháng', 'Được', 'Không'],
@@ -50,7 +45,6 @@ class MaTranQuyen extends TableWidget
         $mau = fn (string $state): string => match ($state) {
             'Không' => 'gray',
             'Chỉ đề xuất' => 'warning',
-            'Đếm mù' => 'info',
             default => 'success',
         };
 

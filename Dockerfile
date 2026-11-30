@@ -42,6 +42,7 @@ ENV TZ=Asia/Ho_Chi_Minh
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-stockforest.ini
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
+COPY docker/php/zz-fpm-lowmem.conf /usr/local/etc/php-fpm.d/zz-lowmem.conf
 COPY docker/entrypoint.sh /usr/local/bin/sf-entrypoint
 RUN sed -i 's/\r$//' /usr/local/bin/sf-entrypoint && chmod +x /usr/local/bin/sf-entrypoint
 

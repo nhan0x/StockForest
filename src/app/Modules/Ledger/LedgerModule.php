@@ -28,6 +28,6 @@ final class LedgerModule implements ModuleDescriptor
 
     public function navigationGroup(): ?string
     {
-        return 'Kho và kiểm kho';
+        return 'Kho';
     }
 }

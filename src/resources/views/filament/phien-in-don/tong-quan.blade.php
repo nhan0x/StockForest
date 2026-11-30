@@ -164,7 +164,7 @@
         <div class="sf-kpi-top">
             <span class="sf-kpi-label">Phiên hiện tại</span>
             @if ($daChot)
-                <span class="sf-live-pill sf-live-pill--locked">Đã chốt kiểm</span>
+                <span class="sf-live-pill sf-live-pill--locked">Đã chốt ngày</span>
             @else
                 <span class="sf-live-pill"><span class="sf-live-dot"></span>Đang mở</span>
             @endif

@@ -3,8 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Support\DuLieuMau;
+use App\Support\Kho\DanhMuc;
+use App\Support\Kho\DongHo;
+use App\Support\Kho\VanDonKho;
+use App\Support\SheetDonHangData;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -35,13 +40,45 @@ class VanDon extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Vận đơn';
 
-    protected static ?string $title = 'Vận đơn · 27/11';
-
     protected static ?string $slug = 'van-don';
+
+    #[Url]
+    public string $ngay = DongHo::HOM_NAY;
+
+    public function getTitle(): string
+    {
+        return 'Vận đơn · '.(self::cacMocNgay()[$this->ngay] ?? DongHo::ngayNgan($this->ngay));
+    }
 
     public function getSubheading(): string
     {
-        return 'Mã vận đơn từng đơn vị vận chuyển · xác nhận khi nhận bàn giao từ ĐVVC';
+        return 'Mã vận đơn lưu theo từng ngày · bấm "Xem ngày" ở góc trên phải để xem hôm qua hoặc 7 ngày gần nhất';
+    }
+
+    /** @return array<string, string> */
+    public static function cacMocNgay(): array
+    {
+        $cacNgay = collect(VanDonKho::tatCaTho())
+            ->pluck('ngay')
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $ds = [
+            DongHo::HOM_NAY => 'Hôm nay (27/11)',
+            '2026-11-26' => 'Hôm qua (26/11)',
+            '7-ngay' => '7 ngày gần nhất (21/11 – 27/11)',
+        ];
+
+        foreach ($cacNgay as $n) {
+            if (! isset($ds[$n])) {
+                $ds[$n] = 'Ngày '.DongHo::ngayNgan($n);
+            }
+        }
+
+        $ds['tat-ca'] = 'Toàn bộ lịch sử';
+
+        return $ds;
     }
 
     /** khóa tab => tên đơn vị vận chuyển hoặc loại đơn. Hai tab cuối chỉ có mã khai tay. */
@@ -49,6 +86,7 @@ class VanDon extends Page implements HasTable
         'spx' => 'SHOPEE EX',
         'jt' => 'J&T',
         'best' => 'BEST',
+        'ghn' => 'GHN',
         'hoa-toc' => 'Giao hàng nhanh · Hoả tốc',
         'ngoai-san' => 'Đơn ngoài sàn',
     ];
@@ -105,6 +143,60 @@ class VanDon extends Page implements HasTable
     }
 
     /**
+     * Danh sách mã vận đơn theo mốc ngày đang chọn:
+     * - Hôm nay (27/11): giữ nguyên danhSach() gồm cả mã khai tay phiên hiện tại.
+     * - Hôm qua (26/11), 7 ngày gần nhất, ngày cũ hoặc toàn bộ: đọc từ VanDonKho (lưu theo từng ngày).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function danhSachTheoNgay(?string $chonNgay = null): array
+    {
+        $moc = $chonNgay ?: DongHo::HOM_NAY;
+
+        if ($moc === DongHo::HOM_NAY) {
+            return self::danhSach();
+        }
+
+        $ds = [];
+
+        // Ưu tiên dữ liệu vận đơn thật đã import từ file Google Sheet ĐƠN HÀNG mới nhất.
+        $nguon = array_replace(VanDonKho::tatCaTho(), SheetDonHangData::vanDon());
+
+        foreach ($nguon as $ma => $d) {
+            $ngay = (string) ($d['ngay'] ?? '');
+            $khop = match ($moc) {
+                'tat-ca' => true,
+                '7-ngay' => $ngay >= '2026-11-20' && $ngay <= DongHo::HOM_NAY,
+                default => $ngay === $moc,
+            };
+
+            if (! $khop) {
+                continue;
+            }
+
+            $ds[$ma] = [
+                'ma' => $ma,
+                'don_vi' => DanhMuc::tenDonVi($d['don_vi']),
+                'kenh' => (string) ($d['kenh'] ?? '—'),
+                'phien' => $d['phien'] ? (string) $d['phien'] : '—',
+                'gio_them' => DongHo::ngayNgan($ngay).' '.substr((string) ($d['them_luc'] ?? ''), 11, 5),
+                'trang_thai' => VanDonKho::TRANG_THAI[$d['trang_thai'] ?? VanDonKho::DA_IN][0] ?? 'Đã in',
+            ];
+        }
+
+        // Gộp thêm mã hoả tốc / ngoài sàn khai tay ngày 27/11 nếu đang xem 7 ngày hoặc toàn bộ.
+        if (in_array($moc, ['7-ngay', 'tat-ca'], true)) {
+            foreach (self::danhSach() as $ma => $d) {
+                if (! isset($ds[$ma])) {
+                    $ds[$ma] = $d;
+                }
+            }
+        }
+
+        return $ds;
+    }
+
+    /**
      * Kiểm mã nhập ở một dòng "Hàng ngoài file", để không có mã nào bị bỏ qua mà người nhập không biết.
      *
      * @param  array<array{ly_do?: ?string, ma_van_don?: ?string}>  $cacDong
@@ -140,7 +232,7 @@ class VanDon extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $dem = collect(self::danhSach())->countBy('don_vi');
+        $dem = collect(self::danhSachTheoNgay($this->ngay))->countBy('don_vi');
 
         $tabs = ['tat-ca' => Tab::make('Tất cả')->badge($dem->sum())];
 
@@ -164,7 +256,7 @@ class VanDon extends Page implements HasTable
                 $donVi = self::DON_VI[$this->donVi] ?? null;
                 $tuKhoa = trim((string) $search);
 
-                $dong = collect(self::danhSach())
+                $dong = collect(self::danhSachTheoNgay($this->ngay))
                     ->when($donVi, fn (Collection $d): Collection => $d->where('don_vi', $donVi))
                     ->when($tuKhoa !== '', fn (Collection $d): Collection => $d->filter(
                         fn (array $r): bool => Str::contains($r['ma'], $tuKhoa, ignoreCase: true),
@@ -254,6 +346,25 @@ class VanDon extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('chonNgay')
+                ->label(fn (): string => 'Xem ngày: '.(self::cacMocNgay()[$this->ngay] ?? DongHo::ngayNgan($this->ngay)))
+                ->icon(Heroicon::OutlinedCalendarDays)
+                ->color('gray')
+                ->modalHeading('Chọn ngày xem mã vận đơn')
+                ->modalSubmitActionLabel('Xem danh sách')
+                ->fillForm(fn (): array => ['ngay' => $this->ngay])
+                ->schema([
+                    Select::make('ngay')
+                        ->label('Khoảng ngày')
+                        ->options(fn (): array => self::cacMocNgay())
+                        ->native(false)
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    $this->ngay = (string) ($data['ngay'] ?? DongHo::HOM_NAY);
+                    $this->resetPage();
+                    $this->resetTable();
+                }),
             Action::make('danMa')
                 ->label('Dán mã hàng loạt')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)

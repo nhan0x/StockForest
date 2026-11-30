@@ -106,17 +106,17 @@ class PhienInDonTest extends TestCase
             ->assertDontSee('Phiên 2');
     }
 
-    public function test_het_ngay_chot_kiem_va_qua_ngay_moi_reset_ve_phien_1(): void
+    public function test_het_ngay_chot_va_qua_ngay_moi_reset_ve_phien_1(): void
     {
         // Nộp Phiên 1 -> đang ở Phiên 2
         Livewire::test(PhienInDon::class)->callAction(TestAction::make('nopPhien')->table());
         $this->assertSame(2, PhienInDon::soPhienHienTai());
 
-        // Chốt kiểm cuối ngày
-        session()->put('qt_kiem.da_chot', true);
+        // Chốt ngày cuối ngày
+        session()->put('doi_chieu.da_chot', true);
 
         Livewire::test(PhienInDon::class)
-            ->assertSee('Đã chốt kiểm ngày hôm nay')
+            ->assertSee('Đã chốt ngày hôm nay')
             ->assertActionDisabled(TestAction::make('nopPhien')->table())
             ->assertActionVisible(TestAction::make('quaNgayMoi')->table())
             ->callAction(TestAction::make('quaNgayMoi')->table())
@@ -140,5 +140,55 @@ class PhienInDonTest extends TestCase
 
         $this->assertSame(1, PhienInDon::soPhienHienTai());
         $this->assertCount(0, PhienInDon::lichSuPhien());
+    }
+
+    public function test_canh_bao_nghi_ngo_thieu_qua_va_xu_ly_sau_khi_nop_phien(): void
+    {
+        // Phiên 1 mẫu: Ủ 50ml (37) + Ủ 30ml (31) + Gội 330ml (9) => dự kiến 77 Xịt 40ml, file chỉ có 10.
+        $canhBao = PhienInDon::canhBaoQuaPhienHienTai();
+        $this->assertCount(1, $canhBao);
+        $this->assertSame('x40', $canhBao[0]['qua']);
+        $this->assertSame(77, $canhBao[0]['du_kien']);
+        $this->assertSame(10, $canhBao[0]['hien_co']);
+
+        // Giao diện hiện cảnh báo và nút Bù quà ngay
+        Livewire::test(PhienInDon::class)
+            ->assertSee('Nghi ngờ có đơn không hiện quà · Phiên 1')
+            ->assertSee('+ Bù quà ngay')
+            // Case chưa kịp kiểm: nộp phiên và gắn cờ Cần kiểm tra quà
+            ->callAction(TestAction::make('nopPhien')->table(), [
+                'xu_ly_qua' => 'cho_kiem_tra',
+                'ghi_chu_qua' => 'Chờ CSKH kiểm lại đơn Shopee',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertSee('Cần kiểm tra quà');
+
+        $this->assertSame(1, PhienInDon::soPhienChoKiemQua());
+
+        // Kiểm tra xong: bổ sung 2 chai Xịt 40ml cho Phiên 1 -> tắt cờ cảnh báo
+        Livewire::test(PhienInDon::class)
+            ->callAction(
+                TestAction::make('boSungQuaPhien')->arguments(['soPhien' => 1, 'qua' => 'x40']),
+                ['san_pham' => 'x40', 'so_luong' => 2, 'ly_do' => 'Quà không hiện', 'ghi_chu' => '2 đơn Shopee không hiện quà'],
+            )
+            ->assertHasNoActionErrors()
+            ->assertSee('Đã bổ sung quà (+2)');
+
+        $this->assertSame(0, PhienInDon::soPhienChoKiemQua());
+        $this->assertCount(1, PhienInDon::quaBoSungTrongNgay());
+    }
+
+    public function test_xac_nhan_khong_thieu_qua_tat_co_canh_bao(): void
+    {
+        Livewire::test(PhienInDon::class)
+            ->callAction(TestAction::make('nopPhien')->table(), ['xu_ly_qua' => 'cho_kiem_tra']);
+
+        $this->assertSame(1, PhienInDon::soPhienChoKiemQua());
+
+        Livewire::test(PhienInDon::class)
+            ->call('xacNhanKhongThieuQua', 1)
+            ->assertSee('Đã kiểm · không thiếu');
+
+        $this->assertSame(0, PhienInDon::soPhienChoKiemQua());
     }
 }

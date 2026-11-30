@@ -34,7 +34,7 @@ class LichSuMau
     /** @return array<string, int> tồn sổ cuối ngày 25/11 */
     public static function moc(): array
     {
-        return array_map(fn (array $r): int => $r['ton_so'], DuLieuMau::kiem2511()) + ['mineoki' => 0, 'coc' => 0];
+        return DuLieuMau::tonMoc2511() + ['mineoki' => 0, 'coc' => 0];
     }
 
     public static function ngay(int $ngayTrongThang): string

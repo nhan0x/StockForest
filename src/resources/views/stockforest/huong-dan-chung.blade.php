@@ -4,8 +4,6 @@
         ['Phiên in đơn', 'Kiểm phiếu, xác nhận xuất', '/admin/phien-in-don'],
         ['Vận đơn, hàng hoàn', 'Mã, bàn giao, kiện về', '/admin/van-don'],
         ['Đối chiếu Salework', 'Tải Excel, ghi lý do'.($laAdmin ? ', chốt ngày' : ''), '/admin/doi-chieu-salework'],
-        ['Đếm kho', 'Mỗi người một khu', '/admin/dem-kho'],
-        [$laAdmin ? 'Bảng chênh' : 'Sổ kho', $laAdmin ? 'Đếm lại, điều chỉnh' : 'Xem nhập xuất', $laAdmin ? '/admin/bang-chenh' : '/admin/so-kho'],
     ];
 @endphp
 <x-filament::modal id="sf-huong-dan" width="3xl" :close-by-clicking-away="true" alignment="start">

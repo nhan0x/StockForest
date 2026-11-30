@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 class NhatKy
 {
     public const LOAI = [
-        'Phiên in đơn', 'Vận đơn', 'Đối chiếu', 'Sổ kho', 'Đề xuất điều chỉnh', 'Đợt kiểm',
+        'Phiên in đơn', 'Vận đơn', 'Đối chiếu', 'Sổ kho', 'Đề xuất điều chỉnh',
         'Hàng hoàn', 'Hồ sơ trả hàng', 'Sản phẩm', 'Combo', 'Tài khoản',
     ];
 

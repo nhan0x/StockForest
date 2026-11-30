@@ -5,6 +5,7 @@
     $lichSu = PhienInDon::lichSuPhien();
     $daChotNgay = PhienInDon::daChotNgay();
     $soPhienHienTai = PhienInDon::soPhienHienTai();
+    $soChoKiemQua = PhienInDon::soPhienChoKiemQua();
     $sanPham = DuLieuMau::sanPham();
 @endphp
 
@@ -215,6 +216,75 @@
 .lsp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .lsp-table tr:last-child td { border-bottom: 0; }
 .lsp-table .mute { color: var(--gray-400); }
+
+.lsp-badge-warn {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+.dark .lsp-badge-warn { background: rgb(245 158 11 / .2); color: #fde68a; border-color: rgb(245 158 11 / .35); }
+
+.lsp-item--warn { border-color: #fcd34d; }
+.dark .lsp-item--warn { border-color: rgb(245 158 11 / .45); }
+
+.lsp-qua-bar {
+    margin-top: .65rem;
+    padding: .65rem .75rem;
+    border-radius: .55rem;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    font-size: .78rem;
+    color: #92400e;
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+}
+.dark .lsp-qua-bar { background: rgb(245 158 11 / .1); border-color: rgb(245 158 11 / .3); color: #fde68a; }
+.lsp-qua-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin-top: .1rem;
+}
+.lsp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    padding: .28rem .65rem;
+    border-radius: .45rem;
+    font-size: .74rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+.lsp-btn-primary {
+    background: #f59e0b;
+    color: #fff;
+}
+.lsp-btn-primary:hover { background: #d97706; }
+.lsp-btn-ghost {
+    background: #fff;
+    border-color: var(--gray-300);
+    color: var(--gray-700);
+}
+.lsp-btn-ghost:hover { background: var(--gray-50); }
+.dark .lsp-btn-ghost { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); color: var(--gray-200); }
+
+.lsp-bosung {
+    margin-top: .55rem;
+    padding-top: .5rem;
+    border-top: 1px dashed var(--sf-border, var(--gray-200));
+    font-size: .76rem;
+    color: var(--gray-600);
+}
+.dark .lsp-bosung { color: var(--gray-300); }
+.lsp-bosung-row {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .2rem 0;
+    flex-wrap: wrap;
+}
 </style>
 
 <div class="lsp">
@@ -224,13 +294,18 @@
                 <span class="lsp-title">Lịch sử phiên trong ngày</span>
                 <span class="lsp-subtitle">
                     @if ($daChotNgay)
-                        Đã chốt kiểm · Qua ngày mới sẽ reset về Phiên 1
+                        Đã chốt ngày · Qua ngày mới sẽ reset về Phiên 1
                     @else
                         Đang mở: Phiên {{ $soPhienHienTai }} · Nhấp từng phiên để xem chi tiết
                     @endif
                 </span>
             </div>
             <div class="lsp-head-badges">
+                @if ($soChoKiemQua > 0)
+                    <span class="lsp-badge lsp-badge-warn">
+                        {{ $soChoKiemQua }} phiên cần kiểm quà
+                    </span>
+                @endif
                 <span class="lsp-badge {{ count($lichSu) > 0 ? 'lsp-badge-ok' : '' }}">
                     {{ count($lichSu) }} phiên đã nộp
                 </span>
@@ -258,14 +333,27 @@
                             ])
                             ->filter(fn (array $r): bool => $r['tong'] > 0)
                             ->values();
+                        $ktQua = $item['kiem_tra_qua'] ?? [];
+                        $ttQua = $ktQua['trang_thai'] ?? 'binh_thuong';
+                        $boSung = $ktQua['bo_sung'] ?? [];
+                        $tongBoSung = (int) collect($boSung)->sum('so_luong');
+                        $canhBaoPhien = $ktQua['canh_bao'] ?? [];
+                        $quaGoiY = $canhBaoPhien[0]['qua'] ?? '';
                     @endphp
-                    <details class="lsp-item">
+                    <details class="lsp-item {{ $ttQua === 'cho_kiem_tra' ? 'lsp-item--warn' : '' }}" @if ($ttQua === 'cho_kiem_tra') open @endif>
                         <summary class="lsp-summary">
                             <span class="lsp-step-num">P{{ $item['so_phien'] }}</span>
                             <div class="lsp-info">
                                 <div class="lsp-info-top">
                                     <span class="lsp-name">Phiên {{ $item['so_phien'] }} · {{ $item['ma_phien'] }}</span>
                                     <span class="lsp-src">{{ $item['nguon'] ?? 'Ghi thủ công' }}</span>
+                                    @if ($ttQua === 'cho_kiem_tra')
+                                        <span class="lsp-badge lsp-badge-warn">Cần kiểm tra quà</span>
+                                    @elseif ($ttQua === 'da_bo_sung' && $tongBoSung > 0)
+                                        <span class="lsp-badge lsp-badge-ok">Đã bổ sung quà (+{{ $tongBoSung }})</span>
+                                    @elseif ($ttQua === 'khong_thieu')
+                                        <span class="lsp-badge lsp-badge-ok">Đã kiểm · không thiếu</span>
+                                    @endif
                                 </div>
                                 <div class="lsp-meta">
                                     {{ $item['nguoi_nop'] ?? 'Admin' }} · {{ $item['luc_nop'] ?? '' }} · {{ $item['so_don'] ?? 0 }} đơn
@@ -276,28 +364,88 @@
                                 <span class="lsp-qty-sub">sản phẩm</span>
                             </div>
                         </summary>
-                        @if ($dongSp->isNotEmpty())
+                        @if ($dongSp->isNotEmpty() || $ttQua === 'cho_kiem_tra' || ! empty($boSung))
                             <div class="lsp-detail">
-                                <table class="lsp-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Sản phẩm</th>
-                                            <th class="num">Shopee</th>
-                                            <th class="num">TikTok</th>
-                                            <th class="num">Tổng</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($dongSp as $r)
+                                @if ($ttQua === 'cho_kiem_tra')
+                                    <div class="lsp-qua-bar">
+                                        <div>
+                                            <strong>Cần kiểm tra quà Phiên {{ $item['so_phien'] }}:</strong>
+                                            @if (! empty($canhBaoPhien))
+                                                {{ collect($canhBaoPhien)->map(fn (array $c): string => "{$c['ten_qua']} (file {$c['hien_co']} / dự kiến {$c['du_kien']})")->implode('; ') }}
+                                            @endif
+                                            @if (! empty($ktQua['ghi_chu']))
+                                                <br><span>Ghi chú: {{ $ktQua['ghi_chu'] }}</span>
+                                            @endif
+                                        </div>
+                                        @if (! $daChotNgay)
+                                            <div class="lsp-qua-actions">
+                                                <button
+                                                    type="button"
+                                                    class="lsp-btn lsp-btn-primary"
+                                                    wire:click="mountAction('boSungQuaPhien', { soPhien: {{ $item['so_phien'] }}, qua: '{{ $quaGoiY }}' })"
+                                                >
+                                                    + Bổ sung quà cho Phiên {{ $item['so_phien'] }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="lsp-btn lsp-btn-ghost"
+                                                    wire:click="xacNhanKhongThieuQua({{ $item['so_phien'] }})"
+                                                >
+                                                    Xác nhận không thiếu quà
+                                                </button>
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endif
+
+                                @if ($dongSp->isNotEmpty())
+                                    <table class="lsp-table">
+                                        <thead>
                                             <tr>
-                                                <td>{{ $r['ten'] }}</td>
-                                                <td class="num {{ $r['shopee'] === 0 ? 'mute' : '' }}">{{ $r['shopee'] === 0 ? '–' : $r['shopee'] }}</td>
-                                                <td class="num {{ $r['tiktok'] === 0 ? 'mute' : '' }}">{{ $r['tiktok'] === 0 ? '–' : $r['tiktok'] }}</td>
-                                                <td class="num"><strong>{{ $r['tong'] }}</strong></td>
+                                                <th>Sản phẩm</th>
+                                                <th class="num">Shopee</th>
+                                                <th class="num">TikTok</th>
+                                                <th class="num">Tổng</th>
                                             </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($dongSp as $r)
+                                                <tr>
+                                                    <td>{{ $r['ten'] }}</td>
+                                                    <td class="num {{ $r['shopee'] === 0 ? 'mute' : '' }}">{{ $r['shopee'] === 0 ? '–' : $r['shopee'] }}</td>
+                                                    <td class="num {{ $r['tiktok'] === 0 ? 'mute' : '' }}">{{ $r['tiktok'] === 0 ? '–' : $r['tiktok'] }}</td>
+                                                    <td class="num"><strong>{{ $r['tong'] }}</strong></td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                @endif
+
+                                @if (! empty($boSung))
+                                    <div class="lsp-bosung">
+                                        <strong>Quà & hàng bổ sung của Phiên {{ $item['so_phien'] }}:</strong>
+                                        @foreach ($boSung as $b)
+                                            <div class="lsp-bosung-row">
+                                                <span><strong>{{ $sanPham[$b['san_pham']]['ten'] ?? $b['san_pham'] }} ×{{ $b['so_luong'] }}</strong></span>
+                                                <span>· {{ $b['ly_do'] ?? 'Quà không hiện' }}</span>
+                                                @if (! empty($b['ma_van_don']))<span>· {{ $b['ma_van_don'] }}</span>@endif
+                                                @if (! empty($b['ghi_chu']))<span>· {{ $b['ghi_chu'] }}</span>@endif
+                                            </div>
                                         @endforeach
-                                    </tbody>
-                                </table>
+                                    </div>
+                                @endif
+
+                                @if ($ttQua !== 'cho_kiem_tra' && ! $daChotNgay)
+                                    <div class="lsp-qua-actions" style="margin-top:.55rem">
+                                        <button
+                                            type="button"
+                                            class="lsp-btn lsp-btn-ghost"
+                                            wire:click="mountAction('boSungQuaPhien', { soPhien: {{ $item['so_phien'] }}, qua: '{{ $quaGoiY }}' })"
+                                        >
+                                            + Bổ sung quà cho Phiên {{ $item['so_phien'] }}
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                         @endif
                     </details>

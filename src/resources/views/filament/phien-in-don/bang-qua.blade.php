@@ -5,7 +5,9 @@
     $rules = DuLieuMau::chuongTrinhQua();
     $sp = DuLieuMau::sanPham();
     $pending = PhienInDon::ngoaiFilePending();
-    $daXacNhan = PhienInDon::phieuXuat() !== null;
+    $canhBaoQua = PhienInDon::canhBaoQuaPhienHienTai();
+    $soPhien = PhienInDon::soPhienHienTai();
+    $daChotNgay = PhienInDon::daChotNgay();
 @endphp
 
 <style>
@@ -125,12 +127,39 @@
 .pq-ly { color: var(--gray-500); font-size: .78rem; }
 .pq-luc { margin-inline-start: auto; color: var(--gray-400); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .pq-hint {
-    padding: .45rem 1.1rem;
+    padding: .5rem 1.1rem;
     font-size: .76rem;
     color: var(--gray-500);
     border-top: 1px solid var(--sf-border-subtle, var(--gray-100));
-    font-style: italic;
+    line-height: 1.5;
 }
+.pq-alert-btn {
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .28rem .68rem;
+    border-radius: .5rem;
+    border: 1px solid #f59e0b;
+    background: #fff;
+    color: #92400e;
+    font-size: .76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+.pq-alert-btn:hover { background: #fef3c7; border-color: #d97706; }
+.dark .pq-alert-btn { background: rgb(245 158 11 / .15); color: #fde68a; border-color: rgb(245 158 11 / .4); }
+.dark .pq-alert-btn:hover { background: rgb(245 158 11 / .25); }
+.pq-diff {
+    font-size: .74rem;
+    font-weight: 700;
+    padding: .1rem .48rem;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+}
+.dark .pq-diff { background: rgb(245 158 11 / .22); color: #fde68a; }
 </style>
 
 <div class="pq">
@@ -159,20 +188,47 @@
         </details>
     @endif
 
-    @if (! $daXacNhan && ! empty($pending))
+    @if (! empty($canhBaoQua) && ! $daChotNgay)
         <div class="pq-box pq-box-warn">
             <div class="pq-head pq-head-warn">
-                <span>Hàng ngoài file chờ xác nhận</span>
+                <span>Nghi ngờ có đơn không hiện quà · Phiên {{ $soPhien }}</span>
+                <span class="pq-badge pq-badge-warn">{{ count($canhBaoQua) }} sản phẩm lệch</span>
+            </div>
+            @foreach ($canhBaoQua as $cb)
+                <div class="pq-row">
+                    <span class="pq-sp">{{ $cb['ten_qua'] }}</span>
+                    <span class="pq-diff">Trong file: {{ $cb['hien_co'] }} / Dự kiến: {{ $cb['du_kien'] }} (lệch tối đa {{ $cb['thieu'] }})</span>
+                    <span class="pq-ly">Từ: {{ implode(', ', $cb['tu_sp']) }}</span>
+                    <button
+                        type="button"
+                        class="pq-alert-btn"
+                        wire:click="mountAction('themNgoaiFile', { qua: '{{ $cb['qua'] }}' })"
+                    >
+                        + Bù quà ngay
+                    </button>
+                </div>
+            @endforeach
+            <div class="pq-hint">
+                <strong>Đã biết đơn thiếu quà:</strong> bấm <em>+ Bù quà ngay</em> để ghi vào Phiên {{ $soPhien }}.
+                <strong>Chưa kịp kiểm tra:</strong> vẫn bấm <em>Nộp phiên {{ $soPhien }}</em> rồi chọn <em>gắn cờ "Cần kiểm tra quà"</em> để kiểm và bổ sung sau trong Lịch sử phiên.
+            </div>
+        </div>
+    @endif
+
+    @if (! empty($pending))
+        <div class="pq-box pq-box-warn">
+            <div class="pq-head pq-head-warn">
+                <span>Quà & hàng ngoài file của Phiên {{ $soPhien }}</span>
                 <span class="pq-badge pq-badge-warn">{{ count($pending) }} dòng</span>
             </div>
             @foreach ($pending as $item)
                 <div class="pq-row">
                     <span class="pq-sp">{{ $sp[$item['san_pham']]['ten'] ?? $item['san_pham'] }} ×{{ $item['so_luong'] }}</span>
-                    <span class="pq-ly">· {{ $item['ly_do'] }}</span>
+                    <span class="pq-ly">· {{ $item['ly_do'] }}@if (! empty($item['ma_van_don'])) · {{ $item['ma_van_don'] }}@endif</span>
                     <span class="pq-luc">{{ $item['luc'] }}</span>
                 </div>
             @endforeach
-            <div class="pq-hint">Những dòng này sẽ được gộp vào phiếu xuất khi bạn xác nhận.</div>
+            <div class="pq-hint">Các dòng này sẽ được lưu cùng Phiên {{ $soPhien }} khi nộp phiên và gộp vào phiếu xác nhận trong ngày.</div>
         </div>
     @endif
 </div>

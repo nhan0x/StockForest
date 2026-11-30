@@ -1,12 +1,13 @@
 .git
 .github
-_sao_luu
-Resources
-Video
+.claude
+docs
 e2e
-docs/_design
+scripts
 src/vendor
 src/node_modules
+src/tests
+src/bootstrap/cache/*.php
 src/storage/logs/*.log
 src/storage/framework/cache/*
 src/storage/framework/sessions/*
@@ -15,4 +16,5 @@ src/.env
 src/.phpunit.result.cache
 *.sqlite
 *.sqlite-journal
+*.md
 .DS_Store
