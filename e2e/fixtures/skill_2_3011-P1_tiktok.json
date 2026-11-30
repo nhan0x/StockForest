@@ -1,0 +1,253 @@
+{
+  "ma_phien": "3011-P1",
+  "ngay": "2026-11-30",
+  "kenh": "TikTok",
+  "gio_gui": "08:45",
+  "phieu": [
+    {
+      "ma": "EX301100201",
+      "gio": "08:43",
+      "so_don": 31,
+      "dong": {
+        "YONEYA_OIL": 2,
+        "FOREST_HAIR_50ML": 14,
+        "FOREST_HAIR_30ML": 12,
+        "FOREST_HAIR_10ML": 3,
+        "XIT_FORESTHAIR_120ML": 4,
+        "XIT_FORESTHAIR_40ML": 7,
+        "DAU_GOI_FOREST_HAIR_330ML": 6,
+        "DAU_GOI_FOREST_HAIR_100ML": 5,
+        "DAU_XA_FOREST_HAIR_100ML": 5
+      }
+    },
+    {
+      "ma": "EX301100202",
+      "gio": "08:43",
+      "so_don": 22,
+      "dong": {
+        "FOREST_HAIR_50ML": 9,
+        "FOREST_HAIR_30ML": 10,
+        "FOREST_HAIR_10ML": 2,
+        "XIT_FORESTHAIR_120ML": 2,
+        "XIT_FORESTHAIR_40ML": 4,
+        "DAU_GOI_FOREST_HAIR_330ML": 5,
+        "DAU_GOI_FOREST_HAIR_100ML": 4,
+        "DAU_XA_FOREST_HAIR_100ML": 3
+      }
+    }
+  ],
+  "van_don": [
+    {
+      "ma": "8530000000001M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000002M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000003M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000004M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000005M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000006M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000007M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000008M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000009M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000010M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000011M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000012M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000013M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000014M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000015M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000016M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000017M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000018M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000019M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000020M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000021M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000022M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000023M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000024M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000025M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000026M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000027M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000028M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000029M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000030M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000031M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000032M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000033M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000034M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000035M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000036M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000037M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000038M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000039M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000040M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000041M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "TTVN30000001M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000002M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000003M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000004M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000005M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000006M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000007M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000008M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000009M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000010M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000011M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000012M",
+      "don_vi": "BEST"
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "ma_phien": "3011-P1",
+  "ngay": "2026-11-30",
+  "kenh": "Shopee",
+  "gio_gui": "08:45",
+  "phieu": [
+    {
+      "ma": "EX301100101",
+      "gio": "08:41",
+      "so_don": 14,
+      "dong": {
+        "YONEYA_OIL": 1,
+        "FOREST_HAIR_50ML": 6,
+        "FOREST_HAIR_30ML": 5,
+        "XIT_FORESTHAIR_40ML": 2,
+        "DAU_GOI_FOREST_HAIR_330ML": 3,
+        "DAU_GOI_FOREST_HAIR_100ML": 2,
+        "DAU_XA_FOREST_HAIR_100ML": 2
+      }
+    },
+    {
+      "ma": "EX301100102",
+      "gio": "08:41",
+      "so_don": 9,
+      "dong": {
+        "FOREST_HAIR_50ML": 4,
+        "FOREST_HAIR_30ML": 3,
+        "FOREST_HAIR_10ML": 1,
+        "XIT_FORESTHAIR_120ML": 1,
+        "DAU_GOI_FOREST_HAIR_100ML": 3,
+        "DAU_XA_FOREST_HAIR_100ML": 3
+      }
+    }
+  ],
+  "van_don": [
+    {
+      "ma": "SPXVN3000001M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000002M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000003M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000004M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000005M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000006M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000007M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000008M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000009M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000010M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000011M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000012M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000013M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000014M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000015M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000016M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000017M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000018M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000019M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000020M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000021M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000022M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000023M",
+      "don_vi": "SHOPEE EX"
+    }
+  ]
+}

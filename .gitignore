@@ -27,3 +27,9 @@ mockup/storage/framework/views/
 *.avi
 *.mkv
 *.webm
+
+# E2E
+e2e/screenshots/
+e2e/__pycache__/
+e2e/**/__pycache__/
+.pytest_cache/

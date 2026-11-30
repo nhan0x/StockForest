@@ -1,0 +1,67 @@
+{
+  "ma_phien": "3011-P2",
+  "ngay": "2026-11-30",
+  "kenh": "Shopee",
+  "gio_gui": "14:10",
+  "phieu": [
+    {
+      "ma": "EX301100301",
+      "gio": "14:05",
+      "so_don": 11,
+      "dong": {
+        "FOREST_HAIR_50ML": 5,
+        "FOREST_HAIR_30ML": 4,
+        "XIT_FORESTHAIR_40ML": 2,
+        "DAU_GOI_FOREST_HAIR_330ML": 2,
+        "DAU_GOI_FOREST_HAIR_100ML": 2,
+        "DAU_XA_FOREST_HAIR_100ML": 1
+      }
+    }
+  ],
+  "van_don": [
+    {
+      "ma": "SPXVN3000024M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000025M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000026M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000027M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000028M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000029M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000030M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000031M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000032M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000033M",
+      "don_vi": "SHOPEE EX"
+    },
+    {
+      "ma": "SPXVN3000034M",
+      "don_vi": "SHOPEE EX"
+    }
+  ]
+}

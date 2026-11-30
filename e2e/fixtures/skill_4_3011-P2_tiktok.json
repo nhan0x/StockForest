@@ -1,0 +1,94 @@
+{
+  "ma_phien": "3011-P2",
+  "ngay": "2026-11-30",
+  "kenh": "TikTok",
+  "gio_gui": "14:10",
+  "phieu": [
+    {
+      "ma": "EX301100401",
+      "gio": "14:08",
+      "so_don": 17,
+      "dong": {
+        "YONEYA_OIL": 1,
+        "FOREST_HAIR_50ML": 7,
+        "FOREST_HAIR_30ML": 8,
+        "FOREST_HAIR_10ML": 1,
+        "XIT_FORESTHAIR_120ML": 2,
+        "XIT_FORESTHAIR_40ML": 3,
+        "DAU_GOI_FOREST_HAIR_330ML": 4,
+        "DAU_GOI_FOREST_HAIR_100ML": 3,
+        "DAU_XA_FOREST_HAIR_100ML": 2
+      }
+    }
+  ],
+  "van_don": [
+    {
+      "ma": "8530000000042M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000043M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000044M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000045M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000046M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000047M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000048M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000049M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000050M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000051M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000052M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000053M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "8530000000054M",
+      "don_vi": "J&T"
+    },
+    {
+      "ma": "TTVN30000013M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000014M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000015M",
+      "don_vi": "BEST"
+    },
+    {
+      "ma": "TTVN30000016M",
+      "don_vi": "BEST"
+    }
+  ]
+}
