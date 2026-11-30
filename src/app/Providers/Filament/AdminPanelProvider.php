@@ -29,17 +29,27 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->brandName('StockForest')
+            ->brandLogo(fn () => view('stockforest.brand'))
+            ->brandLogoHeight('2.4rem')
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => [
+                    50 => '#ecfdf5', 100 => '#d1fae5', 200 => '#a7f3d0', 300 => '#6ee7b7', 400 => '#34d399', 500 => '#10b981',
+                    600 => '#059669', 700 => '#047857', 800 => '#065f46', 900 => '#064e3b', 950 => '#022c22',
+                ],
+                'gray' => Color::Slate,
+                'warning' => Color::Amber,
+                'danger' => Color::Rose,
             ])
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth('full')
-            ->navigationGroups(['Đơn hàng', 'Kho và kiểm kho', 'Quản trị'])
+            ->navigationGroups(['Làm việc hằng ngày', 'Kho và kiểm kho', 'Báo cáo và quản trị'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => view('filament.dem-kho.tinh-thung')->render().view('sf-custom')->render())
-            ->renderHook(PanelsRenderHook::TOPBAR_END, fn (): string => view('filament.chuyen-vai-tro')->render())
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/stockforest.css')).'?v='.@filemtime(public_path('css/stockforest.css')).'">'.view('filament.dem-kho.tinh-thung')->render())
+            ->renderHook(PanelsRenderHook::TOPBAR_END, fn (): string => view('stockforest.topbar')->render())
+            ->renderHook(PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE, fn (): string => view('stockforest.trang-huong-dan')->render())
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('stockforest.huong-dan-chung')->render())
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

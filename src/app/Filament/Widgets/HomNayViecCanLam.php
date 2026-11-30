@@ -114,7 +114,7 @@ class HomNayViecCanLam extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Việc hôm nay')
+            ->heading('Chi tiết việc cần xử lý')
             ->records(fn (): array => self::viec())
             ->columns([
                 TextColumn::make('viec')->label('')->weight('medium')

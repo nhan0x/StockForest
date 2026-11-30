@@ -56,9 +56,9 @@ class DoiChieuSalework extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedScale;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng';
+    protected static string|UnitEnum|null $navigationGroup = 'Làm việc hằng ngày';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Đối chiếu Salework';
 

@@ -28,9 +28,9 @@ class LichSuSua extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Quản trị';
+    protected static string|UnitEnum|null $navigationGroup = 'Báo cáo và quản trị';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Lịch sử sửa';
 

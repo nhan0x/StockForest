@@ -14,9 +14,9 @@ class BaoCaoThang extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Quản trị';
+    protected static string|UnitEnum|null $navigationGroup = 'Báo cáo và quản trị';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Báo cáo tháng';
 
@@ -29,14 +29,10 @@ class BaoCaoThang extends Page
         return VaiTro::laAdmin();
     }
 
-    public static function getNavigationBadge(): ?string
+    /** Chưa dựng báo cáo ở bản phác thảo: ẩn khỏi menu để người dùng mới không vào nhầm màn trống. */
+    public static function shouldRegisterNavigation(): bool
     {
-        return 'GĐ3';
-    }
-
-    public static function getNavigationBadgeColor(): string
-    {
-        return 'gray';
+        return false;
     }
 
     public function content(Schema $schema): Schema

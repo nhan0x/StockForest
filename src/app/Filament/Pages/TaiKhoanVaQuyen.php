@@ -31,9 +31,9 @@ class TaiKhoanVaQuyen extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Quản trị';
+    protected static string|UnitEnum|null $navigationGroup = 'Báo cáo và quản trị';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Tài khoản và quyền';
 

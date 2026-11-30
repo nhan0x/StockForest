@@ -35,7 +35,7 @@ class DuyetDieuChinh extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Kho và kiểm kho';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Duyệt điều chỉnh';
 

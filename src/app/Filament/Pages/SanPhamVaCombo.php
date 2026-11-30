@@ -42,9 +42,9 @@ class SanPhamVaCombo extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCube;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Quản trị';
+    protected static string|UnitEnum|null $navigationGroup = 'Báo cáo và quản trị';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Sản phẩm và combo';
 

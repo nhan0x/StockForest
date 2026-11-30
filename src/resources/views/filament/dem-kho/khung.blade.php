@@ -70,7 +70,7 @@
                 <div style="font-weight:600;margin-bottom:.4rem">Đếm lại · {{ $y['ten_sp'] }} · {{ $y['ten_khu'] }}</div>
                 <div class="dk-row">
                     <div class="dk-name">Số đang thấy</div>
-                    <input class="dk-in" inputmode="tel" placeholder="Thùng, vd 3x224" wire:model.blur="demLai.{{ $y['id'] }}.thung">
+                    <input class="dk-in" inputmode="tel" placeholder="Thùng, VD: 3x48" wire:model.blur="demLai.{{ $y['id'] }}.thung">
                     <input class="dk-in" inputmode="numeric" placeholder="Lẻ" wire:model.blur="demLai.{{ $y['id'] }}.le">
                     <input class="dk-in" type="time" wire:model.blur="demLai.{{ $y['id'] }}.gio">
                     <div class="dk-btn"><x-filament::button size="sm" wire:click="nopDemLai('{{ $y['id'] }}')">Nộp</x-filament::button></div>
@@ -104,7 +104,7 @@
             </div>
             @if (! $k['da_nop'])
                 <div class="dk-gio">
-                    <label for="gio-{{ $ma }}">Giờ</label>
+                    <label for="gio-{{ $ma }}">Giờ đếm</label>
                     <input id="gio-{{ $ma }}" class="dk-in" type="time" wire:model.blur="gio.{{ $ma }}" @disabled($khoa)>
                     <button type="button" class="dk-link" wire:click="gioHienTai">Bây giờ</button>
                 </div>
@@ -124,6 +124,9 @@
 
         @if (! $k['da_nop'] || $k['nop']['cua_toi'])
             <div class="dk-list" wire:key="list-{{ $ma }}">
+                <div class="sf-count-hint" style="margin-bottom:.5rem">
+                    Nhập <b>số thùng × số chai mỗi thùng</b> vào ô Thùng nguyên (ví dụ <b>3x48</b> là 3 thùng 48 chai), chai lẻ ghi vào ô Lẻ. Tổng tự cộng.
+                </div>
                 <div class="dk-head"><div>Sản phẩm</div><div>Thùng nguyên</div><div>Lẻ</div><div style="text-align:end">Tổng</div></div>
                 @foreach ($k['san_pham'] as $sp)
                     @php
@@ -132,7 +135,7 @@
                     @endphp
                     <div class="dk-row" wire:key="r-{{ $ma }}-{{ $sp }}" x-data="{ t: @js((string) $thung), l: @js((string) $le), get tong() { return window.dkTinh(this.t, this.l) } }">
                         <div class="dk-name">{{ $sanPham[$sp]['ten'] ?? $sp }}<small>{{ $sanPham[$sp]['ngan'] ?? '' }}</small></div>
-                        <input class="dk-in dk-thung" inputmode="tel" autocomplete="off" placeholder="vd 3x224+1x90" aria-label="Thùng nguyên · {{ $sanPham[$sp]['ten'] ?? $sp }}"
+                        <input class="dk-in dk-thung" inputmode="tel" autocomplete="off" placeholder="VD: 3x48" aria-label="Thùng nguyên · {{ $sanPham[$sp]['ten'] ?? $sp }}"
                                x-model="t" wire:model.blur="so.{{ $ma }}.{{ $sp }}.thung" @disabled($khoa)>
                         <input class="dk-in" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Lẻ · {{ $sanPham[$sp]['ten'] ?? $sp }}"
                                x-model="l" wire:model.blur="so.{{ $ma }}.{{ $sp }}.le" @disabled($khoa)>

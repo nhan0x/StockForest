@@ -8,6 +8,7 @@ Biến môi trường:
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -48,6 +49,8 @@ def chup(driver, request):
         if not os.environ.get("E2E_SHOTS"):
             return
         SHOTS.mkdir(exist_ok=True)
-        driver.save_screenshot(str(SHOTS / f"{request.node.name}-{ten}.png"))
+        goc = re.sub(r"[^A-Za-z0-9]+", "-", request.node.name.split("[")[0]).strip("-")
+        tep = re.sub(r"[^A-Za-z0-9]+", "-", ten).strip("-") or "trang"
+        driver.save_screenshot(str(SHOTS / f"{goc}-{tep}.png"))
 
     return _chup

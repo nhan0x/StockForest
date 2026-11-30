@@ -37,7 +37,7 @@ class SoKho extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Kho và kiểm kho';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Sổ kho';
 
@@ -47,7 +47,7 @@ class SoKho extends Page implements HasTable
 
     public function getSubheading(): string
     {
-        return 'Nhật ký tồn kho · ghi bút toán khi nhập hàng, hàng hoàn, chuyển khu, quà bổ sung';
+        return 'Nhật ký nhập, xuất, tồn: mỗi lần hàng ra vào hoặc đổi khu là một dòng, sai thì thêm dòng điều chỉnh';
     }
 
     private const CHO_DUYET = 'Chờ Admin duyệt';
@@ -168,7 +168,7 @@ class SoKho extends Page implements HasTable
         $canDenKhu = fn (Get $get): bool => $get('loai') === 'Chuyển khu' || in_array($get('loai'), self::LOAI_VAO, true);
 
         return Action::make('ghiButToan')
-            ->label('Ghi bút toán')
+            ->label('Ghi dòng sổ')
             ->icon(Heroicon::OutlinedPlus)
             ->modalSubmitActionLabel('Ghi sổ')
             ->schema([

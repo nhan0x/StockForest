@@ -29,7 +29,7 @@ class VanDon extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng';
+    protected static string|UnitEnum|null $navigationGroup = 'Làm việc hằng ngày';
 
     protected static ?int $navigationSort = 2;
 

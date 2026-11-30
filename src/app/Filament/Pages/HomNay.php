@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\HomNayHanhTrinh;
 use App\Filament\Widgets\HomNaySoLieu;
 use App\Filament\Widgets\HomNayViecCanLam;
 use BackedEnum;
@@ -18,12 +19,13 @@ class HomNay extends Dashboard
 
     public function getSubheading(): string
     {
-        return 'Tổng quan ngày 27/11 · bấm vào ô số liệu hoặc dòng việc để mở màn tương ứng';
+        return 'Ngày 27/11/2026 · xem hôm nay đã làm đến bước nào và việc tiếp theo là gì';
     }
 
     public function getWidgets(): array
     {
         return [
+            HomNayHanhTrinh::class,
             HomNaySoLieu::class,
             HomNayViecCanLam::class,
         ];
