@@ -6,6 +6,7 @@ use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -35,50 +36,52 @@ class BangCampaign extends TableWidget
     protected static function formSchema(): array
     {
         return [
-            TextInput::make('giai_doan')
-                ->label('Giai đoạn')
-                ->placeholder('Vd: 27–30/11')
-                ->required()
-                ->maxLength(20),
-            Grid::make(3)->schema([
+            Grid::make(12)->schema([
+                TextInput::make('giai_doan')
+                    ->label('Giai đoạn')
+                    ->placeholder('27–30/11')
+                    ->required()
+                    ->maxLength(20)
+                    ->columnSpan(['default' => 12, 'sm' => 3]),
                 Select::make('chinh')
                     ->label('Mua sản phẩm nào')
                     ->options(DuLieuMau::chonSanPham())
                     ->required()
                     ->native(false)
-                    ->columnSpan(2),
+                    ->columnSpan(['default' => 12, 'sm' => 6]),
                 TextInput::make('so_luong_mua')
-                    ->label('Số lượng mua')
+                    ->label('SL mua')
                     ->integer()
                     ->minValue(1)
                     ->maxValue(100)
                     ->default(1)
                     ->required()
-                    ->columnSpan(1),
+                    ->columnSpan(['default' => 12, 'sm' => 3]),
             ]),
             Repeater::make('qua_tang')
                 ->label('Tặng sản phẩm nào')
-                ->addActionLabel('Thêm sản phẩm tặng')
+                ->addActionLabel('+ Thêm sản phẩm tặng')
                 ->minItems(1)
                 ->defaultItems(1)
                 ->reorderable(false)
+                ->compact()
+                ->table([
+                    TableColumn::make('Sản phẩm tặng')->markAsRequired(),
+                    TableColumn::make('SL tặng')->markAsRequired()->width('110px'),
+                ])
                 ->schema([
-                    Grid::make(3)->schema([
-                        Select::make('san_pham')
-                            ->label('Sản phẩm tặng')
-                            ->options(DuLieuMau::chonSanPham())
-                            ->required()
-                            ->native(false)
-                            ->columnSpan(2),
-                        TextInput::make('so_luong')
-                            ->label('Số lượng tặng')
-                            ->integer()
-                            ->minValue(1)
-                            ->maxValue(100)
-                            ->default(1)
-                            ->required()
-                            ->columnSpan(1),
-                    ]),
+                    Select::make('san_pham')
+                        ->label('Sản phẩm tặng')
+                        ->options(DuLieuMau::chonSanPham())
+                        ->required()
+                        ->native(false),
+                    TextInput::make('so_luong')
+                        ->label('SL tặng')
+                        ->integer()
+                        ->minValue(1)
+                        ->maxValue(100)
+                        ->default(1)
+                        ->required(),
                 ]),
         ];
     }
@@ -122,6 +125,7 @@ class BangCampaign extends TableWidget
                     ->label('Thêm quy tắc')
                     ->icon('heroicon-o-plus')
                     ->modalHeading('Thêm quy tắc quà tặng')
+                    ->modalWidth('2xl')
                     ->modalSubmitActionLabel('Thêm')
                     ->schema(self::formSchema())
                     ->action(function (array $data): void {
@@ -160,6 +164,7 @@ class BangCampaign extends TableWidget
                     ->label('Sửa')
                     ->icon('heroicon-o-pencil-square')
                     ->modalHeading('Sửa quy tắc')
+                    ->modalWidth('2xl')
                     ->modalSubmitActionLabel('Lưu')
                     ->fillForm(fn (array $record): array => [
                         'giai_doan'    => $record['giai_doan'],
