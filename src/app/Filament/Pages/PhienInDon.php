@@ -198,11 +198,15 @@ class PhienInDon extends Page implements HasTable
             if ($soLan <= 0) {
                 continue;
             }
-            $qua = $rule['qua'];
-            $nhomTheoQua[$qua]['du_kien'] = ($nhomTheoQua[$qua]['du_kien'] ?? 0) + ($soLan * (int) $rule['so_luong']);
-            $nhomTheoQua[$qua]['tu_sp'][] = $slMua > 1
-                ? DuLieuMau::ten($rule['chinh'])." ({$slChinh}, mua {$slMua} tặng {$rule['so_luong']})"
-                : DuLieuMau::ten($rule['chinh'])." ({$slChinh})";
+            $dsQua = $rule['qua_tang'] ?? [['san_pham' => $rule['qua'], 'so_luong' => $rule['so_luong']]];
+            foreach ($dsQua as $itemQua) {
+                $qua = (string) $itemQua['san_pham'];
+                $slQua = max(1, (int) $itemQua['so_luong']);
+                $nhomTheoQua[$qua]['du_kien'] = ($nhomTheoQua[$qua]['du_kien'] ?? 0) + ($soLan * $slQua);
+                $nhomTheoQua[$qua]['tu_sp'][] = $slMua > 1
+                    ? DuLieuMau::ten($rule['chinh'])." ({$slChinh}, mua {$slMua} tặng {$slQua})"
+                    : DuLieuMau::ten($rule['chinh'])." ({$slChinh})";
+            }
         }
 
         $canhBao = [];
@@ -632,19 +636,20 @@ class PhienInDon extends Page implements HasTable
 
         $rule = $ketQua['rule'];
         $tenChinh = DuLieuMau::ten($rule['chinh']);
-        $tenQua = DuLieuMau::ten($rule['qua']);
+        $moTaQuaRule = DuLieuMau::moTaQuaTang($rule);
         $slMuaRule = (int) ($rule['so_luong_mua'] ?? 1);
-        $slQuaRule = (int) $rule['so_luong'];
 
         if (! $ketQua['du_dieu_kien']) {
             return [
-                'text' => "⚠ Quy tắc yêu cầu mua tối thiểu {$slMuaRule} × {$tenChinh} mới được tặng {$tenQua} ×{$slQuaRule} (đang nhập {$slMua})",
+                'text' => "⚠ Quy tắc yêu cầu mua tối thiểu {$slMuaRule} × {$tenChinh} mới được tặng {$moTaQuaRule} (đang nhập {$slMua})",
                 'color' => 'warning',
             ];
         }
 
+        $moTaQuaThucTe = DuLieuMau::moTaQuaTang($rule, $ketQua['so_lan']);
+
         return [
-            'text' => "✓ Theo quy tắc (mua {$slMuaRule} × {$tenChinh} → tặng {$tenQua} ×{$slQuaRule}): khách mua {$slMua} → tặng {$tenQua} ×{$ketQua['tong_qua']} — đã điền tự động, có thể sửa bên dưới",
+            'text' => "✓ Theo quy tắc (mua {$slMuaRule} × {$tenChinh} → tặng {$moTaQuaRule}): khách mua {$slMua} → tặng {$moTaQuaThucTe} — đã điền tự động, có thể sửa bên dưới",
             'color' => 'info',
         ];
     }

@@ -88,6 +88,7 @@
 .pq-chinh { font-weight: 600; color: var(--gray-800); }
 .dark .pq-chinh { color: var(--gray-100); }
 .pq-arrow { color: var(--gray-400); font-size: .75rem; }
+.pq-plus { color: var(--gray-400); font-size: .75rem; font-weight: 700; }
 .pq-qua { color: var(--primary-700); font-weight: 700; }
 .dark .pq-qua { color: var(--primary-300); }
 .pq-qty-buy {
@@ -195,13 +196,21 @@
             </summary>
             <div class="pq-chips">
                 @foreach ($rules as $r)
-                    @php $slMua = (int) ($r['so_luong_mua'] ?? 1); @endphp
+                    @php
+                        $slMua = (int) ($r['so_luong_mua'] ?? 1);
+                        $dsQua = $r['qua_tang'] ?? [['san_pham' => $r['qua'], 'so_luong' => $r['so_luong']]];
+                    @endphp
                     <div class="pq-chip">
                         <span class="pq-chinh">{{ $sp[$r['chinh']]['ten'] ?? $r['chinh'] }}</span>
                         <span class="pq-qty-buy">×{{ $slMua }}</span>
                         <span class="pq-arrow">→</span>
-                        <span class="pq-qua">{{ $sp[$r['qua']]['ten'] ?? $r['qua'] }}</span>
-                        <span class="pq-qty">×{{ $r['so_luong'] }}</span>
+                        @foreach ($dsQua as $idx => $q)
+                            @if ($idx > 0)
+                                <span class="pq-plus">+</span>
+                            @endif
+                            <span class="pq-qua">{{ $sp[$q['san_pham']]['ten'] ?? $q['san_pham'] }}</span>
+                            <span class="pq-qty">×{{ $q['so_luong'] }}</span>
+                        @endforeach
                     </div>
                 @endforeach
             </div>

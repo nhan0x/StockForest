@@ -47,31 +47,71 @@ class DuLieuMau
     }
 
     /**
-     * Quy tắc quà tặng đang áp dụng: mua 'chinh' × so_luong_mua → tặng 'qua' × so_luong.
+     * Quy tắc quà tặng đang áp dụng: mua 'chinh' × so_luong_mua → tặng danh sách 'qua_tang'.
      * Admin chỉnh qua trang Sản phẩm & combo, lưu tạm trong session.
      */
     public static function chuongTrinhQua(): array
     {
         $macDinh = [
-            ['id' => 'df-1', 'chinh' => 'u50',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-2', 'chinh' => 'u30',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-3', 'chinh' => 'g100', 'so_luong_mua' => 1, 'qua' => 'x100', 'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-4', 'chinh' => 'g330', 'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
+            ['id' => 'df-1', 'chinh' => 'u50',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
+            ['id' => 'df-2', 'chinh' => 'u30',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
+            ['id' => 'df-3', 'chinh' => 'g100', 'so_luong_mua' => 1, 'qua' => 'x100', 'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x100', 'so_luong' => 1]], 'giai_doan' => '27–30/11'],
+            ['id' => 'df-4', 'chinh' => 'g330', 'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
         ];
 
         return array_map(
-            fn (array $r): array => array_merge(['so_luong_mua' => 1], $r, [
-                'so_luong_mua' => max(1, (int) ($r['so_luong_mua'] ?? 1)),
-                'so_luong' => max(1, (int) ($r['so_luong'] ?? 1)),
-            ]),
+            function (array $r): array {
+                $quaTang = [];
+                if (! empty($r['qua_tang']) && is_array($r['qua_tang'])) {
+                    foreach ($r['qua_tang'] as $item) {
+                        $sp = (string) ($item['san_pham'] ?? '');
+                        if ($sp === '') {
+                            continue;
+                        }
+                        $quaTang[] = [
+                            'san_pham' => $sp,
+                            'so_luong' => max(1, (int) ($item['so_luong'] ?? 1)),
+                        ];
+                    }
+                }
+
+                if ($quaTang === [] && ! empty($r['qua'])) {
+                    $quaTang[] = [
+                        'san_pham' => (string) $r['qua'],
+                        'so_luong' => max(1, (int) ($r['so_luong'] ?? 1)),
+                    ];
+                }
+
+                $dau = $quaTang[0] ?? ['san_pham' => (string) ($r['qua'] ?? ''), 'so_luong' => 1];
+
+                return array_merge($r, [
+                    'so_luong_mua' => max(1, (int) ($r['so_luong_mua'] ?? 1)),
+                    'qua' => $dau['san_pham'],
+                    'so_luong' => $dau['so_luong'],
+                    'qua_tang' => $quaTang,
+                ]);
+            },
             session('qt_campaign_qua', $macDinh),
         );
+    }
+
+    /** Chuỗi mô tả danh sách quà tặng của 1 quy tắc, ví dụ: "Gội FH 100ml ×1 + Xả FH 100ml ×1". */
+    public static function moTaQuaTang(array $rule, int $soLan = 1): string
+    {
+        $soLan = max(1, $soLan);
+        $ds = $rule['qua_tang'] ?? [
+            ['san_pham' => (string) ($rule['qua'] ?? ''), 'so_luong' => max(1, (int) ($rule['so_luong'] ?? 1))],
+        ];
+
+        return collect($ds)
+            ->map(fn (array $q): string => self::ten((string) $q['san_pham']).' ×'.(max(1, (int) $q['so_luong']) * $soLan))
+            ->implode(' + ');
     }
 
     /**
      * Tính quà theo quy tắc dựa trên sản phẩm mua và số lượng khách mua.
      *
-     * @return array{rule: array<string, mixed>, du_dieu_kien: bool, so_lan: int, tong_qua: int}|null
+     * @return array{rule: array<string, mixed>, du_dieu_kien: bool, so_lan: int, tong_qua: int, danh_sach_qua: list<array{san_pham: string, so_luong: int}>}|null
      */
     public static function tinhQuaTheoQuyTac(string $khoaChinh, int $soLuongMua = 1): ?array
     {
@@ -92,12 +132,20 @@ class DuLieuMau
         if ($dat !== null) {
             $nguong = max(1, (int) ($dat['so_luong_mua'] ?? 1));
             $soLan = intdiv($soLuongMua, $nguong);
+            $danhSachQua = array_map(
+                fn (array $q): array => [
+                    'san_pham' => (string) $q['san_pham'],
+                    'so_luong' => $soLan * max(1, (int) $q['so_luong']),
+                ],
+                $dat['qua_tang'] ?? [['san_pham' => $dat['qua'], 'so_luong' => $dat['so_luong']]],
+            );
 
             return [
                 'rule' => $dat,
                 'du_dieu_kien' => true,
                 'so_lan' => $soLan,
-                'tong_qua' => $soLan * max(1, (int) $dat['so_luong']),
+                'tong_qua' => $danhSachQua[0]['so_luong'] ?? ($soLan * max(1, (int) $dat['so_luong'])),
+                'danh_sach_qua' => $danhSachQua,
             ];
         }
 
@@ -110,6 +158,7 @@ class DuLieuMau
             'du_dieu_kien' => false,
             'so_lan' => 0,
             'tong_qua' => 0,
+            'danh_sach_qua' => [],
         ];
     }
 
