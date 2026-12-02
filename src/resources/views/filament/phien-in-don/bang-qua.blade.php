@@ -90,6 +90,15 @@
 .pq-arrow { color: var(--gray-400); font-size: .75rem; }
 .pq-qua { color: var(--primary-700); font-weight: 700; }
 .dark .pq-qua { color: var(--primary-300); }
+.pq-qty-buy {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .08rem .4rem;
+    border-radius: 999px;
+    background: var(--gray-200);
+    color: var(--gray-700);
+}
+.dark .pq-qty-buy { background: rgb(255 255 255 / .12); color: var(--gray-200); }
 .pq-qty {
     font-size: .72rem;
     font-weight: 700;
@@ -98,7 +107,16 @@
     background: var(--primary-100);
     color: var(--primary-800);
 }
-.dark .pq-qty { background: rgb(16 185 129 / .22); color: var(--primary-200); }
+.dark .pq-qty-buy {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .08rem .4rem;
+    border-radius: 999px;
+    background: var(--gray-200);
+    color: var(--gray-700);
+}
+.dark .pq-qty-buy { background: rgb(255 255 255 / .12); color: var(--gray-200); }
+.pq-qty { background: rgb(16 185 129 / .22); color: var(--primary-200); }
 
 /* Pending box */
 .pq-box-warn { border-color: #fde68a; }
@@ -177,8 +195,10 @@
             </summary>
             <div class="pq-chips">
                 @foreach ($rules as $r)
+                    @php $slMua = (int) ($r['so_luong_mua'] ?? 1); @endphp
                     <div class="pq-chip">
                         <span class="pq-chinh">{{ $sp[$r['chinh']]['ten'] ?? $r['chinh'] }}</span>
+                        <span class="pq-qty-buy">×{{ $slMua }}</span>
                         <span class="pq-arrow">→</span>
                         <span class="pq-qua">{{ $sp[$r['qua']]['ten'] ?? $r['qua'] }}</span>
                         <span class="pq-qty">×{{ $r['so_luong'] }}</span>

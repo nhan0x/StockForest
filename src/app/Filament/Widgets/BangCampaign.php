@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -30,6 +31,49 @@ class BangCampaign extends TableWidget
         return DuLieuMau::chuongTrinhQua();
     }
 
+    protected static function formSchema(): array
+    {
+        return [
+            TextInput::make('giai_doan')
+                ->label('Giai đoạn')
+                ->placeholder('Vd: 27–30/11')
+                ->required()
+                ->maxLength(20),
+            Grid::make(3)->schema([
+                Select::make('chinh')
+                    ->label('Mua sản phẩm nào')
+                    ->options(DuLieuMau::chonSanPham())
+                    ->required()
+                    ->native(false)
+                    ->columnSpan(2),
+                TextInput::make('so_luong_mua')
+                    ->label('Số lượng mua')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(100)
+                    ->default(1)
+                    ->required()
+                    ->columnSpan(1),
+            ]),
+            Grid::make(3)->schema([
+                Select::make('qua')
+                    ->label('Tặng sản phẩm nào')
+                    ->options(DuLieuMau::chonSanPham())
+                    ->required()
+                    ->native(false)
+                    ->columnSpan(2),
+                TextInput::make('so_luong')
+                    ->label('Số lượng tặng')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(100)
+                    ->default(1)
+                    ->required()
+                    ->columnSpan(1),
+            ]),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -41,10 +85,15 @@ class BangCampaign extends TableWidget
                 TextColumn::make('chinh')->label('Mua sản phẩm')
                     ->formatStateUsing(fn (string $state): string => DuLieuMau::ten($state))
                     ->weight('medium'),
+                TextColumn::make('so_luong_mua')->label('SL mua')
+                    ->formatStateUsing(fn (mixed $state): string => '×'.((int) ($state ?: 1)))
+                    ->badge()->color('gray')->alignEnd(),
                 TextColumn::make('qua')->label('Tặng')
                     ->formatStateUsing(fn (string $state): string => DuLieuMau::ten($state))
                     ->color('success'),
-                TextColumn::make('so_luong')->label('SL')->badge()->color('gray')->alignEnd(),
+                TextColumn::make('so_luong')->label('SL tặng')
+                    ->formatStateUsing(fn (mixed $state): string => '×'.((int) $state))
+                    ->badge()->color('success')->alignEnd(),
             ])
             ->headerActions([
                 Action::make('themQuyTac')
@@ -52,38 +101,16 @@ class BangCampaign extends TableWidget
                     ->icon('heroicon-o-plus')
                     ->modalHeading('Thêm quy tắc quà tặng')
                     ->modalSubmitActionLabel('Thêm')
-                    ->schema([
-                        TextInput::make('giai_doan')
-                            ->label('Giai đoạn')
-                            ->placeholder('Vd: 27–30/11')
-                            ->required()
-                            ->maxLength(20),
-                        Select::make('chinh')
-                            ->label('Mua sản phẩm nào')
-                            ->options(DuLieuMau::chonSanPham())
-                            ->required()
-                            ->native(false),
-                        Select::make('qua')
-                            ->label('Tặng sản phẩm nào')
-                            ->options(DuLieuMau::chonSanPham())
-                            ->required()
-                            ->native(false),
-                        TextInput::make('so_luong')
-                            ->label('Số lượng tặng')
-                            ->integer()
-                            ->minValue(1)
-                            ->maxValue(100)
-                            ->default(1)
-                            ->required(),
-                    ])
+                    ->schema(self::formSchema())
                     ->action(function (array $data): void {
                         $rules   = self::quyTac();
                         $rules[] = [
-                            'id'        => uniqid('rule-'),
-                            'chinh'     => $data['chinh'],
-                            'qua'       => $data['qua'],
-                            'so_luong'  => (int) $data['so_luong'],
-                            'giai_doan' => trim($data['giai_doan']),
+                            'id'           => uniqid('rule-'),
+                            'chinh'        => $data['chinh'],
+                            'so_luong_mua' => (int) $data['so_luong_mua'],
+                            'qua'          => $data['qua'],
+                            'so_luong'     => (int) $data['so_luong'],
+                            'giai_doan'    => trim($data['giai_doan']),
                         ];
                         session()->put('qt_campaign_qua', $rules);
                         $this->resetTable();
@@ -110,24 +137,21 @@ class BangCampaign extends TableWidget
                     ->modalHeading('Sửa quy tắc')
                     ->modalSubmitActionLabel('Lưu')
                     ->fillForm(fn (array $record): array => [
-                        'giai_doan' => $record['giai_doan'],
-                        'chinh'     => $record['chinh'],
-                        'qua'       => $record['qua'],
-                        'so_luong'  => (string) $record['so_luong'],
+                        'giai_doan'    => $record['giai_doan'],
+                        'chinh'        => $record['chinh'],
+                        'so_luong_mua' => (string) ($record['so_luong_mua'] ?? 1),
+                        'qua'          => $record['qua'],
+                        'so_luong'     => (string) $record['so_luong'],
                     ])
-                    ->schema([
-                        TextInput::make('giai_doan')->label('Giai đoạn')->required()->maxLength(20),
-                        Select::make('chinh')->label('Mua sản phẩm nào')->options(DuLieuMau::chonSanPham())->required()->native(false),
-                        Select::make('qua')->label('Tặng sản phẩm nào')->options(DuLieuMau::chonSanPham())->required()->native(false),
-                        TextInput::make('so_luong')->label('Số lượng tặng')->integer()->minValue(1)->maxValue(100)->required(),
-                    ])
+                    ->schema(self::formSchema())
                     ->action(function (array $data, array $record): void {
                         $rules = collect(self::quyTac())->map(fn (array $r): array => $r['id'] === $record['id']
                             ? array_merge($r, [
-                                'giai_doan' => trim($data['giai_doan']),
-                                'chinh'     => $data['chinh'],
-                                'qua'       => $data['qua'],
-                                'so_luong'  => (int) $data['so_luong'],
+                                'giai_doan'    => trim($data['giai_doan']),
+                                'chinh'        => $data['chinh'],
+                                'so_luong_mua' => (int) $data['so_luong_mua'],
+                                'qua'          => $data['qua'],
+                                'so_luong'     => (int) $data['so_luong'],
                             ])
                             : $r
                         )->values()->all();
@@ -140,7 +164,9 @@ class BangCampaign extends TableWidget
                     ->icon('heroicon-o-trash')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->modalHeading(fn (array $record): string => 'Xoá: '.DuLieuMau::ten($record['chinh']).' → '.DuLieuMau::ten($record['qua']).'?')
+                    ->modalHeading(fn (array $record): string => 'Xoá: '
+                        .($record['so_luong_mua'] ?? 1).' × '.DuLieuMau::ten($record['chinh'])
+                        .' → '.$record['so_luong'].' × '.DuLieuMau::ten($record['qua']).'?')
                     ->modalSubmitActionLabel('Xoá')
                     ->action(function (array $record): void {
                         $rules = collect(self::quyTac())->reject(fn (array $r): bool => $r['id'] === $record['id'])->values()->all();

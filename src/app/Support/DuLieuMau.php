@@ -47,19 +47,70 @@ class DuLieuMau
     }
 
     /**
-     * Quy tắc quà tặng đang áp dụng: mua 'chinh' → tặng 'qua' × so_luong.
+     * Quy tắc quà tặng đang áp dụng: mua 'chinh' × so_luong_mua → tặng 'qua' × so_luong.
      * Admin chỉnh qua trang Sản phẩm & combo, lưu tạm trong session.
      */
     public static function chuongTrinhQua(): array
     {
         $macDinh = [
-            ['id' => 'df-1', 'chinh' => 'u50',  'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-2', 'chinh' => 'u30',  'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-3', 'chinh' => 'g100', 'qua' => 'x100', 'so_luong' => 1, 'giai_doan' => '27–30/11'],
-            ['id' => 'df-4', 'chinh' => 'g330', 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
+            ['id' => 'df-1', 'chinh' => 'u50',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
+            ['id' => 'df-2', 'chinh' => 'u30',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
+            ['id' => 'df-3', 'chinh' => 'g100', 'so_luong_mua' => 1, 'qua' => 'x100', 'so_luong' => 1, 'giai_doan' => '27–30/11'],
+            ['id' => 'df-4', 'chinh' => 'g330', 'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'giai_doan' => '27–30/11'],
         ];
 
-        return session('qt_campaign_qua', $macDinh);
+        return array_map(
+            fn (array $r): array => array_merge(['so_luong_mua' => 1], $r, [
+                'so_luong_mua' => max(1, (int) ($r['so_luong_mua'] ?? 1)),
+                'so_luong' => max(1, (int) ($r['so_luong'] ?? 1)),
+            ]),
+            session('qt_campaign_qua', $macDinh),
+        );
+    }
+
+    /**
+     * Tính quà theo quy tắc dựa trên sản phẩm mua và số lượng khách mua.
+     *
+     * @return array{rule: array<string, mixed>, du_dieu_kien: bool, so_lan: int, tong_qua: int}|null
+     */
+    public static function tinhQuaTheoQuyTac(string $khoaChinh, int $soLuongMua = 1): ?array
+    {
+        $soLuongMua = max(1, $soLuongMua);
+        $rules = collect(self::chuongTrinhQua())
+            ->where('chinh', $khoaChinh)
+            ->values();
+
+        if ($rules->isEmpty()) {
+            return null;
+        }
+
+        $dat = $rules
+            ->filter(fn (array $r): bool => $soLuongMua >= ($r['so_luong_mua'] ?? 1))
+            ->sortByDesc(fn (array $r): int => (int) ($r['so_luong_mua'] ?? 1))
+            ->first();
+
+        if ($dat !== null) {
+            $nguong = max(1, (int) ($dat['so_luong_mua'] ?? 1));
+            $soLan = intdiv($soLuongMua, $nguong);
+
+            return [
+                'rule' => $dat,
+                'du_dieu_kien' => true,
+                'so_lan' => $soLan,
+                'tong_qua' => $soLan * max(1, (int) $dat['so_luong']),
+            ];
+        }
+
+        $thapNhat = $rules
+            ->sortBy(fn (array $r): int => (int) ($r['so_luong_mua'] ?? 1))
+            ->first();
+
+        return [
+            'rule' => $thapNhat,
+            'du_dieu_kien' => false,
+            'so_lan' => 0,
+            'tong_qua' => 0,
+        ];
     }
 
     /** Ngày 27/11: [Salework Shopee, Salework TikTok, TK Shopee, TK TikTok, TK hỏa tốc, sổ kho] */

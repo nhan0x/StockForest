@@ -193,12 +193,16 @@ class PhienInDon extends Page implements HasTable
         $nhomTheoQua = [];
         foreach (DuLieuMau::chuongTrinhQua() as $rule) {
             $slChinh = $soSp[$rule['chinh']] ?? 0;
-            if ($slChinh <= 0) {
+            $slMua = max(1, (int) ($rule['so_luong_mua'] ?? 1));
+            $soLan = intdiv($slChinh, $slMua);
+            if ($soLan <= 0) {
                 continue;
             }
             $qua = $rule['qua'];
-            $nhomTheoQua[$qua]['du_kien'] = ($nhomTheoQua[$qua]['du_kien'] ?? 0) + ($slChinh * (int) $rule['so_luong']);
-            $nhomTheoQua[$qua]['tu_sp'][] = DuLieuMau::ten($rule['chinh'])." ({$slChinh})";
+            $nhomTheoQua[$qua]['du_kien'] = ($nhomTheoQua[$qua]['du_kien'] ?? 0) + ($soLan * (int) $rule['so_luong']);
+            $nhomTheoQua[$qua]['tu_sp'][] = $slMua > 1
+                ? DuLieuMau::ten($rule['chinh'])." ({$slChinh}, mua {$slMua} tặng {$rule['so_luong']})"
+                : DuLieuMau::ten($rule['chinh'])." ({$slChinh})";
         }
 
         $canhBao = [];
@@ -594,16 +598,55 @@ class PhienInDon extends Page implements HasTable
             ->values();
     }
 
-    private function goiYQua(?string $khoaChinh): string
+    private function apDungQuyTacQua(?string $khoaChinh, mixed $soLuongMua, Set $set): void
     {
         if (blank($khoaChinh)) {
-            return '';
+            return;
         }
-        $rule = collect(DuLieuMau::chuongTrinhQua())->firstWhere('chinh', $khoaChinh);
 
-        return $rule
-            ? '✓ Theo quy tắc: tặng '.DuLieuMau::ten($rule['qua']).' ×'.$rule['so_luong'].' — đã điền tự động, có thể sửa bên dưới'
-            : '';
+        $slMua = max(1, (int) ($soLuongMua ?: 1));
+        $ketQua = DuLieuMau::tinhQuaTheoQuyTac($khoaChinh, $slMua);
+
+        if ($ketQua === null || ! $ketQua['du_dieu_kien']) {
+            return;
+        }
+
+        $set('san_pham', $ketQua['rule']['qua']);
+        $set('so_luong', (string) $ketQua['tong_qua']);
+        $set('ly_do', 'Quà không hiện');
+    }
+
+    /** @return array{text: string, color: string} */
+    private function goiYQua(?string $khoaChinh, mixed $soLuongMua = 1): array
+    {
+        if (blank($khoaChinh)) {
+            return ['text' => '', 'color' => 'info'];
+        }
+
+        $slMua = max(1, (int) ($soLuongMua ?: 1));
+        $ketQua = DuLieuMau::tinhQuaTheoQuyTac($khoaChinh, $slMua);
+
+        if ($ketQua === null) {
+            return ['text' => '', 'color' => 'info'];
+        }
+
+        $rule = $ketQua['rule'];
+        $tenChinh = DuLieuMau::ten($rule['chinh']);
+        $tenQua = DuLieuMau::ten($rule['qua']);
+        $slMuaRule = (int) ($rule['so_luong_mua'] ?? 1);
+        $slQuaRule = (int) $rule['so_luong'];
+
+        if (! $ketQua['du_dieu_kien']) {
+            return [
+                'text' => "⚠ Quy tắc yêu cầu mua tối thiểu {$slMuaRule} × {$tenChinh} mới được tặng {$tenQua} ×{$slQuaRule} (đang nhập {$slMua})",
+                'color' => 'warning',
+            ];
+        }
+
+        return [
+            'text' => "✓ Theo quy tắc (mua {$slMuaRule} × {$tenChinh} → tặng {$tenQua} ×{$slQuaRule}): khách mua {$slMua} → tặng {$tenQua} ×{$ketQua['tong_qua']} — đã điền tự động, có thể sửa bên dưới",
+            'color' => 'info',
+        ];
     }
 
     protected function getFooterWidgets(): array
@@ -777,26 +820,32 @@ class PhienInDon extends Page implements HasTable
                 ];
             })
             ->schema([
-                Select::make('san_pham_chinh')
-                    ->label('Mua sản phẩm nào? (để app tự điền quy tắc)')
-                    ->placeholder('Chọn để app tự điền...')
-                    ->options(DuLieuMau::chonSanPham())
-                    ->native(false)
-                    ->live()
-                    ->afterStateUpdated(function (?string $state, Set $set): void {
-                        if (blank($state)) {
-                            return;
-                        }
-                        $rule = collect(DuLieuMau::chuongTrinhQua())->firstWhere('chinh', $state);
-                        if ($rule) {
-                            $set('san_pham', $rule['qua']);
-                            $set('so_luong', (string) $rule['so_luong']);
-                            $set('ly_do', 'Quà không hiện');
-                        }
-                    }),
-                Text::make(fn (Get $get): string => $this->goiYQua($get('san_pham_chinh')))
-                    ->color('info')
-                    ->visible(fn (Get $get): bool => $this->goiYQua($get('san_pham_chinh')) !== ''),
+                Grid::make(3)->schema([
+                    Select::make('san_pham_chinh')
+                        ->label('Mua sản phẩm nào? (để app tự điền quy tắc)')
+                        ->placeholder('Chọn để app tự điền...')
+                        ->options(DuLieuMau::chonSanPham())
+                        ->native(false)
+                        ->live()
+                        ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                            $this->apDungQuyTacQua($state, $get('so_luong_mua'), $set);
+                        })
+                        ->columnSpan(2),
+                    TextInput::make('so_luong_mua')
+                        ->label('Số lượng mua')
+                        ->integer()
+                        ->minValue(1)
+                        ->maxValue(1000)
+                        ->default(1)
+                        ->live()
+                        ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                            $this->apDungQuyTacQua($get('san_pham_chinh'), $state, $set);
+                        })
+                        ->columnSpan(1),
+                ]),
+                Text::make(fn (Get $get): string => $this->goiYQua($get('san_pham_chinh'), $get('so_luong_mua'))['text'])
+                    ->color(fn (Get $get): string => $this->goiYQua($get('san_pham_chinh'), $get('so_luong_mua'))['color'])
+                    ->visible(fn (Get $get): bool => $this->goiYQua($get('san_pham_chinh'), $get('so_luong_mua'))['text'] !== ''),
                 Select::make('san_pham')
                     ->label('Sản phẩm cần thêm')
                     ->options(DuLieuMau::chonSanPham())
