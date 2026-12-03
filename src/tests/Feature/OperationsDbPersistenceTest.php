@@ -60,14 +60,18 @@ class OperationsDbPersistenceTest extends TestCase
 
     public function test_doi_chieu_salework_luu_db_khong_mat_khi_xoa_session(): void
     {
+        $ngayHomNay = DoiChieuSalework::ngayHienTai();
+
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '8');
+        $maPhieu = PhienInDon::maPhienHienTai().'-SHOPEE';
+
         OpsReconciliation::query()->create([
-            'business_date' => '27/11',
-            'file_name' => 'salework-2711.xlsx',
-            'uploaded_at_label' => '27/11 18:00',
+            'business_date' => $ngayHomNay,
+            'file_name' => 'salework-hom-nay.xlsx',
+            'uploaded_at_label' => $ngayHomNay.' 18:00',
             'excel_slips' => [
-                'EX180465447' => ['kenh' => 'Shopee', 'dong' => ['oil' => 1, 'u50' => 8, 'u30' => 7, 'x40' => 1, 'g330' => 3, 'g100' => 4, 'x100' => 4]],
-                'EX116042921' => ['kenh' => 'TikTok', 'dong' => ['u50' => 5, 'u30' => 5, 'u10' => 4, 'x120' => 3, 'x40' => 2, 'g100' => 1, 'x100' => 1]],
-                'EX162421284' => ['kenh' => 'TikTok', 'dong' => ['u50' => 24, 'u30' => 19, 'x120' => 3, 'x40' => 7, 'g330' => 6, 'g100' => 7, 'x100' => 7]],
+                $maPhieu => ['kenh' => 'Shopee', 'dong' => ['u50' => 8]],
             ],
             'discrepancy_reasons' => [],
             'is_closed' => false,
@@ -82,7 +86,7 @@ class OperationsDbPersistenceTest extends TestCase
 
         $this->assertTrue(DoiChieuSalework::daChot());
         $this->assertDatabaseHas('ops_reconciliations', [
-            'business_date' => '27/11',
+            'business_date' => $ngayHomNay,
             'is_closed' => true,
         ]);
     }

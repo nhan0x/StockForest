@@ -94,7 +94,7 @@ class HangHoan extends Page implements HasTable
     {
         $kien = HoanHang::demKien();
         $ho = HoanHang::demHoSo();
-        $conLai = HoanHang::tienDoBanGiao(DongHo::HOM_NAY)['con_lai'];
+        $conLai = HoanHang::tienDoBanGiao(DongHo::homNay())['con_lai'];
 
         return $schema->components([
             Tabs::make('Hàng hoàn')
@@ -146,7 +146,7 @@ class HangHoan extends Page implements HasTable
 
     private function bangBanGiao(Table $table): Table
     {
-        $tien = HoanHang::tienDoBanGiao(DongHo::HOM_NAY);
+        $tien = HoanHang::tienDoBanGiao(DongHo::homNay());
         $theo = collect($tien['theo_don_vi'])->map(fn (array $d): string => "{$d['ten']} {$d['da_ban_giao']}/{$d['tong_in']}")->implode(' · ');
 
         return $table
@@ -179,7 +179,7 @@ class HangHoan extends Page implements HasTable
                 'ma' => $r['ma'], 'don_vi' => $r['don_vi'], 'ten_don_vi' => $r['ten_don_vi'], 'mau' => 'info',
                 'kenh' => DanhMuc::DON_VI[$r['don_vi']]['kenh'] ?? '—', 'luc' => $r['luc'], 'nguoi' => $r['ten_nguoi'],
             ])
-            : HoanHang::chuaBanGiao(DongHo::HOM_NAY)->map(fn (array $r): array => [
+            : HoanHang::chuaBanGiao(DongHo::homNay())->map(fn (array $r): array => [
                 'ma' => $r['ma'], 'don_vi' => $r['don_vi'], 'ten_don_vi' => $r['ten_don_vi'], 'mau' => $r['mau_don_vi'],
                 'kenh' => $r['kenh'], 'luc' => $r['them_luc'], 'nguoi' => $r['ten_nguoi'],
             ]);

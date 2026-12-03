@@ -49,9 +49,12 @@ class PhienInDon extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Phiên in đơn';
 
-    protected static ?string $title = 'Phiên in đơn · 27/11';
-
     protected static ?string $slug = 'phien-in-don';
+
+    public function getTitle(): string
+    {
+        return 'Phiên in đơn · '.now('Asia/Ho_Chi_Minh')->format('d/m');
+    }
 
     public function mount(): void
     {
@@ -98,7 +101,7 @@ class PhienInDon extends Page implements HasTable
         return OpsPrintDayState::query()->create([
             'business_date' => $homNay,
             'current_session_no' => 1,
-            'is_new_day_reset' => $coNgayCu,
+            'is_new_day_reset' => true,
             'draft_manual_entries' => [],
             'pending_extra_items' => [],
             'submitted_sessions' => [],
@@ -142,7 +145,7 @@ class PhienInDon extends Page implements HasTable
 
     public static function maPhienHienTai(): string
     {
-        return '2711-P'.self::soPhienHienTai();
+        return now('Asia/Ho_Chi_Minh')->format('dm').'-P'.self::soPhienHienTai();
     }
 
     /** @return list<array<string, mixed>> */
@@ -268,7 +271,7 @@ class PhienInDon extends Page implements HasTable
     {
         $state = self::trangThaiNgay();
         $soPhien = max(1, (int) $state->current_session_no);
-        $maPhien = '2711-P'.$soPhien;
+        $maPhien = now('Asia/Ho_Chi_Minh')->format('dm').'-P'.$soPhien;
         $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
 
@@ -305,7 +308,7 @@ class PhienInDon extends Page implements HasTable
     {
         $state = self::trangThaiNgay();
         $soPhien = max(1, (int) $state->current_session_no);
-        $maPhien = '2711-P'.$soPhien;
+        $maPhien = now('Asia/Ho_Chi_Minh')->format('dm').'-P'.$soPhien;
         $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
 

@@ -43,11 +43,20 @@ class VanDon extends Page implements HasTable
     protected static ?string $slug = 'van-don';
 
     #[Url]
-    public string $ngay = DongHo::HOM_NAY;
+    public string $ngay = '';
+
+    public function mount(): void
+    {
+        if ($this->ngay === '') {
+            $this->ngay = now('Asia/Ho_Chi_Minh')->toDateString();
+        }
+    }
 
     public function getTitle(): string
     {
-        return 'Vận đơn · '.(self::cacMocNgay()[$this->ngay] ?? DongHo::ngayNgan($this->ngay));
+        $chon = $this->ngay !== '' ? $this->ngay : now('Asia/Ho_Chi_Minh')->toDateString();
+
+        return 'Vận đơn · '.(self::cacMocNgay()[$chon] ?? DongHo::ngayNgan($chon));
     }
 
     public function getSubheading(): string
@@ -58,21 +67,27 @@ class VanDon extends Page implements HasTable
     /** @return array<string, string> */
     public static function cacMocNgay(): array
     {
-        $cacNgay = collect(VanDonKho::tatCaTho())
+        $homNay = now('Asia/Ho_Chi_Minh');
+        $homNayIso = $homNay->toDateString();
+        $homQuaIso = $homNay->copy()->subDay()->toDateString();
+        $tu7Ngay = $homNay->copy()->subDays(6)->toDateString();
+
+        $cacNgay = collect(array_replace(VanDonKho::tatCaTho(), SheetDonHangData::vanDon()))
             ->pluck('ngay')
+            ->filter()
             ->unique()
             ->sortDesc()
             ->values();
 
         $ds = [
-            DongHo::HOM_NAY => 'Hôm nay (27/11)',
-            '2026-11-26' => 'Hôm qua (26/11)',
-            '7-ngay' => '7 ngày gần nhất (21/11 – 27/11)',
+            $homNayIso => 'Hôm nay ('.DongHo::ngayNgan($homNayIso).')',
+            $homQuaIso => 'Hôm qua ('.DongHo::ngayNgan($homQuaIso).')',
+            '7-ngay' => '7 ngày gần nhất ('.DongHo::ngayNgan($tu7Ngay).' – '.DongHo::ngayNgan($homNayIso).')',
         ];
 
         foreach ($cacNgay as $n) {
             if (! isset($ds[$n])) {
-                $ds[$n] = 'Ngày '.DongHo::ngayNgan($n);
+                $ds[$n] = 'Ngày '.DongHo::ngayNgan((string) $n);
             }
         }
 
@@ -114,10 +129,11 @@ class VanDon extends Page implements HasTable
         return Str::upper(trim((string) $ma));
     }
 
-    /** Mã mẫu, cộng mã hoả tốc và ngoài sàn đã khai khi xác nhận phiếu xuất. */
+    /** Mã vận đơn thực tế hôm nay (từ Sheet/DB) cộng mã hoả tốc & ngoài sàn khai tay khi xác nhận phiếu xuất. */
     public static function danhSach(): array
     {
-        $ds = DuLieuMau::vanDon();
+        $homNayIso = now('Asia/Ho_Chi_Minh')->toDateString();
+        $ds = self::locTheoMoc($homNayIso);
         $phieu = PhienInDon::phieuXuat();
 
         foreach ($phieu['ngoai_file'] ?? [] as $dong) {
@@ -142,31 +158,21 @@ class VanDon extends Page implements HasTable
         return $ds;
     }
 
-    /**
-     * Danh sách mã vận đơn theo mốc ngày đang chọn:
-     * - Hôm nay (27/11): giữ nguyên danhSach() gồm cả mã khai tay phiên hiện tại.
-     * - Hôm qua (26/11), 7 ngày gần nhất, ngày cũ hoặc toàn bộ: đọc từ VanDonKho (lưu theo từng ngày).
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public static function danhSachTheoNgay(?string $chonNgay = null): array
+    /** @return array<string, array<string, mixed>> */
+    private static function locTheoMoc(string $moc): array
     {
-        $moc = $chonNgay ?: DongHo::HOM_NAY;
-
-        if ($moc === DongHo::HOM_NAY) {
-            return self::danhSach();
-        }
-
         $ds = [];
+        $homNayIso = now('Asia/Ho_Chi_Minh')->toDateString();
+        $tu7Ngay = now('Asia/Ho_Chi_Minh')->subDays(6)->toDateString();
 
-        // Ưu tiên dữ liệu vận đơn thật đã import từ file Google Sheet ĐƠN HÀNG mới nhất.
+        // Ưu tiên dữ liệu vận đơn thật từ file Google Sheet ĐƠN HÀNG & dữ liệu đã lưu trong DB.
         $nguon = array_replace(VanDonKho::tatCaTho(), SheetDonHangData::vanDon());
 
         foreach ($nguon as $ma => $d) {
             $ngay = (string) ($d['ngay'] ?? '');
             $khop = match ($moc) {
                 'tat-ca' => true,
-                '7-ngay' => $ngay >= '2026-11-20' && $ngay <= DongHo::HOM_NAY,
+                '7-ngay' => $ngay >= $tu7Ngay && $ngay <= $homNayIso,
                 default => $ngay === $moc,
             };
 
@@ -184,7 +190,26 @@ class VanDon extends Page implements HasTable
             ];
         }
 
-        // Gộp thêm mã hoả tốc / ngoài sàn khai tay ngày 27/11 nếu đang xem 7 ngày hoặc toàn bộ.
+        return $ds;
+    }
+
+    /**
+     * Danh sách mã vận đơn theo mốc ngày đang chọn.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function danhSachTheoNgay(?string $chonNgay = null): array
+    {
+        $homNayIso = now('Asia/Ho_Chi_Minh')->toDateString();
+        $moc = ($chonNgay !== null && $chonNgay !== '') ? $chonNgay : $homNayIso;
+
+        if ($moc === $homNayIso) {
+            return self::danhSach();
+        }
+
+        $ds = self::locTheoMoc($moc);
+
+        // Gộp thêm mã hoả tốc / ngoài sàn khai tay hôm nay nếu đang xem 7 ngày hoặc toàn bộ.
         if (in_array($moc, ['7-ngay', 'tat-ca'], true)) {
             foreach (self::danhSach() as $ma => $d) {
                 if (! isset($ds[$ma])) {
@@ -361,7 +386,7 @@ class VanDon extends Page implements HasTable
                         ->required(),
                 ])
                 ->action(function (array $data): void {
-                    $this->ngay = (string) ($data['ngay'] ?? DongHo::HOM_NAY);
+                    $this->ngay = (string) ($data['ngay'] ?? now('Asia/Ho_Chi_Minh')->toDateString());
                     $this->resetPage();
                     $this->resetTable();
                 }),

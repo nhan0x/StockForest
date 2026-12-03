@@ -26,8 +26,9 @@ class BaoCaoTuanExporter
     /** @return array{filename: string, binary: string} */
     public static function export(?string $tuNgay = null, ?string $denNgay = null): array
     {
-        $tu = $tuNgay ?: self::MAC_DINH_TU;
-        $den = $denNgay ?: self::MAC_DINH_DEN;
+        $homNay = Carbon::now('Asia/Ho_Chi_Minh')->toDateString();
+        $tu = $tuNgay ?: Carbon::now('Asia/Ho_Chi_Minh')->subDays(6)->toDateString();
+        $den = $denNgay ?: $homNay;
 
         if ($tu > $den) {
             [$tu, $den] = [$den, $tu];

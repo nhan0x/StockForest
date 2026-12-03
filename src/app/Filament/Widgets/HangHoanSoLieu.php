@@ -20,7 +20,7 @@ class HangHoanSoLieu extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $tien = HoanHang::tienDoBanGiao(DongHo::HOM_NAY);
+        $tien = HoanHang::tienDoBanGiao(DongHo::homNay());
         $kien = HoanHang::demKien();
         $so = HoanHang::oSoLieu();
         $url = fn (string $tab): string => HangHoan::getUrl(['tab' => $tab]);

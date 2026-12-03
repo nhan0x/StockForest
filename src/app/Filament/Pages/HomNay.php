@@ -5,11 +5,14 @@ namespace App\Filament\Pages;
 use App\Filament\Widgets\HomNayHanhTrinh;
 use App\Filament\Widgets\HomNaySoLieu;
 use App\Support\BaoCaoTuanExporter;
+use App\Support\Kho\DongHo;
+use App\Support\SheetDonHangData;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class HomNay extends Dashboard
@@ -18,14 +21,18 @@ class HomNay extends Dashboard
 
     protected static ?string $navigationLabel = 'Hôm nay';
 
-    protected static ?string $title = 'Hôm nay · 27/11';
+    public function getTitle(): string
+    {
+        return 'Hôm nay · '.Carbon::now('Asia/Ho_Chi_Minh')->format('d/m');
+    }
 
     public function getSubheading(): string
     {
-        $soMa = count(\App\Support\SheetDonHangData::vanDon());
-        $ngayMoi = \App\Support\Kho\DongHo::ngayNgan(\App\Support\SheetDonHangData::ngayMoiNhat());
+        $homNay = Carbon::now('Asia/Ho_Chi_Minh')->format('d/m/Y');
+        $soMa = count(SheetDonHangData::vanDon());
+        $ngayMoi = DongHo::ngayNgan(SheetDonHangData::ngayMoiNhat());
 
-        return "27/11 · Đã nạp dữ liệu thật từ sheet ĐƠN HÀNG (đến {$ngayMoi} · ".number_format($soMa).' mã vận đơn)';
+        return "{$homNay} · Đã nạp dữ liệu từ sheet ĐƠN HÀNG (đến {$ngayMoi} · ".number_format($soMa).' mã vận đơn)';
     }
 
     protected function getHeaderActions(): array
@@ -41,11 +48,11 @@ class HomNay extends Dashboard
                 ->schema([
                     DatePicker::make('tu_ngay')
                         ->label('Từ ngày')
-                        ->default(BaoCaoTuanExporter::MAC_DINH_TU)
+                        ->default(fn (): string => Carbon::now('Asia/Ho_Chi_Minh')->subDays(6)->toDateString())
                         ->required(),
                     DatePicker::make('den_ngay')
                         ->label('Đến ngày')
-                        ->default(BaoCaoTuanExporter::MAC_DINH_DEN)
+                        ->default(fn (): string => Carbon::now('Asia/Ho_Chi_Minh')->toDateString())
                         ->required(),
                 ])
                 ->action(function (array $data): StreamedResponse {

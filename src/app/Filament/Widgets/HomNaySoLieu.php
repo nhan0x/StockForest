@@ -3,9 +3,10 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Support\DuLieuMau;
+use App\Filament\Pages\PhienInDon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Carbon;
 
 class HomNaySoLieu extends StatsOverviewWidget
 {
@@ -19,19 +20,21 @@ class HomNaySoLieu extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $phieu = collect(DuLieuMau::phieuSalework());
-        $donTheoKenh = $phieu->groupBy('kenh')->map(fn ($nhom): int => $nhom->sum('so_don'));
-        $sanPham = collect(DuLieuMau::ngay2711())->sum('sw_tong');
+        $ngayNgan = Carbon::now('Asia/Ho_Chi_Minh')->format('d/m');
+        $phieu = collect(PhienInDon::thongTinPhieuSkill());
+        $donTheoKenh = $phieu->groupBy('kenh')->map(fn ($nhom): int => (int) $nhom->sum('so_don'));
+        $sanPham = (int) collect(PhienInDon::duLieuSkill())->sum(fn (array $dong): int => array_sum($dong));
         $daNap = DoiChieuSalework::daNap() !== null;
         $chuaXuLy = $daNap ? DoiChieuSalework::soPhieuChuaXuLy() : 0;
+        $soPhienDaNop = count(PhienInDon::lichSuPhien());
 
         return [
-            Stat::make('Đơn 27/11', (string) $phieu->sum('so_don'))
-                ->description("Shopee {$donTheoKenh['Shopee']} · TikTok {$donTheoKenh['TikTok']}")
+            Stat::make("Đơn {$ngayNgan}", (string) $phieu->sum('so_don'))
+                ->description('Shopee '.($donTheoKenh['Shopee'] ?? 0).' · TikTok '.($donTheoKenh['TikTok'] ?? 0))
                 ->color('gray')
                 ->url(url('/admin/phien-in-don')),
-            Stat::make('Hàng skill gửi', (string) $sanPham)
-                ->description($phieu->count().' phiếu')
+            Stat::make('Tổng SP trong ngày', (string) $sanPham)
+                ->description("{$soPhienDaNop} phiên đã nộp · ".$phieu->count().' phiếu')
                 ->color('gray')
                 ->url(url('/admin/phien-in-don')),
             Stat::make('Đối chiếu Salework', match (true) {

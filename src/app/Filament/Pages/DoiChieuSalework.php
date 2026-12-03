@@ -42,7 +42,22 @@ class DoiChieuSalework extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    private const NGAY_CO_DU_LIEU = '27/11';
+    public static function ngayHienTai(): string
+    {
+        return now('Asia/Ho_Chi_Minh')->format('d/m');
+    }
+
+    /** @return array<string, string> */
+    public static function danhSachNgayChon(): array
+    {
+        $out = [];
+        for ($i = 0; $i < 7; $i++) {
+            $d = now('Asia/Ho_Chi_Minh')->subDays($i);
+            $out[$d->format('d/m')] = $d->format('d/m/Y');
+        }
+
+        return $out;
+    }
 
     private const KHOA = 'doi_chieu';
 
@@ -78,7 +93,7 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function mount(): void
     {
-        $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU]);
+        $this->form->fill(['ngay' => self::ngayHienTai()]);
     }
 
     // ---------------------------------------------------------------- trạng thái
@@ -88,7 +103,7 @@ class DoiChieuSalework extends Page implements HasTable
     {
         try {
             if (DbSchema::hasTable('ops_reconciliations')) {
-                $row = OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->first();
+                $row = OpsReconciliation::query()->where('business_date', self::ngayHienTai())->first();
 
                 if ($row === null) {
                     return null;
@@ -120,7 +135,7 @@ class DoiChieuSalework extends Page implements HasTable
         try {
             if (DbSchema::hasTable('ops_reconciliations')) {
                 OpsReconciliation::query()
-                    ->where('business_date', self::NGAY_CO_DU_LIEU)
+                    ->where('business_date', self::ngayHienTai())
                     ->update(['is_closed' => false, 'closed_at' => null, 'closed_by' => null]);
             }
         } catch (Throwable) {
@@ -241,7 +256,7 @@ class DoiChieuSalework extends Page implements HasTable
 
     private function dangXemNgayCoDuLieu(): bool
     {
-        return ($this->data['ngay'] ?? null) === self::NGAY_CO_DU_LIEU;
+        return ($this->data['ngay'] ?? null) === self::ngayHienTai();
     }
 
     // ---------------------------------------------------------------- menu
@@ -271,7 +286,7 @@ class DoiChieuSalework extends Page implements HasTable
             ->components([
                 Grid::make(['default' => 1, 'lg' => 4])->schema([
                     Select::make('ngay')->label('Ngày đối chiếu')->native(false)->selectablePlaceholder(false)->live()
-                        ->options(['27/11' => '27/11/2026', '26/11' => '26/11/2026'])
+                        ->options(fn (): array => self::danhSachNgayChon())
                         ->afterStateUpdated(fn () => $this->resetTable()),
                     FileUpload::make('file')->label('File Excel Salework (.xlsx)')
                         ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
@@ -332,7 +347,7 @@ class DoiChieuSalework extends Page implements HasTable
                 ->color(fn (): string => self::soPhieuChuaXuLy() > 0 ? 'danger' : 'success')
                 ->visible(fn (): bool => $daSo() && ! self::daChot()),
 
-            Callout::make('Ngày 27/11 đã chốt')
+            Callout::make('Ngày '.self::ngayHienTai().' đã chốt')
                 ->success()
                 ->visible(fn (): bool => $daSo() && self::daChot()),
 
@@ -442,7 +457,7 @@ class DoiChieuSalework extends Page implements HasTable
                     ])
                     ->action(function (array $data, array $record): void {
                         $lyDo = $data['loai'].(filled($data['ghi_chu'] ?? null) ? " ({$data['ghi_chu']})" : '');
-                        $row = OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->first();
+                        $row = OpsReconciliation::query()->where('business_date', self::ngayHienTai())->first();
                         if ($row !== null) {
                             $reasons = is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [];
                             $cu = (string) ($reasons[$record['ma']] ?? 'Chưa có');
@@ -480,7 +495,7 @@ class DoiChieuSalework extends Page implements HasTable
     {
         $data = $this->form->getState();
 
-        if (($data['ngay'] ?? null) !== self::NGAY_CO_DU_LIEU) {
+        if (($data['ngay'] ?? null) !== self::ngayHienTai()) {
             Notification::make()->title('Ngày này chưa có dữ liệu skill gửi để so')->warning()->send();
 
             return;
@@ -506,7 +521,7 @@ class DoiChieuSalework extends Page implements HasTable
 
         // Nạp file mới thì lý do cũ và trạng thái chốt không còn giá trị.
         OpsReconciliation::query()->updateOrCreate(
-            ['business_date' => self::NGAY_CO_DU_LIEU],
+            ['business_date' => self::ngayHienTai()],
             [
                 'file_name' => $tenFile,
                 'excel_slips' => $excel,
@@ -539,8 +554,8 @@ class DoiChieuSalework extends Page implements HasTable
                 ->color('gray')
                 ->requiresConfirmation()
                 ->action(function (): void {
-                    OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->delete();
-                    $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU]);
+                    OpsReconciliation::query()->where('business_date', self::ngayHienTai())->delete();
+                    $this->form->fill(['ngay' => self::ngayHienTai()]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');
                 }),
@@ -576,18 +591,18 @@ class DoiChieuSalework extends Page implements HasTable
                     }
 
                     OpsReconciliation::query()
-                        ->where('business_date', self::NGAY_CO_DU_LIEU)
+                        ->where('business_date', self::ngayHienTai())
                         ->update([
                             'is_closed' => true,
                             'closed_at' => now(),
                             'closed_by' => auth()->user()?->name ?: 'Admin',
                         ]);
 
-                    LichSuSua::ghi('Thống kê ngày', 'Đối chiếu '.self::NGAY_CO_DU_LIEU, 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Admin duyệt đối chiếu và chốt ngày');
+                    LichSuSua::ghi('Thống kê ngày', 'Đối chiếu '.self::ngayHienTai(), 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Admin duyệt đối chiếu và chốt ngày');
 
                     $this->flushCachedTableRecords();
                     $this->dispatch('refresh-sidebar');
-                    Notification::make()->title('Đã chốt ngày '.self::NGAY_CO_DU_LIEU)->success()->send();
+                    Notification::make()->title('Đã chốt ngày '.self::ngayHienTai())->success()->send();
                 }),
         ];
     }

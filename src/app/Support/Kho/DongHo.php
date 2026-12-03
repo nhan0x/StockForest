@@ -24,7 +24,7 @@ class DongHo
 
     public static function homNay(): string
     {
-        return self::HOM_NAY;
+        return Carbon::now('Asia/Ho_Chi_Minh')->toDateString();
     }
 
     public static function gioBayGio(): string
