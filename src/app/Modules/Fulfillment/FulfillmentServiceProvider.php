@@ -31,8 +31,10 @@ final class FulfillmentServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Route::prefix('api/v1/skill')->group(function (): void {
+            Route::get('/catalog', [SkillSessionController::class, 'catalog'])->name('api.skill.catalog');
             Route::post('/sessions', [SkillSessionController::class, 'store'])->name('api.skill.sessions.store');
             Route::post('/phien', [SkillSessionController::class, 'store'])->name('api.skill.phien.store');
+            Route::post('/trackings', [SkillSessionController::class, 'storeTrackings'])->name('api.skill.trackings.store');
         });
     }
 }
