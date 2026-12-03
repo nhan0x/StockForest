@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\PhienInDonThongKeNgay;
+use App\Models\OpsPrintDayState;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use BackedEnum;
@@ -72,20 +73,6 @@ class PhienInDon extends Page implements HasTable
             .($pending > 0 ? " · {$pending} dòng ngoài file chờ xác nhận" : '');
     }
 
-    private const KHOA_PHIEN = 'phieu_xuat_2711';
-
-    private const KHOA_NGOAI_FILE = 'ngoai_file_2711';
-
-    private const KHOA_NHAP_TAY_HIEN_TAI = 'phien_in_don_nhap_tay_hien_tai';
-
-    private const KHOA_SO_PHIEN = 'phien_in_don_so_phien';
-
-    private const KHOA_LICH_SU = 'phien_in_don_lich_su';
-
-    private const KHOA_NGAY_HE_THONG = 'phien_in_don_ngay_he_thong';
-
-    private const KHOA_DA_RESET_NGAY_MOI = 'phien_in_don_da_reset_ngay_moi';
-
     private const LY_DO_NGOAI_FILE = [
         'Quà không hiện' => 'Quà không hiện',
         'Bù hàng' => 'Bù hàng',
@@ -93,37 +80,54 @@ class PhienInDon extends Page implements HasTable
         'Đơn ngoài sàn' => 'Đơn ngoài sàn',
     ];
 
+    /** Lấy (hoặc tự khởi tạo) bản ghi trạng thái phiên in đơn của ngày hiện tại từ DB `ops_print_day_states`. */
+    private static function trangThaiNgay(): OpsPrintDayState
+    {
+        $homNay = now()->toDateString();
+
+        $hienTai = OpsPrintDayState::query()->where('business_date', $homNay)->first();
+        if ($hienTai !== null) {
+            return $hienTai;
+        }
+
+        $coNgayCu = OpsPrintDayState::query()->where('business_date', '<', $homNay)->exists();
+        if ($coNgayCu) {
+            DoiChieuSalework::moKhoaChotNgay();
+        }
+
+        return OpsPrintDayState::query()->create([
+            'business_date' => $homNay,
+            'current_session_no' => 1,
+            'is_new_day_reset' => $coNgayCu,
+            'draft_manual_entries' => [],
+            'pending_extra_items' => [],
+            'submitted_sessions' => [],
+            'confirmed_export_slip' => null,
+        ]);
+    }
+
     /** Tự động reset về Phiên 1 khi bước sang ngày mới trên lịch hệ thống. */
     public static function kiemTraQuaNgayMoi(): void
     {
-        $homNay = now()->toDateString();
-        $ngayDaLuu = session(self::KHOA_NGAY_HE_THONG);
-
-        if ($ngayDaLuu !== null && $ngayDaLuu !== $homNay) {
-            self::resetSangNgayMoi();
-        }
-
-        if ($ngayDaLuu !== $homNay) {
-            session()->put(self::KHOA_NGAY_HE_THONG, $homNay);
-        }
+        self::trangThaiNgay();
     }
 
     /** Reset toàn bộ bộ đếm phiên và lịch sử phiên về Phiên 1 cho ngày mới. */
     public static function resetSangNgayMoi(): void
     {
-        session()->forget([
-            self::KHOA_PHIEN,
-            self::KHOA_NGOAI_FILE,
-            self::KHOA_NHAP_TAY_HIEN_TAI,
-            self::KHOA_LICH_SU,
-        ]);
-        session()->put(self::KHOA_SO_PHIEN, 1);
-        session()->put(self::KHOA_NGAY_HE_THONG, now()->toDateString());
-        session()->put(self::KHOA_DA_RESET_NGAY_MOI, true);
+        OpsPrintDayState::query()->updateOrCreate(
+            ['business_date' => now()->toDateString()],
+            [
+                'current_session_no' => 1,
+                'is_new_day_reset' => true,
+                'draft_manual_entries' => [],
+                'pending_extra_items' => [],
+                'submitted_sessions' => [],
+                'confirmed_export_slip' => null,
+            ],
+        );
 
-        if (session()->has('doi_chieu.da_chot')) {
-            session()->put('doi_chieu.da_chot', false);
-        }
+        DoiChieuSalework::moKhoaChotNgay();
     }
 
     public static function daChotNgay(): bool
@@ -133,9 +137,7 @@ class PhienInDon extends Page implements HasTable
 
     public static function soPhienHienTai(): int
     {
-        self::kiemTraQuaNgayMoi();
-
-        return max(1, (int) session(self::KHOA_SO_PHIEN, 1));
+        return max(1, (int) self::trangThaiNgay()->current_session_no);
     }
 
     public static function maPhienHienTai(): string
@@ -146,25 +148,25 @@ class PhienInDon extends Page implements HasTable
     /** @return list<array<string, mixed>> */
     public static function lichSuPhien(): array
     {
-        self::kiemTraQuaNgayMoi();
+        $ds = self::trangThaiNgay()->submitted_sessions;
 
-        return session(self::KHOA_LICH_SU, []);
+        return is_array($ds) ? $ds : [];
     }
 
-    /** Phiếu xuất đã xác nhận (chỉ lưu tạm trong session), null nếu chưa xác nhận. */
+    /** Phiếu xuất đã xác nhận (đọc từ DB `ops_print_day_states`), null nếu chưa xác nhận. */
     public static function phieuXuat(): ?array
     {
-        self::kiemTraQuaNgayMoi();
+        $phieu = self::trangThaiNgay()->confirmed_export_slip;
 
-        return session(self::KHOA_PHIEN);
+        return is_array($phieu) ? $phieu : null;
     }
 
     /** Hàng ngoài file đã thêm trong ngày, chưa xác nhận phiếu. */
     public static function ngoaiFilePending(): array
     {
-        self::kiemTraQuaNgayMoi();
+        $ds = self::trangThaiNgay()->pending_extra_items;
 
-        return session(self::KHOA_NGOAI_FILE, []);
+        return is_array($ds) ? $ds : [];
     }
 
     /**
@@ -256,20 +258,19 @@ class PhienInDon extends Page implements HasTable
 
     public static function daNhapTay(): bool
     {
-        self::kiemTraQuaNgayMoi();
+        $nhapTay = self::trangThaiNgay()->draft_manual_entries;
 
-        return ! empty(session(self::KHOA_NHAP_TAY_HIEN_TAI, []));
+        return ! empty($nhapTay);
     }
 
     /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (chỉ của phiên đang mở). */
     public static function dongPhieuPhienHienTai(): array
     {
-        self::kiemTraQuaNgayMoi();
-
-        $soPhien = self::soPhienHienTai();
-        $maPhien = self::maPhienHienTai();
-        $nhapTay = session(self::KHOA_NHAP_TAY_HIEN_TAI, []);
-        $daResetNgayMoi = (bool) session(self::KHOA_DA_RESET_NGAY_MOI, false);
+        $state = self::trangThaiNgay();
+        $soPhien = max(1, (int) $state->current_session_no);
+        $maPhien = '2711-P'.$soPhien;
+        $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
+        $daResetNgayMoi = (bool) $state->is_new_day_reset;
 
         $ketQua = [];
 
@@ -302,12 +303,11 @@ class PhienInDon extends Page implements HasTable
     /** @return array<string, array<string, mixed>> Thông tin phiếu của phiên đang mở. */
     public static function thongTinPhieuPhienHienTai(): array
     {
-        self::kiemTraQuaNgayMoi();
-
-        $soPhien = self::soPhienHienTai();
-        $maPhien = self::maPhienHienTai();
-        $nhapTay = session(self::KHOA_NHAP_TAY_HIEN_TAI, []);
-        $daResetNgayMoi = (bool) session(self::KHOA_DA_RESET_NGAY_MOI, false);
+        $state = self::trangThaiNgay();
+        $soPhien = max(1, (int) $state->current_session_no);
+        $maPhien = '2711-P'.$soPhien;
+        $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
+        $daResetNgayMoi = (bool) $state->is_new_day_reset;
 
         $ketQua = [];
 
@@ -383,7 +383,8 @@ class PhienInDon extends Page implements HasTable
         }
 
         $soLuong = max(0, min(100000, $soLuong));
-        $nhapTay = session(self::KHOA_NHAP_TAY_HIEN_TAI, []);
+        $state = self::trangThaiNgay();
+        $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
 
         if (! isset($nhapTay[$kenh])) {
             $hienTai = self::theoSanPhamPhienHienTai();
@@ -411,7 +412,7 @@ class PhienInDon extends Page implements HasTable
         }
 
         $nhapTay[$kenh]['gio'] = now()->format('d/m H:i');
-        session()->put(self::KHOA_NHAP_TAY_HIEN_TAI, $nhapTay);
+        $state->update(['draft_manual_entries' => $nhapTay]);
     }
 
     /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (gộp các phiên trong ngày). */
@@ -491,9 +492,13 @@ class PhienInDon extends Page implements HasTable
             default => 'cho_kiem_tra',
         };
 
+        $state = self::trangThaiNgay();
+        $daResetNgayMoi = (bool) $state->is_new_day_reset;
+        $nhapTayHienTai = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
+
         $nguon = match (true) {
-            $soPhien === 1 && ! self::daNhapTay() && ! (bool) session(self::KHOA_DA_RESET_NGAY_MOI, false) => 'Skill gửi',
-            $soPhien === 1 && ! (bool) session(self::KHOA_DA_RESET_NGAY_MOI, false) && count(session(self::KHOA_NHAP_TAY_HIEN_TAI, [])) < 2 => 'Skill + Ghi tay',
+            $soPhien === 1 && ! self::daNhapTay() && ! $daResetNgayMoi => 'Skill gửi',
+            $soPhien === 1 && ! $daResetNgayMoi && count($nhapTayHienTai) < 2 => 'Skill + Ghi tay',
             default => 'Ghi thủ công',
         };
 
@@ -501,7 +506,7 @@ class PhienInDon extends Page implements HasTable
         $lichSu[] = [
             'so_phien' => $soPhien,
             'ma_phien' => $maPhien,
-            'nguoi_nop' => VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1',
+            'nguoi_nop' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
             'luc_nop' => now()->format('d/m H:i'),
             'nguon' => $nguon,
             'so_don' => $soDon,
@@ -518,10 +523,12 @@ class PhienInDon extends Page implements HasTable
         ];
 
         $phienTiepTheo = $soPhien + 1;
-        session()->put(self::KHOA_LICH_SU, $lichSu);
-        session()->put(self::KHOA_SO_PHIEN, $phienTiepTheo);
-        session()->forget(self::KHOA_NHAP_TAY_HIEN_TAI);
-        session()->forget(self::KHOA_NGOAI_FILE);
+        $state->update([
+            'submitted_sessions' => $lichSu,
+            'current_session_no' => $phienTiepTheo,
+            'draft_manual_entries' => [],
+            'pending_extra_items' => [],
+        ]);
 
         $this->resetTable();
         $this->dispatch('phien-in-don-updated');
@@ -562,7 +569,7 @@ class PhienInDon extends Page implements HasTable
             }
         }
 
-        session()->put(self::KHOA_LICH_SU, $lichSu);
+        self::trangThaiNgay()->update(['submitted_sessions' => $lichSu]);
         $this->dispatch('phien-in-don-updated');
 
         Notification::make()
@@ -880,7 +887,7 @@ class PhienInDon extends Page implements HasTable
                     'ma_van_don' => VanDon::chuanHoaMa($data['ma_van_don'] ?? null) ?: null,
                     'luc'      => now()->format('H:i'),
                 ];
-                session()->put(self::KHOA_NGOAI_FILE, $pending);
+                self::trangThaiNgay()->update(['pending_extra_items' => $pending]);
 
                 Notification::make()
                     ->title(DuLieuMau::ten($data['san_pham']).' ×'.$data['so_luong'].' — đã thêm')
@@ -951,7 +958,8 @@ class PhienInDon extends Page implements HasTable
                     }
                 }
 
-                session()->put(self::KHOA_LICH_SU, $lichSu);
+                $state = self::trangThaiNgay();
+                $updates = ['submitted_sessions' => $lichSu];
 
                 // Nếu phiếu xuất cả ngày đã xác nhận từ trước thì cộng luôn dòng quà mới vào phiếu xuất.
                 if (($phieuXuat = self::phieuXuat()) !== null) {
@@ -962,8 +970,10 @@ class PhienInDon extends Page implements HasTable
                         'ma_van_don' => $dongMoi['ma_van_don'],
                     ];
                     $phieuXuat['so_ngoai_file'] = (int) ($phieuXuat['so_ngoai_file'] ?? 0) + $dongMoi['so_luong'];
-                    session()->put(self::KHOA_PHIEN, $phieuXuat);
+                    $updates['confirmed_export_slip'] = $phieuXuat;
                 }
+
+                $state->update($updates);
 
                 $this->dispatch('phien-in-don-updated');
 
@@ -1043,22 +1053,23 @@ class PhienInDon extends Page implements HasTable
                         ])
                         ->values();
 
-                    session()->put(self::KHOA_PHIEN, [
-                        'nguoi' => VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1',
-                        'luc' => now()->format('d/m H:i'),
-                        'so_salework' => self::tomTatSkill()->sum('so_luong'),
-                        'so_ngoai_file' => $ngoaiFile->sum('so_luong'),
-                        'ngoai_file' => $ngoaiFile->all(),
+                    self::trangThaiNgay()->update([
+                        'confirmed_export_slip' => [
+                            'nguoi' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
+                            'luc' => now()->format('d/m H:i'),
+                            'so_salework' => self::tomTatSkill()->sum('so_luong'),
+                            'so_ngoai_file' => $ngoaiFile->sum('so_luong'),
+                            'ngoai_file' => $ngoaiFile->all(),
+                        ],
+                        'pending_extra_items' => [],
                     ]);
-
-                    session()->forget(self::KHOA_NGOAI_FILE);
 
                     $this->resetTable();
 
                     $soMaMoi = count(VanDon::danhSach()) - count(DuLieuMau::vanDon());
 
                     Notification::make()
-                        ->title('Đã xác nhận phiếu xuất (chỉ lưu tạm để xem thử)')
+                        ->title('Đã xác nhận phiếu xuất')
                         ->body($soMaMoi > 0 ? "Đã thêm {$soMaMoi} mã vào màn Vận đơn." : null)
                         ->success()
                         ->send();

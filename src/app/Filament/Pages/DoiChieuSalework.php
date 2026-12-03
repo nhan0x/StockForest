@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\OpsReconciliation;
 use App\Support\DuLieuMau;
 use App\Support\SaleworkExcelReader;
 use App\Support\VaiTro;
@@ -30,6 +31,8 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema as DbSchema;
+use Throwable;
 use UnitEnum;
 
 /**
@@ -80,15 +83,49 @@ class DoiChieuSalework extends Page implements HasTable
 
     // ---------------------------------------------------------------- trạng thái
 
-    /** File Excel đã đọc cho ngày 27/11 (chỉ lưu tạm trong session), null nếu chưa nạp. */
+    /** File Excel đã đọc cho ngày đối chiếu (đọc từ bảng `ops_reconciliations`), null nếu chưa nạp. */
     public static function daNap(): ?array
     {
-        return session(self::KHOA);
+        try {
+            if (DbSchema::hasTable('ops_reconciliations')) {
+                $row = OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->first();
+
+                if ($row === null) {
+                    return null;
+                }
+
+                return [
+                    'ten_file' => (string) $row->file_name,
+                    'excel' => is_array($row->excel_slips) ? $row->excel_slips : [],
+                    'luc' => (string) ($row->uploaded_at_label ?? ''),
+                    'ly_do' => is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [],
+                    'da_chot' => (bool) $row->is_closed,
+                ];
+            }
+        } catch (Throwable) {
+            // Fallback khi test không có DB.
+        }
+
+        return null;
     }
 
     public static function daChot(): bool
     {
         return (bool) (self::daNap()['da_chot'] ?? false);
+    }
+
+    /** Mở khoá trạng thái chốt khi chuyển sang ngày mới. */
+    public static function moKhoaChotNgay(): void
+    {
+        try {
+            if (DbSchema::hasTable('ops_reconciliations')) {
+                OpsReconciliation::query()
+                    ->where('business_date', self::NGAY_CO_DU_LIEU)
+                    ->update(['is_closed' => false, 'closed_at' => null, 'closed_by' => null]);
+            }
+        } catch (Throwable) {
+            // Bỏ qua nếu chưa có bảng DB.
+        }
     }
 
     /** Số phiếu không khớp mà chưa ghi lý do. */
@@ -405,10 +442,18 @@ class DoiChieuSalework extends Page implements HasTable
                     ])
                     ->action(function (array $data, array $record): void {
                         $lyDo = $data['loai'].(filled($data['ghi_chu'] ?? null) ? " ({$data['ghi_chu']})" : '');
-                        session()->put(self::KHOA.'.ly_do.'.$record['ma'], $lyDo);
+                        $row = OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->first();
+                        if ($row !== null) {
+                            $reasons = is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [];
+                            $cu = (string) ($reasons[$record['ma']] ?? 'Chưa có');
+                            $reasons[$record['ma']] = $lyDo;
+                            $row->update(['discrepancy_reasons' => $reasons]);
+
+                            LichSuSua::ghi('Thống kê ngày', "Phiếu {$record['ma']}", 'Lý do chênh lệch', $cu, $lyDo, $lyDo);
+                        }
                         $this->flushCachedTableRecords();
                         $this->dispatch('refresh-sidebar');
-                        Notification::make()->title('Đã ghi lý do (chỉ lưu tạm để xem thử)')->success()->send();
+                        Notification::make()->title('Đã lưu lý do chênh lệch')->success()->send();
                     }),
             ])
             ->paginated(false);
@@ -460,13 +505,18 @@ class DoiChieuSalework extends Page implements HasTable
         $data['file']->delete();
 
         // Nạp file mới thì lý do cũ và trạng thái chốt không còn giá trị.
-        session()->put(self::KHOA, [
-            'ten_file' => $tenFile,
-            'excel' => $excel,
-            'luc' => now()->format('d/m H:i'),
-            'ly_do' => [],
-            'da_chot' => false,
-        ]);
+        OpsReconciliation::query()->updateOrCreate(
+            ['business_date' => self::NGAY_CO_DU_LIEU],
+            [
+                'file_name' => $tenFile,
+                'excel_slips' => $excel,
+                'uploaded_at_label' => now()->timezone('Asia/Ho_Chi_Minh')->format('d/m H:i'),
+                'discrepancy_reasons' => [],
+                'is_closed' => false,
+                'closed_at' => null,
+                'closed_by' => null,
+            ]
+        );
 
         $this->form->fill(['ngay' => $data['ngay']]);
         $this->flushCachedTableRecords();
@@ -482,13 +532,14 @@ class DoiChieuSalework extends Page implements HasTable
     {
         return [
             Action::make('lamLai')
-                ->label('Làm lại bản mẫu')
+                ->label('Xoá file đối chiếu')
                 ->iconButton()
                 ->icon(Heroicon::OutlinedArrowPath)
-                ->tooltip('Làm lại bản mẫu')
+                ->tooltip('Xoá file đối chiếu đã nạp')
                 ->color('gray')
+                ->requiresConfirmation()
                 ->action(function (): void {
-                    session()->forget(self::KHOA);
+                    OpsReconciliation::query()->where('business_date', self::NGAY_CO_DU_LIEU)->delete();
                     $this->form->fill(['ngay' => self::NGAY_CO_DU_LIEU]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');
@@ -524,10 +575,19 @@ class DoiChieuSalework extends Page implements HasTable
                         return;
                     }
 
-                    session()->put(self::KHOA.'.da_chot', true);
+                    OpsReconciliation::query()
+                        ->where('business_date', self::NGAY_CO_DU_LIEU)
+                        ->update([
+                            'is_closed' => true,
+                            'closed_at' => now(),
+                            'closed_by' => auth()->user()?->name ?: 'Admin',
+                        ]);
+
+                    LichSuSua::ghi('Thống kê ngày', 'Đối chiếu '.self::NGAY_CO_DU_LIEU, 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Admin duyệt đối chiếu và chốt ngày');
+
                     $this->flushCachedTableRecords();
                     $this->dispatch('refresh-sidebar');
-                    Notification::make()->title('Đã chốt ngày 27/11 (bản mẫu)')->success()->send();
+                    Notification::make()->title('Đã chốt ngày '.self::NGAY_CO_DU_LIEU)->success()->send();
                 }),
         ];
     }

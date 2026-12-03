@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\PhienInDon;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
+use App\Models\OpsReconciliation;
 use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\VaiTro;
@@ -114,8 +115,16 @@ class PhienInDonTest extends TestCase
         Livewire::test(PhienInDon::class)->callAction(TestAction::make('nopPhien')->table());
         $this->assertSame(2, PhienInDon::soPhienHienTai());
 
-        // Chốt ngày cuối ngày
-        session()->put('doi_chieu.da_chot', true);
+        // Chốt ngày cuối ngày (lưu trong DB ops_reconciliations)
+        OpsReconciliation::query()->create([
+            'business_date' => '27/11',
+            'file_name' => 'salework.xlsx',
+            'excel_slips' => [],
+            'discrepancy_reasons' => [],
+            'is_closed' => true,
+            'closed_at' => now(),
+            'closed_by' => 'Admin Test',
+        ]);
 
         Livewire::test(PhienInDon::class)
             ->assertSee('Đã chốt ngày hôm nay')

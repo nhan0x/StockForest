@@ -2,17 +2,17 @@
 
 namespace App\Support\Kho;
 
+use App\Models\OpsWarehouseState;
 use App\Support\Kho\Mau\DanhMucMau;
 use App\Support\Kho\Mau\DieuChinhMau;
 use App\Support\Kho\Mau\DonHangMau;
 use App\Support\Kho\Mau\HoanHangMau;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
- * Kho tạm của bản phác thảo: không có database, mọi thứ thay đổi được nằm trong một khóa session 'sf'.
- * Chỉ lưu mảng và giá trị đơn (session được ghi dạng JSON).
- *
- * Phần dữ liệu mẫu không bao giờ bị sửa tại chỗ (sổ kho mẫu, mã vận đơn mẫu, lịch sử mẫu) được dựng lại
- * từ các lớp trong thư mục Mau; session chỉ giữ phần thêm mới hoặc đã đổi.
+ * Kho lưu trạng thái nghiệp vụ (Hàng hoàn, Vận đơn, Sổ cái, Nhật ký) trong DB bảng `ops_warehouse_states`.
+ * Fallback về session chỉ khi chạy unit test không khởi tạo bảng DB.
  */
 class KhoTam
 {
@@ -20,15 +20,25 @@ class KhoTam
 
     public const PHIEN_BAN = 2;
 
-    /** Khóa session của các trang bản phác thảo cũ, xoá cùng lúc khi làm lại dữ liệu mẫu. */
-    private const KHOA_CU = [
-        'phieu_xuat_2711', 'doi_chieu', 'so_kho', 'de_xuat_moi', 'qt_de_xuat',
-        'qt_san_pham', 'qt_tai_khoan', 'qt_lich_su',
-    ];
-
-    /** @return array<string, mixed> toàn bộ kho, tự nạp dữ liệu mẫu ở lần đọc đầu */
+    /** @return array<string, mixed> toàn bộ kho, tự nạp dữ liệu khởi tạo ở lần đọc đầu */
     public static function tatCa(): array
     {
+        if (self::coBangDb()) {
+            $row = OpsWarehouseState::query()->find(self::KHOA);
+
+            if ($row !== null && is_array($row->payload) && ($row->payload['v'] ?? null) === self::PHIEN_BAN) {
+                return $row->payload;
+            }
+
+            $kho = self::taoMau();
+            OpsWarehouseState::query()->updateOrCreate(
+                ['state_key' => self::KHOA],
+                ['version' => self::PHIEN_BAN, 'payload' => $kho],
+            );
+
+            return $kho;
+        }
+
         $kho = session(self::KHOA);
 
         if (! is_array($kho) || ($kho['v'] ?? null) !== self::PHIEN_BAN) {
@@ -49,6 +59,16 @@ class KhoTam
     {
         $kho = self::tatCa();
         data_set($kho, $duongDan, $giaTri);
+
+        if (self::coBangDb()) {
+            OpsWarehouseState::query()->updateOrCreate(
+                ['state_key' => self::KHOA],
+                ['version' => self::PHIEN_BAN, 'payload' => $kho],
+            );
+
+            return;
+        }
+
         session()->put(self::KHOA, $kho);
     }
 
@@ -61,10 +81,23 @@ class KhoTam
         return $so;
     }
 
-    /** "Làm lại dữ liệu mẫu": quên cả kho. Người đang dùng được giữ nguyên. */
+    /** Khôi phục trạng thái kho về dữ liệu khởi tạo ban đầu. */
     public static function lamLai(): void
     {
-        session()->forget([self::KHOA, ...self::KHOA_CU]);
+        if (self::coBangDb()) {
+            OpsWarehouseState::query()->whereKey(self::KHOA)->delete();
+        }
+
+        session()->forget([self::KHOA]);
+    }
+
+    private static function coBangDb(): bool
+    {
+        try {
+            return Schema::hasTable('ops_warehouse_states');
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** @return array<string, mixed> */

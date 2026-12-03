@@ -3,9 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\MaTranQuyen;
+use App\Models\User;
 use App\Support\VaiTro;
 use BackedEnum;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -19,6 +19,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use UnitEnum;
@@ -27,7 +28,10 @@ class TaiKhoanVaQuyen extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    private const VAI_TRO = ['Admin' => 'Admin', 'Nhân viên' => 'Nhân viên'];
+    private const VAI_TRO = [
+        VaiTro::ADMIN => 'Admin',
+        VaiTro::NHAN_VIEN => 'Nhân viên',
+    ];
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
@@ -58,15 +62,24 @@ class TaiKhoanVaQuyen extends Page implements HasTable
 
     protected static function dong(): Collection
     {
-        $mau = [
-            ['ten' => 'Admin', 'dang_nhap' => 'admin', 'vai_tro' => 'Admin', 'trang_thai' => 'Đang dùng', 'gan_nhat' => '27/11 09:40'],
-            ['ten' => 'NV Kho 1', 'dang_nhap' => 'nvkho1', 'vai_tro' => 'Nhân viên', 'trang_thai' => 'Đang dùng', 'gan_nhat' => '27/11 10:10'],
-            ['ten' => 'NV Kho 2', 'dang_nhap' => 'nvkho2', 'vai_tro' => 'Nhân viên', 'trang_thai' => 'Đang dùng', 'gan_nhat' => '26/11 18:28'],
-        ];
-
-        return collect($mau)
-            ->merge(session('qt_tai_khoan', []))
-            ->keyBy('dang_nhap');
+        return User::query()
+            ->orderByDesc('role')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (User $user): array => [
+                (string) $user->id => [
+                    'id' => $user->id,
+                    'ten' => (string) $user->name,
+                    'dang_nhap' => (string) $user->email,
+                    'role' => (string) $user->role,
+                    'vai_tro' => $user->role === VaiTro::ADMIN ? 'Admin' : 'Nhân viên',
+                    'is_active' => (bool) $user->is_active && $user->locked_at === null,
+                    'trang_thai' => ($user->is_active && $user->locked_at === null) ? 'Đang dùng' : 'Tạm khoá',
+                    'gan_nhat' => $user->last_login_at
+                        ? Carbon::parse($user->last_login_at)->timezone('Asia/Ho_Chi_Minh')->format('d/m H:i')
+                        : null,
+                ],
+            ]);
     }
 
     public function content(Schema $schema): Schema
@@ -81,7 +94,7 @@ class TaiKhoanVaQuyen extends Page implements HasTable
                 $dong = self::dong();
 
                 if (filled($vaiTro = $filters['vai_tro']['value'] ?? null)) {
-                    $dong = $dong->where('vai_tro', $vaiTro);
+                    $dong = $dong->where('role', $vaiTro);
                 }
 
                 if (filled($search)) {
@@ -98,15 +111,47 @@ class TaiKhoanVaQuyen extends Page implements HasTable
             ->searchable()
             ->columns([
                 TextColumn::make('ten')->label('Tên hiển thị')->weight('medium')->sortable(),
-                TextColumn::make('dang_nhap')->label('Tên đăng nhập')->sortable(),
+                TextColumn::make('dang_nhap')->label('Email đăng nhập')->sortable()->copyable(),
                 TextColumn::make('vai_tro')->label('Vai trò')->badge()->sortable()
                     ->color(fn (string $state): string => $state === 'Admin' ? 'primary' : 'info'),
                 TextColumn::make('trang_thai')->label('Trạng thái')->badge()
                     ->color(fn (string $state): string => $state === 'Đang dùng' ? 'success' : 'warning'),
-                TextColumn::make('gan_nhat')->label('Hoạt động gần nhất')->placeholder('—'),
+                TextColumn::make('gan_nhat')->label('Đăng nhập gần nhất')->placeholder('—'),
             ])
             ->filters([
                 SelectFilter::make('vai_tro')->label('Vai trò')->options(self::VAI_TRO),
+            ])
+            ->recordActions([
+                Action::make('doiTrangThai')
+                    ->label(fn (array $record): string => $record['is_active'] ? 'Tạm khoá' : 'Mở khoá')
+                    ->icon(fn (array $record): Heroicon => $record['is_active'] ? Heroicon::OutlinedLockClosed : Heroicon::OutlinedLockOpen)
+                    ->color(fn (array $record): string => $record['is_active'] ? 'warning' : 'success')
+                    ->visible(fn (array $record): bool => VaiTro::laAdmin() && (int) $record['id'] !== (int) auth()->id())
+                    ->requiresConfirmation()
+                    ->action(function (array $record): void {
+                        $user = User::query()->find($record['id']);
+                        if ($user === null) {
+                            return;
+                        }
+
+                        $moMoi = ! $record['is_active'];
+                        $user->update([
+                            'is_active' => $moMoi,
+                            'locked_at' => $moMoi ? null : now(),
+                        ]);
+
+                        LichSuSua::ghi(
+                            'Tài khoản',
+                            $user->name,
+                            'Trạng thái',
+                            $record['trang_thai'],
+                            $moMoi ? 'Đang dùng' : 'Tạm khoá',
+                            $moMoi ? 'Admin mở khoá tài khoản' : 'Admin tạm khoá tài khoản',
+                        );
+
+                        $this->flushCachedTableRecords();
+                        Notification::make()->title($moMoi ? 'Đã mở khoá tài khoản' : 'Đã tạm khoá tài khoản')->success()->send();
+                    }),
             ])
             ->paginated(false);
     }
@@ -114,45 +159,35 @@ class TaiKhoanVaQuyen extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('lamLai')
-                ->label('Làm lại bản mẫu')
-                ->iconButton()
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->tooltip('Làm lại bản mẫu')
-                ->color('gray')
-                ->visible(fn (): bool => VaiTro::laAdmin())
-                ->action(function (): void {
-                    session()->forget('qt_tai_khoan');
-                    $this->resetTable();
-                }),
             Action::make('themTaiKhoan')
                 ->label('Thêm tài khoản')
                 ->icon(Heroicon::OutlinedUserPlus)
                 ->visible(fn (): bool => VaiTro::laAdmin())
-                ->modalDescription('Bản phác thảo không tạo tài khoản thật và không hỏi mật khẩu.')
-                ->modalSubmitActionLabel('Thêm')
+                ->modalHeading('Thêm tài khoản mới')
+                ->modalSubmitActionLabel('Tạo tài khoản')
                 ->schema([
-                    TextInput::make('ten')->label('Tên hiển thị')->required()->maxLength(40)->placeholder('NV Kho 3'),
-                    TextInput::make('dang_nhap')->label('Tên đăng nhập')->required()->maxLength(30)
-                        ->placeholder('nvkho3')
-                        ->rule('regex:/^[a-z0-9._-]+$/')
-                        ->validationMessages(['regex' => 'Chỉ dùng chữ thường không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.'])
-                        ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                            if (self::dong()->has((string) $value)) {
-                                $fail('Tên đăng nhập này đã có.');
-                            }
-                        }),
-                    Select::make('vai_tro')->label('Vai trò')->required()->native(false)
-                        ->options(self::VAI_TRO)->default('Nhân viên'),
+                    TextInput::make('ten')->label('Tên hiển thị')->required()->maxLength(80)->placeholder('NV Kho 3'),
+                    TextInput::make('email')->label('Email đăng nhập')->email()->required()->maxLength(120)
+                        ->placeholder('nvkho3@stockforest.vn')
+                        ->unique(User::class, 'email'),
+                    TextInput::make('password')->label('Mật khẩu')->password()->revealable()->required()->minLength(8)->maxLength(64),
+                    Select::make('role')->label('Vai trò')->required()->native(false)
+                        ->options(self::VAI_TRO)->default(VaiTro::NHAN_VIEN),
                 ])
                 ->action(function (array $data): void {
-                    session()->push('qt_tai_khoan', [
-                        'ten' => $data['ten'], 'dang_nhap' => $data['dang_nhap'], 'vai_tro' => $data['vai_tro'],
-                        'trang_thai' => 'Đang dùng', 'gan_nhat' => null,
+                    $user = User::query()->create([
+                        'name' => trim((string) $data['ten']),
+                        'email' => Str::lower(trim((string) $data['email'])),
+                        'password' => (string) $data['password'],
+                        'role' => (string) $data['role'],
+                        'is_active' => true,
                     ]);
-                    LichSuSua::ghi('Tài khoản', $data['ten'], 'Thêm tài khoản', 'Chưa có', "Vai trò {$data['vai_tro']}", 'Thêm từ trang tài khoản');
+
+                    $tenVaiTro = self::VAI_TRO[$user->role] ?? $user->role;
+                    LichSuSua::ghi('Tài khoản', $user->name, 'Thêm tài khoản', 'Chưa có', "Vai trò {$tenVaiTro}", 'Admin tạo tài khoản mới');
+
                     $this->flushCachedTableRecords();
-                    Notification::make()->title('Đã thêm tài khoản (chỉ lưu tạm để xem thử)')->success()->send();
+                    Notification::make()->title('Đã tạo tài khoản '.$user->name)->success()->send();
                 }),
         ];
     }
