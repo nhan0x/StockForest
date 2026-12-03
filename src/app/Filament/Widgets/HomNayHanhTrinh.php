@@ -49,9 +49,9 @@ class HomNayHanhTrinh extends Widget
                 'ghi_chu' => match (true) {
                     $daChotNgay || $daDoiChieu => 'Đã đủ lý do',
                     ! $daNap => 'Chờ file Excel',
-                    default => "Còn {$chuaXuLy} phiếu lệch",
+                    default => "Còn {$chuaXuLy} sản phẩm lệch",
                 },
-                'tieu_de' => $daNap ? "Còn {$chuaXuLy} phiếu lệch cần ghi lý do" : 'Đối chiếu với file Excel của Salework',
+                'tieu_de' => $daNap ? "Còn {$chuaXuLy} sản phẩm lệch cần ghi lý do" : 'Đối chiếu với file Excel của Salework',
                 'mo_ta' => $daNap ? 'Mở từng phiếu lệch và chọn lý do.' : 'Cuối ngày, xuất file từ Salework rồi tải lên để so với số liệu skill đã ghi.',
                 'nut' => $daNap ? 'Ghi lý do phiếu lệch' : 'Tải file Excel',
                 'url' => url('/admin/doi-chieu-salework'),

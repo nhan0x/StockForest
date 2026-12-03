@@ -41,7 +41,7 @@ class HomNayViecCanLam extends TableWidget
                     match (true) {
                         ! $daNap => 'Chờ nạp file Excel Salework cuối ngày',
                         $daChotNgay => 'Ngày đã chốt',
-                        $chuaXuLy > 0 => "Còn {$chuaXuLy} phiếu lệch chưa có lý do",
+                        $chuaXuLy > 0 => "Còn {$chuaXuLy} sản phẩm lệch chưa có lý do",
                         default => 'Đã đủ lý do, có thể chốt',
                     },
                     'Đối chiếu Salework',
@@ -75,7 +75,7 @@ class HomNayViecCanLam extends TableWidget
                 'Đối chiếu cuối ngày',
                 match (true) {
                     ! $daNap => 'Xuất file từ Salework rồi nạp vào để so',
-                    $chuaXuLy > 0 => "Còn {$chuaXuLy} phiếu lệch chưa có lý do",
+                    $chuaXuLy > 0 => "Còn {$chuaXuLy} sản phẩm lệch chưa có lý do",
                     default => $daChotNgay ? 'Ngày đã chốt' : 'Đã ghi đủ lý do, chờ Admin chốt',
                 },
                 'Đối chiếu Salework',

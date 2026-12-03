@@ -24,7 +24,6 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -143,17 +142,21 @@ class DoiChieuSalework extends Page implements HasTable
         }
     }
 
-    /** Số phiếu không khớp mà chưa ghi lý do. */
+    /** Số sản phẩm lệch mà chưa ghi lý do. */
     public static function soPhieuChuaXuLy(): int
     {
-        return self::phieu()
-            ->filter(fn (array $r): bool => self::canLyDo($r) && $r['ly_do'] === null)
+        if (self::daNap() === null) {
+            return 0;
+        }
+
+        return self::sanPhamCanXem()
+            ->filter(fn (array $r): bool => self::canLyDoSanPham($r) && $r['ly_do'] === null)
             ->count();
     }
 
-    private static function canLyDo(array $r): bool
+    private static function canLyDoSanPham(array $r): bool
     {
-        return ! in_array($r['ket_qua'], [self::KHOP, self::CHO_FILE], true);
+        return $r['chenh'] !== 0;
     }
 
     /** Hợp của phiếu skill gửi và phiếu trong file Excel, ghép theo mã phiếu. */
@@ -210,30 +213,44 @@ class DoiChieuSalework extends Page implements HasTable
             ->map(fn (Collection $nhom): int => $nhom->sum('so_luong'));
     }
 
-    /** So theo sản phẩm. Tổng đã xác nhận chỉ có số sau khi phiếu xuất được xác nhận. */
+    /** So theo sản phẩm (gộp cả ngày), kèm số theo kênh và lý do đã ghi. Tổng xuất chỉ có số sau khi phiếu xuất được xác nhận. */
     public static function theoSanPham(): Collection
     {
         $phieu = self::phieu();
         $ngoaiFile = self::ngoaiFile();
         $daXacNhan = PhienInDon::phieuXuat() !== null;
+        $lyDo = self::daNap()['ly_do'] ?? [];
 
         return collect(DuLieuMau::sanPham())
-            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $daXacNhan): array {
+            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $daXacNhan, $lyDo): array {
                 $skill = $phieu->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0);
                 $excel = $phieu->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0);
                 $them = $ngoaiFile[$sp['ten']] ?? 0;
 
+                $theoKenh = $phieu
+                    ->groupBy('kenh')
+                    ->map(fn (Collection $nhom, string $kenh): array => [
+                        'kenh' => $kenh,
+                        'skill' => $nhom->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0),
+                        'excel' => $nhom->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0),
+                    ])
+                    ->filter(fn (array $k): bool => $k['skill'] > 0 || $k['excel'] > 0)
+                    ->values()
+                    ->all();
+
                 return [
+                    'khoa' => $khoa,
                     'san_pham' => $sp['ten'],
                     'skill' => $skill,
                     'excel' => $excel,
                     'chenh' => $skill - $excel,
+                    'theo_kenh' => $theoKenh,
                     'ngoai_file' => $them,
                     'tong_xuat' => $daXacNhan ? (string) ($skill + $them) : 'Chưa xác nhận',
+                    'ly_do' => $lyDo[$khoa] ?? null,
                 ];
             })
-            ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0)
-            ->values();
+            ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0);
     }
 
     private static function daXacNhanXuat(): bool
@@ -245,8 +262,7 @@ class DoiChieuSalework extends Page implements HasTable
     public static function sanPhamCanXem(): Collection
     {
         return self::theoSanPham()
-            ->filter(fn (array $r): bool => $r['chenh'] !== 0 || $r['ngoai_file'] > 0)
-            ->values();
+            ->filter(fn (array $r): bool => $r['chenh'] !== 0 || $r['ngoai_file'] > 0);
     }
 
     private static function dauSo(int $so): string
@@ -305,7 +321,6 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $coDuLieu = fn (): bool => $this->dangXemNgayCoDuLieu();
         $daSo = fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() !== null;
 
         return $schema->components([
@@ -342,7 +357,7 @@ class DoiChieuSalework extends Page implements HasTable
             Callout::make(function (): string {
                 $con = self::soPhieuChuaXuLy();
 
-                return $con > 0 ? "Còn {$con} phiếu lệch cần ghi lý do" : 'Không còn phiếu thiếu lý do';
+                return $con > 0 ? "Còn {$con} sản phẩm lệch cần ghi lý do" : 'Không còn sản phẩm thiếu lý do';
             })
                 ->color(fn (): string => self::soPhieuChuaXuLy() > 0 ? 'danger' : 'success')
                 ->visible(fn (): bool => $daSo() && ! self::daChot()),
@@ -351,106 +366,75 @@ class DoiChieuSalework extends Page implements HasTable
                 ->success()
                 ->visible(fn (): bool => $daSo() && self::daChot()),
 
-            Grid::make(['default' => 2, 'lg' => 4])
-                ->schema(collect([self::KHOP, self::LECH_SO_LUONG, self::SKILL_THIEU, self::KHONG_CO_TRONG_EXCEL])
-                    ->map(fn (string $ketQua, int $i): TextEntry => TextEntry::make("dem_{$i}")->hiddenLabel()->badge()
-                        ->size(TextSize::Large)
-                        ->state(fn (): string => $ketQua.': '.self::phieu()->where('ket_qua', $ketQua)->count())
-                        ->color(fn (string $state): string => match (true) {
-                            str_ends_with($state, ': 0') => 'gray',
-                            $ketQua === self::KHOP => 'success',
-                            default => 'danger',
-                        }))->all())
-                ->visible($daSo),
-
-            EmbeddedTable::make(),
-
-            Section::make('Sản phẩm bị chênh')
-                ->compact()
-                ->schema([
-                    RepeatableEntry::make('theo_san_pham')->label('Sản phẩm bị chênh')->hiddenLabel()
-                        ->state(fn (): array => self::sanPhamCanXem()->all())
-                        ->table(fn (): array => array_merge(
-                            [CotXem::make('Sản phẩm'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')],
-                            self::daXacNhanXuat() ? [CotXem::make('Ngoài file'), CotXem::make('Tổng xuất')] : [],
-                        ))
-                        ->schema([
-                            TextEntry::make('san_pham')->weight('medium'),
-                            TextEntry::make('skill'),
-                            TextEntry::make('excel'),
-                            TextEntry::make('chenh')->badge()
-                                ->formatStateUsing(fn (int $state): string => self::dauSo($state))
-                                ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
-                            TextEntry::make('ngoai_file')->visible(fn (): bool => self::daXacNhanXuat()),
-                            TextEntry::make('tong_xuat')->visible(fn (): bool => self::daXacNhanXuat()),
-                        ]),
-                ])
-                ->visible(fn (): bool => $daSo() && self::sanPhamCanXem()->isNotEmpty()),
+            EmbeddedTable::make()->visible($daSo),
         ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Theo mã phiếu')
+            ->heading('Sản phẩm bị chênh')
             ->description(function (): string {
-                $skill = array_keys(PhienInDon::duLieuSkill());
-                $excel = array_keys(self::daNap()['excel'] ?? []);
-                $trung = count(array_intersect($skill, $excel));
+                $daNap = self::daNap();
+                if ($daNap === null) {
+                    return '';
+                }
+                $tatCa = self::theoSanPham();
+                $khop = $tatCa->where('chenh', 0)->count();
 
-                return self::daNap() === null
-                    ? 'So sánh theo mã phiếu sau khi nạp file Excel'
-                    : "Mã phiếu trùng: {$trung} · Dữ liệu nhập: ".count($skill)." · File Excel: ".count($excel);
+                return "{$daNap['ten_file']} · khớp {$khop}/{$tatCa->count()} sản phẩm";
             })
-            ->records(fn (): array => $this->dangXemNgayCoDuLieu() ? self::phieu()->all() : [])
+            ->records(fn (): array => $this->dangXemNgayCoDuLieu() && self::daNap() !== null ? self::sanPhamCanXem()->all() : [])
             ->columns([
-                TextColumn::make('ma')->label('Mã phiếu')->weight('medium'),
-                TextColumn::make('kenh')->label('Kênh')->badge()
-                    ->color(fn (string $state): string => $state === 'Shopee' ? 'warning' : 'gray'),
-                TextColumn::make('so_don_skill')->label('Số đơn nhập')->alignEnd()->placeholder('Không có'),
-                TextColumn::make('so_don_excel')->label('Số đơn Excel')->alignEnd()->placeholder('Không có'),
-                TextColumn::make('sp_skill')->label('Skill / nhập tay')->alignEnd()->placeholder('Không có'),
-                TextColumn::make('sp_excel')->label('File Excel')->alignEnd()
-                    ->placeholder(fn (): string => self::daNap() === null ? '—' : 'Không có'),
-                TextColumn::make('ket_qua')->label('Kết quả')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        self::KHOP => 'success', self::CHO_FILE => 'gray', default => 'danger',
-                    })
-                    ->description(fn (array $record): ?string => $record['ly_do'] ? 'Lý do: '.$record['ly_do'] : null),
+                TextColumn::make('san_pham')->label('Sản phẩm')->weight('medium'),
+                TextColumn::make('skill')->label('Skill / nhập tay')->alignEnd(),
+                TextColumn::make('excel')->label('File Excel')->alignEnd(),
+                TextColumn::make('chenh')->label('Chênh')->badge()->alignEnd()
+                    ->formatStateUsing(fn (int $state): string => self::dauSo($state))
+                    ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
+                TextColumn::make('ngoai_file')->label('Ngoài file')->alignEnd()
+                    ->visible(fn (): bool => self::daXacNhanXuat()),
+                TextColumn::make('tong_xuat')->label('Tổng xuất')->alignEnd()
+                    ->visible(fn (): bool => self::daXacNhanXuat()),
+                TextColumn::make('ly_do')->label('Lý do')->wrap()
+                    ->placeholder(fn (array $record): string => self::canLyDoSanPham($record) ? 'Chưa ghi' : '—')
+                    ->color(fn (array $record): ?string => self::canLyDoSanPham($record) && $record['ly_do'] === null ? 'danger' : null),
             ])
-            ->emptyStateHeading('Không có phiếu nào')
+            ->emptyStateHeading('Khớp hết, không có sản phẩm lệch')
+            ->emptyStateIcon(Heroicon::OutlinedCheckCircle)
             ->recordActions([
                 Action::make('chiTiet')
-                    ->label('Chi tiết')
+                    ->label('Theo kênh')
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Chi tiết')
+                    ->tooltip('Xem theo kênh')
                     ->color('gray')
-                    ->modalHeading(fn (array $record): string => 'Phiếu '.$record['ma'])
-                    ->modalDescription(fn (array $record): string => $record['ket_qua'])
+                    ->modalHeading(fn (array $record): string => $record['san_pham'])
                     ->schema(fn (array $record): array => [
-                        RepeatableEntry::make('dong')->label('Sản phẩm trong phiếu')->hiddenLabel()
-                            ->state(self::chiTietPhieu($record))
-                            ->table([CotXem::make('Sản phẩm'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel')])
+                        RepeatableEntry::make('theo_kenh')->hiddenLabel()
+                            ->state(array_map(fn (array $k): array => $k + ['chenh' => self::dauSo($k['skill'] - $k['excel'])], $record['theo_kenh']))
+                            ->table([CotXem::make('Kênh'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')])
                             ->schema([
-                                TextEntry::make('san_pham'),
+                                TextEntry::make('kenh'),
                                 TextEntry::make('skill'),
                                 TextEntry::make('excel'),
+                                TextEntry::make('chenh'),
                             ]),
                     ])
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Đóng'),
                 Action::make('ghiLyDo')
-                    ->label('Ghi lý do')
+                    ->label(fn (array $record): string => $record['ly_do'] === null ? 'Ghi lý do' : 'Sửa lý do')
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->visible(fn (array $record): bool => self::canLyDo($record) && $record['ly_do'] === null && ! self::daChot())
-                    ->modalHeading(fn (array $record): string => "{$record['ket_qua']} · {$record['ma']}")
+                    ->visible(fn (array $record): bool => self::canLyDoSanPham($record) && ! self::daChot())
+                    ->modalHeading(fn (array $record): string => $record['san_pham'].' · chênh '.self::dauSo($record['chenh']))
                     ->schema([
                         Select::make('loai')->label('Lý do')->required()->native(false)->options([
                             'Skill đọc sai số lượng' => 'Skill đọc sai số lượng',
-                            'Skill bỏ sót phiếu' => 'Skill bỏ sót phiếu',
+                            'Skill bỏ sót phiên' => 'Skill bỏ sót phiên',
                             'File Excel lọc thiếu phiếu' => 'File Excel lọc thiếu phiếu',
                             'Phiếu bị huỷ' => 'Phiếu bị huỷ',
+                            'Đơn tặng / bù hàng' => 'Đơn tặng / bù hàng',
                             'Khác' => 'Khác',
                         ]),
                         Textarea::make('ghi_chu')->label('Ghi chú')->rows(2)->maxLength(200),
@@ -460,11 +444,11 @@ class DoiChieuSalework extends Page implements HasTable
                         $row = OpsReconciliation::query()->where('business_date', self::ngayHienTai())->first();
                         if ($row !== null) {
                             $reasons = is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [];
-                            $cu = (string) ($reasons[$record['ma']] ?? 'Chưa có');
-                            $reasons[$record['ma']] = $lyDo;
+                            $cu = (string) ($reasons[$record['khoa']] ?? 'Chưa có');
+                            $reasons[$record['khoa']] = $lyDo;
                             $row->update(['discrepancy_reasons' => $reasons]);
 
-                            LichSuSua::ghi('Thống kê ngày', "Phiếu {$record['ma']}", 'Lý do chênh lệch', $cu, $lyDo, $lyDo);
+                            LichSuSua::ghi('Thống kê ngày', "Đối chiếu · {$record['san_pham']}", 'Lý do chênh lệch', $cu, $lyDo, $lyDo);
                         }
                         $this->flushCachedTableRecords();
                         $this->dispatch('refresh-sidebar');
@@ -472,21 +456,6 @@ class DoiChieuSalework extends Page implements HasTable
                     }),
             ])
             ->paginated(false);
-    }
-
-    /** @return list<array{san_pham: string, skill: int, excel: string}> */
-    private static function chiTietPhieu(array $record): array
-    {
-        $skill = $record['dong_skill'] ?? [];
-        $excel = $record['dong_excel'] ?? [];
-
-        return collect(array_keys($skill + $excel))
-            ->map(fn (string $khoa): array => [
-                'san_pham' => DuLieuMau::ten($khoa),
-                'skill' => $skill[$khoa] ?? 0,
-                'excel' => self::daNap() === null ? '—' : (string) ($excel[$khoa] ?? 0),
-            ])
-            ->all();
     }
 
     // ---------------------------------------------------------------- thao tác
@@ -585,7 +554,7 @@ class DoiChieuSalework extends Page implements HasTable
                     $con = self::soPhieuChuaXuLy();
 
                     if ($con > 0) {
-                        Notification::make()->title("Chưa chốt được: còn {$con} phiếu không khớp chưa có lý do")->danger()->send();
+                        Notification::make()->title("Chưa chốt được: còn {$con} sản phẩm lệch chưa có lý do")->danger()->send();
 
                         return;
                     }

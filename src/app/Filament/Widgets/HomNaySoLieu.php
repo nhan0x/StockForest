@@ -44,7 +44,7 @@ class HomNaySoLieu extends StatsOverviewWidget
             })
                 ->description(match (true) {
                     ! $daNap => 'Chưa nạp Excel',
-                    $chuaXuLy > 0 => 'Phiếu cần lý do',
+                    $chuaXuLy > 0 => 'Sản phẩm cần lý do',
                     default => 'Đủ lý do',
                 })
                 ->descriptionIcon(! $daNap ? 'heroicon-m-clock' : ($chuaXuLy > 0 ? 'heroicon-m-exclamation-triangle' : 'heroicon-m-check-circle'))
