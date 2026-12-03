@@ -2,14 +2,19 @@
 
 namespace App\Support;
 
+use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
+use App\Modules\Catalog\Infrastructure\Persistence\Product\ProductRecord;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
+
 /**
- * Toàn bộ dữ liệu mẫu của bản phác thảo (không có database, không có backend).
- * Số lượng lấy từ phân tích ngày 25/11 và 27/11. Mã vận đơn là mã giả.
+ * Dữ liệu danh mục & quy tắc quà tặng đọc từ PostgreSQL (có fallback mặc định khi chưa seed/test thuần).
+ * Các phần nghiệp vụ khác đang được chuyển dần từ dữ liệu mẫu sang DB thật.
  */
 class DuLieuMau
 {
-    /** khóa => [tên, tên ngắn, barcode, mã Salework (null = chưa xác nhận), vào thống kê, trừ tồn] */
-    public static function sanPham(): array
+    /** Danh mục sản phẩm khởi tạo ban đầu để seed DB. */
+    public static function sanPhamMacDinh(): array
     {
         $rows = [
             'gy' => ['Gội Yoneya', 'GY', '4528428302217', null, true, true],
@@ -35,6 +40,99 @@ class DuLieuMau
         ])->all();
     }
 
+    /** Combo khởi tạo ban đầu để seed DB. */
+    public static function comboMacDinh(): array
+    {
+        return [
+            [
+                'code' => 'goi-xa',
+                'name' => 'Cặp gội xả',
+                'components' => [
+                    ['product_key' => 'gy', 'quantity' => 1],
+                    ['product_key' => 'xy', 'quantity' => 1],
+                ],
+                'status' => 'Cần xác nhận',
+                'note' => 'Cách tách đang dùng khi cộng phiếu kiểm 25/11',
+            ],
+            [
+                'code' => 'xa-oil',
+                'name' => 'Xả + Oil',
+                'components' => [
+                    ['product_key' => 'xy', 'quantity' => 1],
+                    ['product_key' => 'oil', 'quantity' => 1],
+                ],
+                'status' => 'Cần xác nhận',
+                'note' => 'Hiểu theo chữ viết tay trên phiếu',
+            ],
+            [
+                'code' => 'ku-oil',
+                'name' => 'Kem ủ + Oil',
+                'components' => [
+                    ['product_key' => 'ku', 'quantity' => 1],
+                    ['product_key' => 'oil', 'quantity' => 1],
+                ],
+                'status' => 'Cần xác nhận',
+                'note' => null,
+            ],
+            [
+                'code' => 'combo-3',
+                'name' => 'Combo 3 Yoneya',
+                'components' => [],
+                'status' => 'Chưa xác nhận thành phần',
+                'note' => 'Chưa tách được ra sản phẩm lẻ',
+            ],
+        ];
+    }
+
+    /** Quy tắc quà tặng khởi tạo ban đầu để seed DB. */
+    public static function chuongTrinhQuaMacDinh(): array
+    {
+        return [
+            ['chinh' => 'u50',  'so_luong_mua' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
+            ['chinh' => 'u30',  'so_luong_mua' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
+            ['chinh' => 'g100', 'so_luong_mua' => 1, 'qua_tang' => [['san_pham' => 'x100', 'so_luong' => 1]], 'giai_doan' => '27–30/11'],
+            ['chinh' => 'g330', 'so_luong_mua' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
+        ];
+    }
+
+    /** Danh mục sản phẩm đang hoạt động đọc từ DB `catalog_products`. */
+    public static function sanPham(): array
+    {
+        try {
+            if (Schema::hasTable('catalog_products')) {
+                $rows = ProductRecord::query()
+                    ->where('is_active', true)
+                    ->orderBy('created_at')
+                    ->orderBy('key')
+                    ->get();
+
+                if ($rows->isNotEmpty()) {
+                    $macDinh = self::sanPhamMacDinh();
+                    $thuTu = array_flip(array_keys($macDinh));
+
+                    return $rows
+                        ->sortBy(fn (ProductRecord $r): array => [$thuTu[$r->key] ?? 9999, $r->key])
+                        ->mapWithKeys(fn (ProductRecord $r): array => [
+                            (string) $r->key => [
+                                'khoa' => (string) $r->key,
+                                'ten' => (string) $r->name,
+                                'ngan' => (string) $r->short_name,
+                                'barcode' => $r->barcode !== null ? (string) $r->barcode : null,
+                                'ma_salework' => $r->salework_code !== null ? (string) $r->salework_code : null,
+                                'vao_thong_ke' => (bool) $r->in_statistics,
+                                'tru_ton' => (bool) $r->deduct_stock,
+                            ],
+                        ])
+                        ->all();
+                }
+            }
+        } catch (Throwable) {
+            // Fallback khi chạy unit test không khởi tạo DB.
+        }
+
+        return self::sanPhamMacDinh();
+    }
+
     public static function ten(string $khoa): string
     {
         return self::sanPham()[$khoa]['ten'] ?? $khoa;
@@ -48,51 +146,70 @@ class DuLieuMau
 
     /**
      * Quy tắc quà tặng đang áp dụng: mua 'chinh' × so_luong_mua → tặng danh sách 'qua_tang'.
-     * Admin chỉnh qua trang Sản phẩm & combo, lưu tạm trong session.
+     * Đọc trực tiếp từ bảng `catalog_gift_rules` trong DB.
      */
     public static function chuongTrinhQua(): array
     {
-        $macDinh = [
-            ['id' => 'df-1', 'chinh' => 'u50',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
-            ['id' => 'df-2', 'chinh' => 'u30',  'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
-            ['id' => 'df-3', 'chinh' => 'g100', 'so_luong_mua' => 1, 'qua' => 'x100', 'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x100', 'so_luong' => 1]], 'giai_doan' => '27–30/11'],
-            ['id' => 'df-4', 'chinh' => 'g330', 'so_luong_mua' => 1, 'qua' => 'x40',  'so_luong' => 1, 'qua_tang' => [['san_pham' => 'x40', 'so_luong' => 1]],  'giai_doan' => '27–30/11'],
-        ];
+        try {
+            if (Schema::hasTable('catalog_gift_rules')) {
+                return GiftRuleRecord::query()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get()
+                    ->map(fn (GiftRuleRecord $row): array => self::chuanHoaQuyTac([
+                        'id' => (string) $row->id,
+                        'chinh' => (string) $row->main_product_key,
+                        'so_luong_mua' => (int) $row->min_buy_qty,
+                        'qua_tang' => is_array($row->gift_items) ? $row->gift_items : [],
+                        'giai_doan' => (string) $row->campaign_period,
+                    ]))
+                    ->values()
+                    ->all();
+            }
+        } catch (Throwable) {
+            // Fallback khi chạy unit test không khởi tạo DB.
+        }
 
-        return array_map(
-            function (array $r): array {
-                $quaTang = [];
-                if (! empty($r['qua_tang']) && is_array($r['qua_tang'])) {
-                    foreach ($r['qua_tang'] as $item) {
-                        $sp = (string) ($item['san_pham'] ?? '');
-                        if ($sp === '') {
-                            continue;
-                        }
-                        $quaTang[] = [
-                            'san_pham' => $sp,
-                            'so_luong' => max(1, (int) ($item['so_luong'] ?? 1)),
-                        ];
-                    }
+        return array_values(array_map(
+            fn (array $r, int $idx): array => self::chuanHoaQuyTac($r + ['id' => 'df-'.($idx + 1)]),
+            self::chuongTrinhQuaMacDinh(),
+            array_keys(self::chuongTrinhQuaMacDinh()),
+        ));
+    }
+
+    /** Chuẩn hoá 1 quy tắc quà tặng về cấu trúc thống nhất. */
+    public static function chuanHoaQuyTac(array $r): array
+    {
+        $quaTang = [];
+        if (! empty($r['qua_tang']) && is_array($r['qua_tang'])) {
+            foreach ($r['qua_tang'] as $item) {
+                $sp = (string) ($item['san_pham'] ?? '');
+                if ($sp === '') {
+                    continue;
                 }
+                $quaTang[] = [
+                    'san_pham' => $sp,
+                    'so_luong' => max(1, (int) ($item['so_luong'] ?? 1)),
+                ];
+            }
+        }
 
-                if ($quaTang === [] && ! empty($r['qua'])) {
-                    $quaTang[] = [
-                        'san_pham' => (string) $r['qua'],
-                        'so_luong' => max(1, (int) ($r['so_luong'] ?? 1)),
-                    ];
-                }
+        if ($quaTang === [] && ! empty($r['qua'])) {
+            $quaTang[] = [
+                'san_pham' => (string) $r['qua'],
+                'so_luong' => max(1, (int) ($r['so_luong'] ?? 1)),
+            ];
+        }
 
-                $dau = $quaTang[0] ?? ['san_pham' => (string) ($r['qua'] ?? ''), 'so_luong' => 1];
+        $dau = $quaTang[0] ?? ['san_pham' => (string) ($r['qua'] ?? ''), 'so_luong' => 1];
 
-                return array_merge($r, [
-                    'so_luong_mua' => max(1, (int) ($r['so_luong_mua'] ?? 1)),
-                    'qua' => $dau['san_pham'],
-                    'so_luong' => $dau['so_luong'],
-                    'qua_tang' => $quaTang,
-                ]);
-            },
-            session('qt_campaign_qua', $macDinh),
-        );
+        return array_merge($r, [
+            'so_luong_mua' => max(1, (int) ($r['so_luong_mua'] ?? 1)),
+            'qua' => $dau['san_pham'],
+            'so_luong' => $dau['so_luong'],
+            'qua_tang' => $quaTang,
+        ]);
     }
 
     /** Chuỗi mô tả danh sách quà tặng của 1 quy tắc, ví dụ: "Gội FH 100ml ×1 + Xả FH 100ml ×1". */

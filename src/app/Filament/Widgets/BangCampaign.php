@@ -2,6 +2,8 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Pages\LichSuSua;
+use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use Filament\Actions\Action;
@@ -14,6 +16,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
+use Illuminate\Support\Facades\DB;
 
 class BangCampaign extends TableWidget
 {
@@ -41,7 +44,7 @@ class BangCampaign extends TableWidget
                     ->label('Giai đoạn')
                     ->placeholder('27–30/11')
                     ->required()
-                    ->maxLength(20)
+                    ->maxLength(40)
                     ->columnSpan(['default' => 12, 'sm' => 3]),
                 Select::make('chinh')
                     ->label('Mua sản phẩm nào')
@@ -105,6 +108,8 @@ class BangCampaign extends TableWidget
             ->heading('Quy tắc quà tặng theo chiến dịch')
             ->description('Admin cài theo từng giai đoạn · nhân viên nhìn vào đây khi đóng hàng')
             ->records(fn (): array => self::quyTac())
+            ->emptyStateHeading('Chưa có quy tắc quà tặng nào')
+            ->emptyStateDescription('Bấm "+ Thêm quy tắc" để tạo mới hoặc "Về mặc định" để khôi phục bộ quy tắc ban đầu.')
             ->columns([
                 TextColumn::make('giai_doan')->label('Giai đoạn')->badge()->color('warning'),
                 TextColumn::make('chinh')->label('Mua sản phẩm')
@@ -118,7 +123,8 @@ class BangCampaign extends TableWidget
                         fn (array $q): string => DuLieuMau::ten($q['san_pham']).' ×'.$q['so_luong'],
                         $record['qua_tang'] ?? [['san_pham' => $record['qua'], 'so_luong' => $record['so_luong']]],
                     ))
-                    ->badge()->color('success'),
+                    ->badge()
+                    ->color('success'),
             ])
             ->headerActions([
                 Action::make('themQuyTac')
@@ -130,20 +136,31 @@ class BangCampaign extends TableWidget
                     ->schema(self::formSchema())
                     ->action(function (array $data): void {
                         $quaTang = self::chuanHoaQuaTang($data['qua_tang'] ?? []);
-                        $dau = $quaTang[0] ?? ['san_pham' => '', 'so_luong' => 1];
-                        $rules   = self::quyTac();
-                        $rules[] = [
-                            'id'           => uniqid('rule-'),
-                            'chinh'        => $data['chinh'],
-                            'so_luong_mua' => (int) $data['so_luong_mua'],
-                            'qua'          => $dau['san_pham'],
-                            'so_luong'     => $dau['so_luong'],
-                            'qua_tang'     => $quaTang,
-                            'giai_doan'    => trim($data['giai_doan']),
-                        ];
-                        session()->put('qt_campaign_qua', $rules);
+                        $nextOrder = ((int) GiftRuleRecord::query()->max('sort_order')) + 1;
+
+                        $rule = GiftRuleRecord::query()->create([
+                            'campaign_period' => trim((string) $data['giai_doan']),
+                            'main_product_key' => (string) $data['chinh'],
+                            'min_buy_qty' => max(1, (int) $data['so_luong_mua']),
+                            'gift_items' => $quaTang,
+                            'sort_order' => $nextOrder,
+                            'is_active' => true,
+                        ]);
+
+                        $moTaMoi = "{$rule->min_buy_qty} × ".DuLieuMau::ten($rule->main_product_key)
+                            .' → '.DuLieuMau::moTaQuaTang(['qua_tang' => $quaTang]);
+
+                        LichSuSua::ghi(
+                            'Quy tắc quà tặng',
+                            $rule->campaign_period,
+                            'Thêm quy tắc',
+                            '—',
+                            $moTaMoi,
+                            'Admin thêm quy tắc quà tặng',
+                        );
+
                         $this->resetTable();
-                        Notification::make()->title('Đã thêm quy tắc')->success()->send();
+                        Notification::make()->title('Đã thêm quy tắc quà tặng')->success()->send();
                     }),
                 Action::make('lamLai')
                     ->label('Về mặc định')
@@ -151,12 +168,35 @@ class BangCampaign extends TableWidget
                     ->color('gray')
                     ->requiresConfirmation()
                     ->modalHeading('Về quy tắc mặc định?')
-                    ->modalDescription('Toàn bộ chỉnh sửa sẽ bị xoá, danh sách trở về dữ liệu mẫu ban đầu.')
+                    ->modalDescription('Toàn bộ quy tắc quà tặng hiện tại trong cơ sở dữ liệu sẽ được thay bằng bộ quy tắc mặc định ban đầu.')
                     ->modalSubmitActionLabel('Làm lại')
                     ->action(function (): void {
-                        session()->forget('qt_campaign_qua');
+                        DB::transaction(function (): void {
+                            GiftRuleRecord::query()->delete();
+
+                            foreach (DuLieuMau::chuongTrinhQuaMacDinh() as $index => $rule) {
+                                GiftRuleRecord::query()->create([
+                                    'campaign_period' => $rule['giai_doan'],
+                                    'main_product_key' => $rule['chinh'],
+                                    'min_buy_qty' => $rule['so_luong_mua'],
+                                    'gift_items' => $rule['qua_tang'],
+                                    'sort_order' => $index + 1,
+                                    'is_active' => true,
+                                ]);
+                            }
+                        });
+
+                        LichSuSua::ghi(
+                            'Quy tắc quà tặng',
+                            'Toàn bộ chiến dịch',
+                            'Khôi phục mặc định',
+                            'Danh sách cũ',
+                            'Bộ quy tắc mặc định',
+                            'Admin khôi phục quy tắc quà tặng mặc định',
+                        );
+
                         $this->resetTable();
-                        Notification::make()->title('Đã về quy tắc mặc định')->info()->send();
+                        Notification::make()->title('Đã khôi phục quy tắc mặc định')->info()->send();
                     }),
             ])
             ->recordActions([
@@ -167,10 +207,10 @@ class BangCampaign extends TableWidget
                     ->modalWidth('2xl')
                     ->modalSubmitActionLabel('Lưu')
                     ->fillForm(fn (array $record): array => [
-                        'giai_doan'    => $record['giai_doan'],
-                        'chinh'        => $record['chinh'],
+                        'giai_doan' => $record['giai_doan'],
+                        'chinh' => $record['chinh'],
                         'so_luong_mua' => (string) ($record['so_luong_mua'] ?? 1),
-                        'qua_tang'     => array_map(
+                        'qua_tang' => array_map(
                             fn (array $q): array => [
                                 'san_pham' => (string) $q['san_pham'],
                                 'so_luong' => (string) $q['so_luong'],
@@ -181,21 +221,38 @@ class BangCampaign extends TableWidget
                     ->schema(self::formSchema())
                     ->action(function (array $data, array $record): void {
                         $quaTang = self::chuanHoaQuaTang($data['qua_tang'] ?? []);
-                        $dau = $quaTang[0] ?? ['san_pham' => '', 'so_luong' => 1];
-                        $rules = collect(self::quyTac())->map(fn (array $r): array => $r['id'] === $record['id']
-                            ? array_merge($r, [
-                                'giai_doan'    => trim($data['giai_doan']),
-                                'chinh'        => $data['chinh'],
-                                'so_luong_mua' => (int) $data['so_luong_mua'],
-                                'qua'          => $dau['san_pham'],
-                                'so_luong'     => $dau['so_luong'],
-                                'qua_tang'     => $quaTang,
-                            ])
-                            : $r
-                        )->values()->all();
-                        session()->put('qt_campaign_qua', $rules);
+                        $model = GiftRuleRecord::query()->find($record['id']);
+
+                        if ($model === null) {
+                            Notification::make()->title('Không tìm thấy quy tắc này')->danger()->send();
+
+                            return;
+                        }
+
+                        $moTaCu = ($record['so_luong_mua'] ?? 1).' × '.DuLieuMau::ten((string) $record['chinh'])
+                            .' → '.DuLieuMau::moTaQuaTang($record);
+
+                        $model->update([
+                            'campaign_period' => trim((string) $data['giai_doan']),
+                            'main_product_key' => (string) $data['chinh'],
+                            'min_buy_qty' => max(1, (int) $data['so_luong_mua']),
+                            'gift_items' => $quaTang,
+                        ]);
+
+                        $moTaMoi = "{$model->min_buy_qty} × ".DuLieuMau::ten($model->main_product_key)
+                            .' → '.DuLieuMau::moTaQuaTang(['qua_tang' => $quaTang]);
+
+                        LichSuSua::ghi(
+                            'Quy tắc quà tặng',
+                            $model->campaign_period,
+                            'Cập nhật quy tắc',
+                            $moTaCu,
+                            $moTaMoi,
+                            'Admin chỉnh sửa quy tắc quà tặng',
+                        );
+
                         $this->resetTable();
-                        Notification::make()->title('Đã lưu')->success()->send();
+                        Notification::make()->title('Đã lưu quy tắc quà tặng')->success()->send();
                     }),
                 Action::make('xoa')
                     ->label('Xoá')
@@ -207,8 +264,22 @@ class BangCampaign extends TableWidget
                         .' → '.DuLieuMau::moTaQuaTang($record).'?')
                     ->modalSubmitActionLabel('Xoá')
                     ->action(function (array $record): void {
-                        $rules = collect(self::quyTac())->reject(fn (array $r): bool => $r['id'] === $record['id'])->values()->all();
-                        session()->put('qt_campaign_qua', $rules);
+                        $deleted = GiftRuleRecord::query()->whereKey($record['id'])->delete();
+
+                        if ($deleted > 0) {
+                            $moTaCu = ($record['so_luong_mua'] ?? 1).' × '.DuLieuMau::ten((string) $record['chinh'])
+                                .' → '.DuLieuMau::moTaQuaTang($record);
+
+                            LichSuSua::ghi(
+                                'Quy tắc quà tặng',
+                                (string) ($record['giai_doan'] ?? ''),
+                                'Xoá quy tắc',
+                                $moTaCu,
+                                'Đã xoá',
+                                'Admin xoá quy tắc quà tặng',
+                            );
+                        }
+
                         $this->resetTable();
                         Notification::make()->title('Đã xoá quy tắc')->warning()->send();
                     }),

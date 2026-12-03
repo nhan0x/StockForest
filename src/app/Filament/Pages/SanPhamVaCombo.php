@@ -4,6 +4,9 @@ namespace App\Filament\Pages;
 
 use App\Filament\Widgets\BangCampaign;
 use App\Filament\Widgets\BangCombo;
+use App\Modules\Catalog\Contracts\ProductCatalog;
+use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
+use App\Modules\Catalog\Infrastructure\Persistence\Product\ProductRecord;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use BackedEnum;
@@ -72,13 +75,10 @@ class SanPhamVaCombo extends Page implements HasTable
         return 1;
     }
 
-    /** Danh mục mẫu, đã trộn với các lần sửa thử lưu trong session. */
+    /** Danh mục sản phẩm đọc trực tiếp từ bảng `catalog_products`. */
     protected static function dong(): Collection
     {
-        $sua = session('qt_san_pham', []);
-
-        return collect(DuLieuMau::sanPham())
-            ->map(fn (array $s, string $khoa): array => array_merge($s, $sua[$khoa] ?? []));
+        return collect(DuLieuMau::sanPham());
     }
 
     public function content(Schema $schema): Schema
@@ -134,20 +134,20 @@ class SanPhamVaCombo extends Page implements HasTable
                     ->visible(fn (): bool => VaiTro::laAdmin())
                     ->modalHeading(fn (array $record): string => 'Sửa sản phẩm · '.$record['ten'])
                     ->modalDescription(fn (array $record): ?string => $record['khoa'] === 'coc'
-                        ? 'Chưa chốt cốc và phụ kiện có trừ tồn không. Giá trị hiện tại chỉ là mẫu.'
+                        ? 'Cần xác nhận cốc và phụ kiện có trừ tồn không.'
                         : null)
                     ->modalSubmitActionLabel('Lưu')
                     ->fillForm(fn (array $record): array => collect($record)->only(array_keys(self::NHAN))->all())
                     ->schema(fn (array $record): array => [
                         Grid::make(2)->schema([
-                            TextInput::make('ten')->label(self::NHAN['ten'])->required()->maxLength(80),
-                            TextInput::make('ngan')->label(self::NHAN['ngan'])->required()->maxLength(10)
+                            TextInput::make('ten')->label(self::NHAN['ten'])->required()->maxLength(120),
+                            TextInput::make('ngan')->label(self::NHAN['ngan'])->required()->maxLength(24)
                                 ->rule(self::khongTrung('ngan', $record['khoa'], 'Tên ngắn này đã dùng cho sản phẩm khác.')),
-                            TextInput::make('barcode')->label(self::NHAN['barcode'])->required()->maxLength(20)
+                            TextInput::make('barcode')->label(self::NHAN['barcode'])->required()->maxLength(40)
                                 ->rule('regex:/^[0-9]+$/')
                                 ->validationMessages(['regex' => 'Barcode chỉ gồm chữ số.'])
                                 ->rule(self::khongTrung('barcode', $record['khoa'], 'Barcode này đã dùng cho sản phẩm khác.')),
-                            TextInput::make('ma_salework')->label(self::NHAN['ma_salework'])->maxLength(60)
+                            TextInput::make('ma_salework')->label(self::NHAN['ma_salework'])->maxLength(80)
                                 ->helperText('Để trống nếu chưa xác nhận.')
                                 ->rule(self::khongTrung('ma_salework', $record['khoa'], 'Mã Salework này đã gán cho sản phẩm khác.')),
                             Toggle::make('vao_thong_ke')->label(self::NHAN['vao_thong_ke']),
@@ -157,7 +157,12 @@ class SanPhamVaCombo extends Page implements HasTable
                     ])
                     ->action(function (array $data, array $record): void {
                         $moi = collect($data)->only(array_keys(self::NHAN))->all();
-                        $moi['ma_salework'] = filled($moi['ma_salework'] ?? null) ? trim($moi['ma_salework']) : null;
+                        $moi['ten'] = trim((string) $moi['ten']);
+                        $moi['ngan'] = trim((string) $moi['ngan']);
+                        $moi['barcode'] = trim((string) $moi['barcode']);
+                        $moi['ma_salework'] = filled($moi['ma_salework'] ?? null) ? trim((string) $moi['ma_salework']) : null;
+                        $moi['vao_thong_ke'] = (bool) $moi['vao_thong_ke'];
+                        $moi['tru_ton'] = (bool) $moi['tru_ton'];
 
                         $hienThi = fn (mixed $v): string => match (true) {
                             is_bool($v) => $v ? 'Có' : 'Không',
@@ -180,11 +185,28 @@ class SanPhamVaCombo extends Page implements HasTable
                             return;
                         }
 
-                        session()->put("qt_san_pham.{$record['khoa']}", $moi);
+                        if (! ProductRecord::query()->exists()) {
+                            CatalogDemoSeeder::seedProductsIfMissing();
+                        }
+
+                        ProductRecord::query()->updateOrCreate(
+                            ['key' => $record['khoa']],
+                            [
+                                'name' => $moi['ten'],
+                                'short_name' => $moi['ngan'],
+                                'barcode' => $moi['barcode'],
+                                'salework_code' => $moi['ma_salework'],
+                                'in_statistics' => $moi['vao_thong_ke'],
+                                'deduct_stock' => $moi['tru_ton'],
+                                'is_active' => true,
+                            ]
+                        );
+
+                        app(ProductCatalog::class)->invalidateCache();
+
                         $this->flushCachedTableRecords();
                         Notification::make()
-                            ->title('Đã lưu (chỉ lưu tạm để xem thử)')
-                            ->body('Các màn hình khác của bản phác thảo vẫn dùng danh mục mẫu.')
+                            ->title('Đã lưu sản phẩm')
                             ->success()
                             ->send();
                     }),
@@ -192,12 +214,11 @@ class SanPhamVaCombo extends Page implements HasTable
             ->paginated(false);
     }
 
-    protected static function khongTrung(string $truong, string $khoaDangSua, string $thongBao): Closure
+    protected static function khongTrung(string $truong, ?string $khoaDangSua, string $thongBao): Closure
     {
         return fn (): Closure => function (string $attribute, mixed $value, Closure $fail) use ($truong, $khoaDangSua, $thongBao): void {
-            $trung = self::dong()
-                ->except($khoaDangSua)
-                ->contains(fn (array $s): bool => filled($value) && Str::lower((string) $s[$truong]) === Str::lower(trim((string) $value)));
+            $ds = $khoaDangSua !== null ? self::dong()->except($khoaDangSua) : self::dong();
+            $trung = $ds->contains(fn (array $s): bool => filled($value) && Str::lower((string) $s[$truong]) === Str::lower(trim((string) $value)));
 
             if ($trung) {
                 $fail($thongBao);
@@ -208,16 +229,61 @@ class SanPhamVaCombo extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('lamLai')
-                ->label('Làm lại bản mẫu')
-                ->iconButton()
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->tooltip('Làm lại bản mẫu')
-                ->color('gray')
+            Action::make('themSanPham')
+                ->label('Thêm sản phẩm')
+                ->icon(Heroicon::OutlinedPlus)
                 ->visible(fn (): bool => VaiTro::laAdmin())
-                ->action(function (): void {
-                    session()->forget('qt_san_pham');
-                    $this->resetTable();
+                ->modalHeading('Thêm sản phẩm mới')
+                ->modalSubmitActionLabel('Thêm')
+                ->schema([
+                    Grid::make(2)->schema([
+                        TextInput::make('ten')->label(self::NHAN['ten'])->required()->maxLength(120),
+                        TextInput::make('ngan')->label(self::NHAN['ngan'])->required()->maxLength(24)
+                            ->rule(self::khongTrung('ngan', null, 'Tên ngắn này đã dùng cho sản phẩm khác.')),
+                        TextInput::make('barcode')->label(self::NHAN['barcode'])->required()->maxLength(40)
+                            ->rule('regex:/^[0-9]+$/')
+                            ->validationMessages(['regex' => 'Barcode chỉ gồm chữ số.'])
+                            ->rule(self::khongTrung('barcode', null, 'Barcode này đã dùng cho sản phẩm khác.')),
+                        TextInput::make('ma_salework')->label(self::NHAN['ma_salework'])->maxLength(80)
+                            ->helperText('Để trống nếu chưa xác nhận.')
+                            ->rule(self::khongTrung('ma_salework', null, 'Mã Salework này đã gán cho sản phẩm khác.')),
+                        Toggle::make('vao_thong_ke')->label(self::NHAN['vao_thong_ke'])->default(true),
+                        Toggle::make('tru_ton')->label(self::NHAN['tru_ton'])->default(true),
+                    ]),
+                ])
+                ->action(function (array $data): void {
+                    if (! ProductRecord::query()->exists()) {
+                        CatalogDemoSeeder::seedProductsIfMissing();
+                    }
+
+                    $ten = trim((string) $data['ten']);
+                    $ngan = trim((string) $data['ngan']);
+                    $baseKey = Str::lower(Str::slug($ngan !== '' ? $ngan : $ten, ''));
+                    $baseKey = Str::limit($baseKey !== '' ? $baseKey : 'sp', 20, '');
+                    $key = $baseKey;
+                    $suffix = 1;
+                    while (ProductRecord::query()->whereKey($key)->exists()) {
+                        $key = Str::limit($baseKey, 18, '').$suffix;
+                        $suffix++;
+                    }
+
+                    ProductRecord::query()->create([
+                        'key' => $key,
+                        'name' => $ten,
+                        'short_name' => $ngan,
+                        'barcode' => trim((string) $data['barcode']),
+                        'salework_code' => filled($data['ma_salework'] ?? null) ? trim((string) $data['ma_salework']) : null,
+                        'in_statistics' => (bool) ($data['vao_thong_ke'] ?? true),
+                        'deduct_stock' => (bool) ($data['tru_ton'] ?? true),
+                        'is_active' => true,
+                    ]);
+
+                    app(ProductCatalog::class)->invalidateCache();
+
+                    LichSuSua::ghi('Sản phẩm', $ten, 'Thêm sản phẩm', '—', $ngan, 'Admin thêm sản phẩm mới');
+
+                    $this->flushCachedTableRecords();
+                    Notification::make()->title('Đã thêm sản phẩm')->success()->send();
                 }),
         ];
     }

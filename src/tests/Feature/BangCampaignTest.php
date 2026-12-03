@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\PhienInDon;
 use App\Filament\Widgets\BangCampaign;
 use App\Models\User;
+use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use Filament\Actions\Testing\TestAction;
@@ -29,7 +30,7 @@ class BangCampaignTest extends TestCase
         $this->actingAs($this->admin);
     }
 
-    public function test_them_va_sua_quy_tac_nhieu_qua_tang(): void
+    public function test_them_va_sua_quy_tac_nhieu_qua_tang_luu_vao_db(): void
     {
         Livewire::test(BangCampaign::class)
             ->callAction(TestAction::make('themQuyTac')->table(), [
@@ -46,6 +47,10 @@ class BangCampaignTest extends TestCase
             ->assertSee('Gội FH 100ml ×1')
             ->assertSee('Xả FH 100ml ×1');
 
+        // Xoá toàn bộ session để chứng minh dữ liệu đọc từ DB, không phụ thuộc session
+        session()->flush();
+        $this->actingAs($this->admin);
+
         $rules = DuLieuMau::chuongTrinhQua();
         $moi = collect($rules)->last();
 
@@ -54,6 +59,12 @@ class BangCampaignTest extends TestCase
         $this->assertCount(2, $moi['qua_tang']);
         $this->assertSame('g100', $moi['qua_tang'][0]['san_pham']);
         $this->assertSame('x100', $moi['qua_tang'][1]['san_pham']);
+        $this->assertDatabaseHas('catalog_gift_rules', [
+            'id' => (int) $moi['id'],
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+        ]);
 
         $recordKey = array_key_last($rules);
         Livewire::test(BangCampaign::class)
@@ -74,31 +85,37 @@ class BangCampaignTest extends TestCase
         $this->assertSame(2, $capNhat['qua_tang'][1]['so_luong']);
     }
 
-    public function test_chuan_hoa_du_lieu_session_cu(): void
+    public function test_xoa_het_quy_tac_khong_bi_quay_ve_mac_dinh(): void
     {
-        session()->put('qt_campaign_qua', [
-            ['id' => 'legacy-1', 'chinh' => 'u50', 'qua' => 'x40', 'so_luong' => 1, 'giai_doan' => '27–30/11'],
+        $rule = GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 1,
+            'gift_items' => [['san_pham' => 'x40', 'so_luong' => 1]],
+            'sort_order' => 1,
+            'is_active' => true,
         ]);
 
-        $rules = DuLieuMau::chuongTrinhQua();
+        Livewire::test(BangCampaign::class)
+            ->callAction(TestAction::make('xoa')->table(0))
+            ->assertHasNoActionErrors();
 
-        $this->assertSame(1, $rules[0]['so_luong_mua']);
-        $this->assertSame([['san_pham' => 'x40', 'so_luong' => 1]], $rules[0]['qua_tang']);
+        $this->assertDatabaseMissing('catalog_gift_rules', ['id' => $rule->id]);
+        $this->assertSame([], DuLieuMau::chuongTrinhQua());
     }
 
     public function test_tinh_qua_nhieu_san_pham_theo_so_luong_mua(): void
     {
-        session()->put('qt_campaign_qua', [
-            [
-                'id' => 'r-1',
-                'chinh' => 'u50',
-                'so_luong_mua' => 2,
-                'qua_tang' => [
-                    ['san_pham' => 'g100', 'so_luong' => 1],
-                    ['san_pham' => 'x100', 'so_luong' => 1],
-                ],
-                'giai_doan' => '01–05/12',
+        GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+            'gift_items' => [
+                ['san_pham' => 'g100', 'so_luong' => 1],
+                ['san_pham' => 'x100', 'so_luong' => 1],
             ],
+            'sort_order' => 1,
+            'is_active' => true,
         ]);
 
         $chuaDu = DuLieuMau::tinhQuaTheoQuyTac('u50', 1);
@@ -117,17 +134,16 @@ class BangCampaignTest extends TestCase
 
     public function test_tinh_canh_bao_qua_nhieu_san_pham(): void
     {
-        session()->put('qt_campaign_qua', [
-            [
-                'id' => 'r-1',
-                'chinh' => 'u50',
-                'so_luong_mua' => 2,
-                'qua_tang' => [
-                    ['san_pham' => 'g100', 'so_luong' => 1],
-                    ['san_pham' => 'x100', 'so_luong' => 1],
-                ],
-                'giai_doan' => '01–05/12',
+        GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+            'gift_items' => [
+                ['san_pham' => 'g100', 'so_luong' => 1],
+                ['san_pham' => 'x100', 'so_luong' => 1],
             ],
+            'sort_order' => 1,
+            'is_active' => true,
         ]);
 
         // Mua 4 Ủ 50ml -> dự kiến 2 Gội FH 100ml + 2 Xả FH 100ml. Trong file có 2 Gội, 1 Xả -> chỉ cảnh báo Xả thiếu 1
@@ -146,17 +162,16 @@ class BangCampaignTest extends TestCase
 
     public function test_phien_in_don_hien_thi_nhieu_qua_tang(): void
     {
-        session()->put('qt_campaign_qua', [
-            [
-                'id' => 'r-1',
-                'chinh' => 'u50',
-                'so_luong_mua' => 2,
-                'qua_tang' => [
-                    ['san_pham' => 'g100', 'so_luong' => 1],
-                    ['san_pham' => 'x100', 'so_luong' => 1],
-                ],
-                'giai_doan' => '01–05/12',
+        GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+            'gift_items' => [
+                ['san_pham' => 'g100', 'so_luong' => 1],
+                ['san_pham' => 'x100', 'so_luong' => 1],
             ],
+            'sort_order' => 1,
+            'is_active' => true,
         ]);
 
         $this->actingAs($this->admin)

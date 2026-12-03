@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\PhienInDon;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
 use App\Models\User;
+use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\VaiTro;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +28,7 @@ class PhienInDonTest extends TestCase
             'is_active' => true,
         ]);
         $this->actingAs($this->admin);
+        (new CatalogDemoSeeder)->run();
     }
 
     protected function tearDown(): void
