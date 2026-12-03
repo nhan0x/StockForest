@@ -31,7 +31,6 @@ class DuLieuMau
             'g100' => ['Gội FH 100ml', 'G100', '123456789123', 'DAU_GOI_FOREST_HAIR_100ML', true, true],
             'x100' => ['Xả FH 100ml', 'X100', '123456789128', 'DAU_XA_FOREST_HAIR_100ML', true, true],
             'mineoki' => ['Mineoki', 'MNK', '8938557311015', null, true, true],
-            'coc' => ['Cốc tạo bọt', 'CỐC', '1231231522', null, false, true],
         ];
 
         return collect($rows)->map(fn (array $r, string $k): array => [

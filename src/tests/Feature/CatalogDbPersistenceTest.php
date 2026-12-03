@@ -114,6 +114,25 @@ class CatalogDbPersistenceTest extends TestCase
             'min_buy_qty' => 2,
         ]);
         $this->assertSame(4, GiftRuleRecord::query()->count());
-        $this->assertGreaterThanOrEqual(15, ProductRecord::query()->count());
+        $this->assertGreaterThanOrEqual(14, ProductRecord::query()->count());
+    }
+
+    public function test_xoa_san_pham_an_khoi_danh_muc_va_chan_khi_dang_dung(): void
+    {
+        Livewire::test(SanPhamVaCombo::class)
+            ->callAction(TestAction::make('xoa')->table('u50'), ['ly_do' => 'Hết bán'])
+            ->assertNotified('Chưa xoá được: sản phẩm đang có trong quy tắc quà 27–30/11');
+        $this->assertArrayHasKey('u50', DuLieuMau::sanPham());
+
+        ProductRecord::query()->create(['key' => 'coc', 'name' => 'Cốc tạo bọt', 'short_name' => 'CỐC', 'barcode' => '1231231522', 'salework_code' => 'YONEYA_COC_TAO_BOT', 'in_statistics' => false, 'deduct_stock' => true, 'is_active' => true]);
+        app(\App\Modules\Catalog\Contracts\ProductCatalog::class)->invalidateCache();
+
+        Livewire::test(SanPhamVaCombo::class)
+            ->callAction(TestAction::make('xoa')->table('coc'), ['ly_do' => 'Hết bán'])
+            ->assertNotified('Đã xoá sản phẩm');
+
+        $this->assertArrayNotHasKey('coc', DuLieuMau::sanPham());
+        $this->assertDatabaseHas('catalog_products', ['key' => 'coc', 'is_active' => false, 'salework_code' => null]);
+        $this->assertDatabaseHas('audit_entries', ['subject_label' => 'Cốc tạo bọt']);
     }
 }

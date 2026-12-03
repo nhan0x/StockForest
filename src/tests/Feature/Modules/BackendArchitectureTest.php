@@ -40,7 +40,7 @@ final class BackendArchitectureTest extends TestCase
         $catalog = app(ProductCatalog::class);
         $all = $catalog->allActive();
 
-        $this->assertCount(15, $all);
+        $this->assertCount(14, $all);
         $this->assertSame('Ủ 30ml', $catalog->findByKey('u30')?->name);
         $this->assertSame('u30', $catalog->findBySaleworkCode('FOREST_HAIR_30ML')?->key);
 

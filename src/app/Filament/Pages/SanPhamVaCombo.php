@@ -6,6 +6,8 @@ use App\Filament\Widgets\BangCampaign;
 use App\Filament\Widgets\BangCombo;
 use App\Modules\Catalog\Contracts\ProductCatalog;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
+use App\Modules\Catalog\Infrastructure\Persistence\Combo\ComboRecord;
+use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
 use App\Modules\Catalog\Infrastructure\Persistence\Product\ProductRecord;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
@@ -119,10 +121,7 @@ class SanPhamVaCombo extends Page implements HasTable
                     ->state(fn (array $record): string => $record['ma_salework'] ?? 'Chưa xác nhận')
                     ->color(fn (array $record): string => $record['ma_salework'] === null ? 'warning' : 'gray'),
                 IconColumn::make('vao_thong_ke')->label('Vào thống kê đơn')->boolean()->alignCenter(),
-                IconColumn::make('tru_ton')->label('Trừ tồn')->boolean()->alignCenter()
-                    ->tooltip(fn (array $record): ?string => $record['khoa'] === 'coc'
-                        ? 'Cần xác nhận cốc và phụ kiện có trừ tồn không'
-                        : null),
+                IconColumn::make('tru_ton')->label('Trừ tồn')->boolean()->alignCenter(),
             ])
             ->filters([
                 Filter::make('thieu_ma')->label('Chỉ hiện sản phẩm chưa có mã Salework')->toggle(),
@@ -133,9 +132,6 @@ class SanPhamVaCombo extends Page implements HasTable
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->visible(fn (): bool => VaiTro::laAdmin())
                     ->modalHeading(fn (array $record): string => 'Sửa sản phẩm · '.$record['ten'])
-                    ->modalDescription(fn (array $record): ?string => $record['khoa'] === 'coc'
-                        ? 'Cần xác nhận cốc và phụ kiện có trừ tồn không.'
-                        : null)
                     ->modalSubmitActionLabel('Lưu')
                     ->fillForm(fn (array $record): array => collect($record)->only(array_keys(self::NHAN))->all())
                     ->schema(fn (array $record): array => [
@@ -210,8 +206,70 @@ class SanPhamVaCombo extends Page implements HasTable
                             ->success()
                             ->send();
                     }),
+                Action::make('xoa')
+                    ->label('Xoá')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    ->visible(fn (): bool => VaiTro::laAdmin())
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (array $record): string => 'Xoá sản phẩm: '.$record['ten'].'?')
+                    ->modalDescription('Sản phẩm ẩn khỏi danh mục, số liệu cũ vẫn giữ.')
+                    ->modalSubmitActionLabel('Xoá')
+                    ->schema([
+                        TextInput::make('ly_do')->label('Lý do xoá')->required()->maxLength(150),
+                    ])
+                    ->action(function (array $data, array $record): void {
+                        $dangDung = self::dangDungTrong($record['khoa']);
+
+                        if ($dangDung !== []) {
+                            Notification::make()
+                                ->title('Chưa xoá được: sản phẩm đang có trong '.implode(', ', $dangDung))
+                                ->body('Sửa hoặc xoá combo / quy tắc quà đó trước.')
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        if (! ProductRecord::query()->exists()) {
+                            CatalogDemoSeeder::seedProductsIfMissing();
+                        }
+
+                        // Nhả mã Salework để gán lại được cho sản phẩm khác (cột này là duy nhất).
+                        ProductRecord::query()->whereKey($record['khoa'])->update([
+                            'is_active' => false,
+                            'salework_code' => null,
+                        ]);
+
+                        app(ProductCatalog::class)->invalidateCache();
+
+                        LichSuSua::ghi('Sản phẩm', $record['ten'], 'Xoá sản phẩm', $record['ngan'], 'Đã xoá', $data['ly_do']);
+
+                        $this->flushCachedTableRecords();
+                        Notification::make()->title('Đã xoá sản phẩm')->warning()->send();
+                    }),
             ])
             ->paginated(false);
+    }
+
+    /** @return list<string> Combo / quy tắc quà đang dùng sản phẩm này. */
+    protected static function dangDungTrong(string $khoa): array
+    {
+        $ds = [];
+
+        foreach (ComboRecord::query()->where('is_active', true)->get() as $combo) {
+            if (collect($combo->components ?? [])->contains('product_key', $khoa)) {
+                $ds[] = 'combo '.$combo->name;
+            }
+        }
+
+        foreach (GiftRuleRecord::query()->where('is_active', true)->get() as $rule) {
+            if ($rule->main_product_key === $khoa || collect($rule->gift_items ?? [])->contains('san_pham', $khoa)) {
+                $ds[] = 'quy tắc quà '.$rule->campaign_period;
+            }
+        }
+
+        return $ds;
     }
 
     protected static function khongTrung(string $truong, ?string $khoaDangSua, string $thongBao): Closure
