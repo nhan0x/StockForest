@@ -376,6 +376,47 @@ class PhienInDon extends Page implements HasTable
         return $ketQua;
     }
 
+    /**
+     * Tổng hợp theo sản phẩm của cả ngày (tất cả phiên đã nộp + phiên đang mở):
+     * [san_pham => ['Shopee' => int, 'TikTok' => int, 'tong' => int]].
+     *
+     * @return array<string, array{Shopee: int, TikTok: int, tong: int}>
+     */
+    public static function theoSanPhamCaNgay(): array
+    {
+        $ketQua = [];
+
+        foreach (DuLieuMau::sanPham() as $khoa => $sp) {
+            $ketQua[$khoa] = ['Shopee' => 0, 'TikTok' => 0, 'tong' => 0];
+        }
+
+        foreach (self::lichSuPhien() as $phien) {
+            foreach ($phien['theo_san_pham'] ?? [] as $khoa => $so) {
+                $shopee = (int) ($so['Shopee'] ?? 0);
+                $tiktok = (int) ($so['TikTok'] ?? 0);
+                if (! isset($ketQua[$khoa])) {
+                    $ketQua[$khoa] = ['Shopee' => 0, 'TikTok' => 0, 'tong' => 0];
+                }
+                $ketQua[$khoa]['Shopee'] += $shopee;
+                $ketQua[$khoa]['TikTok'] += $tiktok;
+                $ketQua[$khoa]['tong'] += $shopee + $tiktok;
+            }
+        }
+
+        foreach (self::theoSanPhamPhienHienTai() as $khoa => $so) {
+            $shopee = (int) ($so['Shopee'] ?? 0);
+            $tiktok = (int) ($so['TikTok'] ?? 0);
+            if (! isset($ketQua[$khoa])) {
+                $ketQua[$khoa] = ['Shopee' => 0, 'TikTok' => 0, 'tong' => 0];
+            }
+            $ketQua[$khoa]['Shopee'] += $shopee;
+            $ketQua[$khoa]['TikTok'] += $tiktok;
+            $ketQua[$khoa]['tong'] += $shopee + $tiktok;
+        }
+
+        return $ketQua;
+    }
+
     /** Cập nhật trực tiếp số lượng 1 sản phẩm của 1 kênh trong phiên đang mở (ghi thủ công khi click chuột). */
     public static function capNhatSoLuongThuCong(string $sanPham, string $kenh, int $soLuong): void
     {
@@ -897,6 +938,61 @@ class PhienInDon extends Page implements HasTable
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * Mã vận đơn của một phiên đã nộp hôm nay, kèm trạng thái gắn quà bổ sung.
+     *
+     * @return list<array{ma: string, kenh: string, don_vi: string, qua: ?string}>
+     */
+    public static function maVanDonPhien(int $soPhien): array
+    {
+        $homNay = now('Asia/Ho_Chi_Minh')->toDateString();
+        $daGan = [];
+
+        foreach (self::lichSuPhien() as $item) {
+            if (($item['so_phien'] ?? null) !== $soPhien) {
+                continue;
+            }
+            foreach ($item['kiem_tra_qua']['bo_sung'] ?? [] as $b) {
+                $ma = VanDon::chuanHoaMa($b['ma_van_don'] ?? null);
+                if ($ma !== '') {
+                    $daGan[$ma][] = DuLieuMau::ten((string) $b['san_pham']).' ×'.(int) $b['so_luong'];
+                }
+            }
+        }
+
+        return collect(\App\Support\Kho\VanDonKho::tatCaTho())
+            ->filter(fn (array $d): bool => ($d['ngay'] ?? null) === $homNay && ($d['phien'] ?? null) === "Phiên {$soPhien}")
+            ->map(fn (array $d, string $ma): array => [
+                'ma' => (string) $ma,
+                'kenh' => (string) ($d['kenh'] ?? '—'),
+                'don_vi' => \App\Support\Kho\DanhMuc::tenDonVi($d['don_vi'] ?? null),
+                'qua' => isset($daGan[$ma]) ? implode(', ', $daGan[$ma]) : null,
+            ])
+            ->sortBy(fn (array $r): int => $r['qua'] === null ? 0 : 1)
+            ->values()
+            ->all();
+    }
+
+    /** Pop-up xem mã vận đơn của một phiên: mã nào đã gắn quà bổ sung, mã nào chưa. */
+    public function xemMaVanDonAction(): Action
+    {
+        return Action::make('xemMaVanDon')
+            ->modalHeading(fn (array $arguments): string => 'Mã vận đơn · Phiên '.($arguments['soPhien'] ?? ''))
+            ->modalWidth('3xl')
+            ->modalContent(function (array $arguments): \Illuminate\Contracts\View\View {
+                $soPhien = (int) ($arguments['soPhien'] ?? 0);
+                $phien = collect(self::lichSuPhien())->firstWhere('so_phien', $soPhien) ?? [];
+
+                return view('filament.phien-in-don.ma-van-don-phien', [
+                    'soPhien' => $soPhien,
+                    'canhBao' => $phien['kiem_tra_qua']['canh_bao'] ?? [],
+                    'maVanDon' => self::maVanDonPhien($soPhien),
+                ]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Đóng');
     }
 
     /** Bổ sung quà cho một phiên đã nộp trong Lịch sử phiên (Case chưa biết trong phiên, kiểm tra xong bổ sung sau). */

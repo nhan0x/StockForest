@@ -216,4 +216,40 @@ class PhienInDonTest extends TestCase
 
         $this->assertSame(0, PhienInDon::soPhienChoKiemQua());
     }
+
+    public function test_tong_san_pham_tat_ca_cac_phien_trong_ngay(): void
+    {
+        // Phiên 1: Ủ 50ml = 10 Shopee, Xịt 40ml = 10 Shopee
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '10')
+            ->call('capNhatSoLuong', 'x40', 'Shopee', '10');
+        Livewire::test(PhienInDon::class)
+            ->callAction(TestAction::make('nopPhien')->table());
+
+        // Phiên 2: Ủ 50ml = 7 TikTok, Xịt 40ml = 7 TikTok
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'TikTok', '7')
+            ->call('capNhatSoLuong', 'x40', 'TikTok', '7');
+        Livewire::test(PhienInDon::class)
+            ->callAction(TestAction::make('nopPhien')->table());
+
+        // Phiên 3 (đang mở): Ủ 50ml = 3 Shopee
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '3');
+
+        $caNgay = PhienInDon::theoSanPhamCaNgay();
+        $this->assertSame(13, $caNgay['u50']['Shopee']);
+        $this->assertSame(7, $caNgay['u50']['TikTok']);
+        $this->assertSame(20, $caNgay['u50']['tong']);
+        $this->assertSame(17, $caNgay['x40']['tong']);
+
+        Livewire::test(PhienInDon::class)
+            ->assertSee('Tổng sản phẩm · 3 phiên')
+            ->assertSee('37');
+
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->assertSee('Tổng 3 phiên')
+            ->assertSee('20')
+            ->assertSee('37');
+    }
 }

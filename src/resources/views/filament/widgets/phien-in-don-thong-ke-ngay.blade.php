@@ -173,6 +173,26 @@
         }
         .dark .tk-total-col { color: #fff; }
 
+        .tk-day-col {
+            font-weight: 800;
+            font-size: .92rem;
+            color: var(--primary-700);
+            background: rgb(16 185 129 / .045);
+            width: 8.5rem;
+        }
+        .dark .tk-day-col {
+            color: var(--primary-400);
+            background: rgb(16 185 129 / .08);
+        }
+        .tk-table thead th.tk-day-head {
+            color: var(--primary-700);
+            background: rgb(16 185 129 / .07);
+        }
+        .dark .tk-table thead th.tk-day-head {
+            color: var(--primary-400);
+            background: rgb(16 185 129 / .12);
+        }
+
         .tk-table tfoot td {
             padding: .85rem 1.25rem;
             border-top: 2px solid var(--sf-border, var(--gray-200));
@@ -249,6 +269,9 @@
                         <th class="num" style="width:9.5rem"><i class="tk-ch-dot" style="background:#f97316"></i>Shopee</th>
                         <th class="num" style="width:9.5rem"><i class="tk-ch-dot" style="background:#475569"></i>TikTok</th>
                         <th class="num" style="width:7.5rem">Tổng phiên {{ $soPhienHienTai }}</th>
+                        @if ($coLichSuPhien)
+                            <th class="num tk-day-head" style="width:8.5rem">Tổng {{ $soPhienHienTai }} phiên</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
@@ -303,6 +326,11 @@
                             <td class="num tk-total-col {{ $row['tong'] === 0 ? 'mute' : '' }}">
                                 {{ $row['tong'] === 0 ? '–' : $row['tong'] }}
                             </td>
+                            @if ($coLichSuPhien)
+                                <td class="num tk-day-col {{ $row['tong_ca_ngay'] === 0 ? 'mute' : '' }}">
+                                    {{ $row['tong_ca_ngay'] === 0 ? '–' : $row['tong_ca_ngay'] }}
+                                </td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>
@@ -312,6 +340,9 @@
                         <td class="num">{{ $tongShopee === 0 ? '–' : $tongShopee }}</td>
                         <td class="num">{{ $tongTiktok === 0 ? '–' : $tongTiktok }}</td>
                         <td class="num tk-grand">{{ $tongPhien === 0 ? '–' : $tongPhien }}</td>
+                        @if ($coLichSuPhien)
+                            <td class="num tk-grand">{{ $tongCaNgay === 0 ? '–' : number_format($tongCaNgay) }}</td>
+                        @endif
                     </tr>
                 </tfoot>
             </table>

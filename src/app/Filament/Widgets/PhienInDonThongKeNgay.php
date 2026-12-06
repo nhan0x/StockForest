@@ -51,12 +51,19 @@ class PhienInDonThongKeNgay extends Widget
         $maPhienHienTai = PhienInDon::maPhienHienTai();
         $daChotNgay = PhienInDon::daChotNgay();
         $hienTaiTheoSp = PhienInDon::theoSanPhamPhienHienTai();
+        $caNgayTheoSp = PhienInDon::theoSanPhamCaNgay();
+        $coLichSuPhien = count(PhienInDon::lichSuPhien()) > 0;
 
         $tongShopee = 0;
         $tongTiktok = 0;
         foreach ($hienTaiTheoSp as $so) {
             $tongShopee += (int) ($so['Shopee'] ?? 0);
             $tongTiktok += (int) ($so['TikTok'] ?? 0);
+        }
+
+        $tongCaNgay = 0;
+        foreach ($caNgayTheoSp as $so) {
+            $tongCaNgay += (int) ($so['tong'] ?? 0);
         }
 
         $tongPhienHienTai = $tongShopee + $tongTiktok;
@@ -67,14 +74,16 @@ class PhienInDonThongKeNgay extends Widget
             $shopee = (int) ($hienTaiTheoSp[$khoa]['Shopee'] ?? 0);
             $tiktok = (int) ($hienTaiTheoSp[$khoa]['TikTok'] ?? 0);
             $tongDong = $shopee + $tiktok;
+            $tongCaNgayDong = (int) ($caNgayTheoSp[$khoa]['tong'] ?? 0);
 
-            if ($hienTatCa || $tongDong > 0) {
+            if ($hienTatCa || $tongDong > 0 || ($coLichSuPhien && $tongCaNgayDong > 0)) {
                 $rows[] = [
                     'khoa' => $khoa,
                     'san_pham' => $sp['ten'],
                     'shopee' => $shopee,
                     'tiktok' => $tiktok,
                     'tong' => $tongDong,
+                    'tong_ca_ngay' => $tongCaNgayDong,
                 ];
             }
         }
@@ -87,6 +96,8 @@ class PhienInDonThongKeNgay extends Widget
             'tongShopee' => $tongShopee,
             'tongTiktok' => $tongTiktok,
             'tongPhien' => $tongPhienHienTai,
+            'coLichSuPhien' => $coLichSuPhien,
+            'tongCaNgay' => $tongCaNgay,
             'tuDongHienTatCa' => $tongPhienHienTai === 0,
         ];
     }

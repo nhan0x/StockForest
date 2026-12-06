@@ -7,6 +7,19 @@
     $soPhienHienTai = PhienInDon::soPhienHienTai();
     $soChoKiemQua = PhienInDon::soPhienChoKiemQua();
     $sanPham = DuLieuMau::sanPham();
+
+    $dongTongNgay = collect(PhienInDon::theoSanPhamCaNgay())
+        ->map(fn (array $so, string $khoa): array => [
+            'ten' => $sanPham[$khoa]['ten'] ?? $khoa,
+            'shopee' => (int) ($so['Shopee'] ?? 0),
+            'tiktok' => (int) ($so['TikTok'] ?? 0),
+            'tong' => (int) ($so['tong'] ?? 0),
+        ])
+        ->filter(fn (array $r): bool => $r['tong'] > 0)
+        ->values();
+    $tongShopeeNgay = (int) $dongTongNgay->sum('shopee');
+    $tongTiktokNgay = (int) $dongTongNgay->sum('tiktok');
+    $tongCaNgay = $tongShopeeNgay + $tongTiktokNgay;
 @endphp
 
 <style>
@@ -227,6 +240,32 @@
 .lsp-item--warn { border-color: #fcd34d; }
 .dark .lsp-item--warn { border-color: rgb(245 158 11 / .45); }
 
+.lsp-item--sum {
+    border-color: var(--primary-200);
+    background: linear-gradient(135deg, var(--primary-50) 0%, var(--sf-surface, #fff) 75%);
+}
+.dark .lsp-item--sum {
+    border-color: rgb(16 185 129 / .35);
+    background: linear-gradient(135deg, rgb(16 185 129 / .14) 0%, var(--sf-surface, #111827) 75%);
+}
+.lsp-step-sum {
+    background: linear-gradient(135deg, #0f172a, #334155);
+    box-shadow: 0 2px 5px rgb(15 23 42 / .2);
+    font-size: .86rem;
+}
+.dark .lsp-step-sum {
+    background: linear-gradient(135deg, var(--primary-600), var(--primary-700));
+}
+.lsp-table tfoot td {
+    padding: .42rem .45rem;
+    border-top: 1.5px solid var(--sf-border, var(--gray-200));
+    font-weight: 800;
+    color: var(--gray-950);
+}
+.dark .lsp-table tfoot td { color: #fff; }
+.lsp-table tfoot td.lsp-sum-grand { color: var(--primary-700); }
+.dark .lsp-table tfoot td.lsp-sum-grand { color: var(--primary-400); }
+
 .lsp-qua-bar {
     margin-top: .65rem;
     padding: .65rem .75rem;
@@ -322,6 +361,57 @@
                     <p>Nhấn <strong>Nộp phiên {{ $soPhienHienTai }}</strong> ở bảng bên trái để lưu vào lịch sử và tự động chuyển sang <strong>Phiên {{ $soPhienHienTai + 1 }}</strong>.</p>
                 </div>
             @else
+                @if ($tongCaNgay > 0)
+                    <details class="lsp-item lsp-item--sum">
+                        <summary class="lsp-summary">
+                            <span class="lsp-step-num lsp-step-sum">Σ</span>
+                            <div class="lsp-info">
+                                <div class="lsp-info-top">
+                                    <span class="lsp-name">Tổng sản phẩm · {{ $soPhienHienTai }} phiên</span>
+                                    <span class="lsp-badge lsp-badge-ok">Cả ngày</span>
+                                </div>
+                                <div class="lsp-meta">
+                                    {{ $dongTongNgay->count() }} SP · Shopee {{ $tongShopeeNgay }} · TikTok {{ $tongTiktokNgay }} · Nhấp để xem
+                                </div>
+                            </div>
+                            <div class="lsp-qty-col">
+                                <span class="lsp-qty-big">{{ number_format($tongCaNgay) }}</span>
+                                <span class="lsp-qty-sub">sản phẩm</span>
+                            </div>
+                        </summary>
+                        <div class="lsp-detail">
+                            <table class="lsp-table">
+                                <thead>
+                                    <tr>
+                                        <th>Sản phẩm</th>
+                                        <th class="num">Shopee</th>
+                                        <th class="num">TikTok</th>
+                                        <th class="num">Tổng</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($dongTongNgay as $r)
+                                        <tr>
+                                            <td>{{ $r['ten'] }}</td>
+                                            <td class="num {{ $r['shopee'] === 0 ? 'mute' : '' }}">{{ $r['shopee'] === 0 ? '–' : $r['shopee'] }}</td>
+                                            <td class="num {{ $r['tiktok'] === 0 ? 'mute' : '' }}">{{ $r['tiktok'] === 0 ? '–' : $r['tiktok'] }}</td>
+                                            <td class="num"><strong>{{ $r['tong'] }}</strong></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td>Tổng cộng ({{ $soPhienHienTai }} phiên)</td>
+                                        <td class="num">{{ $tongShopeeNgay === 0 ? '–' : $tongShopeeNgay }}</td>
+                                        <td class="num">{{ $tongTiktokNgay === 0 ? '–' : $tongTiktokNgay }}</td>
+                                        <td class="num lsp-sum-grand">{{ number_format($tongCaNgay) }}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </details>
+                @endif
+
                 @foreach ($lichSu as $item)
                     @php
                         $dongSp = collect($item['theo_san_pham'] ?? [])
@@ -446,6 +536,16 @@
                                         </button>
                                     </div>
                                 @endif
+
+                                <div class="lsp-qua-actions" style="margin-top:.55rem">
+                                    <button
+                                        type="button"
+                                        class="lsp-btn lsp-btn-ghost"
+                                        wire:click="mountAction('xemMaVanDon', { soPhien: {{ $item['so_phien'] }} })"
+                                    >
+                                        Xem mã vận đơn của Phiên {{ $item['so_phien'] }}
+                                    </button>
+                                </div>
                             </div>
                         @endif
                     </details>
