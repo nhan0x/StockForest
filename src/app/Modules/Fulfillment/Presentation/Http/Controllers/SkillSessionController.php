@@ -81,6 +81,11 @@ final class SkillSessionController
             'tracking_codes.*.code' => ['required_with:tracking_codes', 'string', 'max:40'],
             'tracking_codes.*.carrier' => ['required_with:tracking_codes', 'in:spx,jt,best,ghn,hoa-toc,ngoai-san'],
             'tracking_codes.*.channel' => ['sometimes', 'in:Shopee,TikTok,Ngoài sàn'],
+            // Tùy chọn: mã đơn + sản phẩm của từng đơn để web lọc ra đơn nghi thiếu quà
+            'tracking_codes.*.order_code' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'tracking_codes.*.items' => ['sometimes', 'array', 'max:50'],
+            'tracking_codes.*.items.*.product_key' => ['required_with:tracking_codes.*.items', 'string', 'regex:/^[a-z][a-z0-9_]{0,23}$/'],
+            'tracking_codes.*.items.*.units' => ['required_with:tracking_codes.*.items', 'integer', 'min:1', 'max:10000'],
         ]);
 
         $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
@@ -119,6 +124,7 @@ final class SkillSessionController
                 lines: $validated['lines'],
                 totalOrders: (int) ($validated['total_orders'] ?? 0),
                 actorName: $actorName,
+                donNghiThieu: PhienInDon::donNghiThieuQua($validated['tracking_codes'] ?? []),
             );
 
             // Lưu mã vận đơn (nếu bot gửi kèm) vào ops_warehouse_states để hiện ngay trên màn Vận đơn
@@ -136,6 +142,7 @@ final class SkillSessionController
                 'ops_session_code' => $opsSync['session_code'],
                 'ops_total_units' => $opsSync['total_units'],
                 'gift_warnings' => $opsSync['gift_warnings'],
+                'gift_missing_orders' => $opsSync['gift_missing_orders'],
                 'tracking_added' => $trackingStats['added'],
                 'tracking_skipped' => $trackingStats['skipped'],
             ];
@@ -180,12 +187,13 @@ final class SkillSessionController
 
     /**
      * @param  list<array{channel: string, product_key: string, units: int, slip_code?: ?string}>  $lines
-     * @return array{session_no: int, session_code: string, total_units: int, gift_warnings: list<array<string, mixed>>}
+     * @param  list<array<string, mixed>>  $donNghiThieu
+     * @return array{session_no: int, session_code: string, total_units: int, gift_warnings: list<array<string, mixed>>, gift_missing_orders: list<array<string, mixed>>}
      */
-    private function syncToPrintDayState(string $businessDate, array $lines, int $totalOrders, string $actorName): array
+    private function syncToPrintDayState(string $businessDate, array $lines, int $totalOrders, string $actorName, array $donNghiThieu = []): array
     {
         if (! Schema::hasTable('ops_print_day_states')) {
-            return ['session_no' => 1, 'session_code' => '', 'total_units' => 0, 'gift_warnings' => []];
+            return ['session_no' => 1, 'session_code' => '', 'total_units' => 0, 'gift_warnings' => [], 'gift_missing_orders' => $donNghiThieu];
         }
 
         $state = OpsPrintDayState::query()->firstOrCreate(
@@ -261,8 +269,9 @@ final class SkillSessionController
             'dong_phieu' => $dongPhieu,
             'theo_san_pham' => $theoSp,
             'kiem_tra_qua' => [
-                'trang_thai' => $canhBao === [] ? 'du_qua' : 'cho_kiem_tra',
+                'trang_thai' => $canhBao === [] && $donNghiThieu === [] ? 'du_qua' : 'cho_kiem_tra',
                 'canh_bao' => $canhBao,
+                'don_nghi_thieu' => $donNghiThieu,
                 'ghi_chu' => '',
                 'bo_sung' => [],
             ],
@@ -278,11 +287,12 @@ final class SkillSessionController
             'session_code' => $maPhien,
             'total_units' => $soSp,
             'gift_warnings' => $canhBao,
+            'gift_missing_orders' => $donNghiThieu,
         ];
     }
 
     /**
-     * @param  list<array{code: string, carrier: string, channel?: string}>  $items
+     * @param  list<array{code: string, carrier: string, channel?: string, order_code?: ?string}>  $items
      * @return array{added: int, skipped: int}
      */
     private function appendTrackings(string $businessDate, array $items, string $sessionLabel): array
@@ -324,6 +334,9 @@ final class SkillSessionController
                 'nguoi' => 'bot',
                 'trang_thai' => VanDonKho::DA_IN,
             ];
+            if (! empty($item['order_code'])) {
+                $vanDon[$ma]['ma_don'] = trim((string) $item['order_code']);
+            }
             $added++;
         }
 

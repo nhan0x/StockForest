@@ -82,6 +82,44 @@ class SkillBotApiIntegrationTest extends TestCase
         $this->assertCount(1, PhienInDon::lichSuPhien());
     }
 
+    public function test_bot_gui_san_pham_tung_don_thi_web_loc_ra_don_nghi_thieu_qua(): void
+    {
+        $today = now('Asia/Ho_Chi_Minh')->toDateString();
+
+        $res = $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/sessions', [
+                'business_date' => $today,
+                'total_orders' => 3,
+                'lines' => [
+                    ['channel' => 'Shopee', 'product_key' => 'u50', 'units' => 2],
+                    ['channel' => 'Shopee', 'product_key' => 'x40', 'units' => 1],
+                    ['channel' => 'TikTok', 'product_key' => 'u30', 'units' => 1],
+                ],
+                'tracking_codes' => [
+                    // Đơn thiếu quà: mua Ủ 50ml nhưng không có Xịt 40ml
+                    ['code' => 'spxvn000000001c', 'carrier' => 'spx', 'order_code' => '251207ABC001',
+                        'items' => [['product_key' => 'u50', 'units' => 1]]],
+                    // Đơn đủ quà
+                    ['code' => 'SPXVN000000002C', 'carrier' => 'spx', 'order_code' => '251207ABC002',
+                        'items' => [['product_key' => 'u50', 'units' => 1], ['product_key' => 'x40', 'units' => 1]]],
+                    // Đơn không gửi sản phẩm → bỏ qua, không kết luận
+                    ['code' => '862800000003', 'carrier' => 'jt'],
+                ],
+            ])
+            ->assertCreated();
+
+        $res->assertJsonCount(1, 'data.gift_missing_orders');
+        $res->assertJsonPath('data.gift_missing_orders.0.ma_don', '251207ABC001');
+
+        $phien = PhienInDon::lichSuPhien()[0];
+        $this->assertSame('cho_kiem_tra', $phien['kiem_tra_qua']['trang_thai']);
+        $don = $phien['kiem_tra_qua']['don_nghi_thieu'];
+        $this->assertCount(1, $don);
+        $this->assertSame('SPXVN000000001C', $don[0]['ma_van_don']);
+        $this->assertSame('Shopee', $don[0]['kenh']);
+        $this->assertStringContainsString('×1', $don[0]['thieu']);
+    }
+
     public function test_bot_gui_van_don_hoa_toc(): void
     {
         $today = now('Asia/Ho_Chi_Minh')->toDateString();

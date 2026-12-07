@@ -48,6 +48,10 @@ class MaVanDonPhienTest extends TestCase
                     'trang_thai' => 'cho_kiem_tra',
                     'canh_bao' => [['qua' => 'x40', 'ten_qua' => 'Xịt 40ml', 'hien_co' => 3, 'du_kien' => 6]],
                     'bo_sung' => [['san_pham' => 'x40', 'so_luong' => 1, 'ly_do' => 'Quà không hiện', 'ma_van_don' => 'spxvn0002']],
+                    'don_nghi_thieu' => [
+                        ['ma_van_don' => 'SPXVN0001', 'ma_don' => 'DON-0001', 'kenh' => 'Shopee', 'san_pham' => 'Ủ 50ml ×1', 'thieu' => 'Xịt 40ml ×1'],
+                        ['ma_van_don' => 'SPXVN0002', 'ma_don' => 'DON-0002', 'kenh' => 'Shopee', 'san_pham' => 'Ủ 50ml ×1', 'thieu' => 'Xịt 40ml ×1'],
+                    ],
                 ],
             ]],
             'confirmed_export_slip' => null,
@@ -61,6 +65,16 @@ class MaVanDonPhienTest extends TestCase
         $this->assertSame(['SPXVN0001', 'SPXVN0002'], array_column($ds, 'ma'), 'Mã chưa gắn quà xếp trước, không lẫn mã Phiên 2');
         $this->assertNull($ds[0]['qua']);
         $this->assertSame('Xịt 40ml ×1', $ds[1]['qua']);
+    }
+
+    public function test_hien_danh_sach_don_nghi_thieu_qua_va_danh_dau_don_da_bo_sung(): void
+    {
+        Livewire::test(PhienInDon::class)
+            ->assertSee('1 đơn nghi thiếu quà')
+            ->assertSee('1 đã bổ sung')
+            ->assertSee('DON-0001')
+            ->assertSee('DON-0002')
+            ->assertSee('Copy 1 mã đơn');
     }
 
     public function test_nut_o_day_the_phien_mo_popup_dung_phien(): void

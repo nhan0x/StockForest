@@ -309,6 +309,53 @@
 .lsp-btn-ghost:hover { background: var(--gray-50); }
 .dark .lsp-btn-ghost { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); color: var(--gray-200); }
 
+.lsp-don-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    flex-wrap: wrap;
+}
+.lsp-don-list {
+    max-height: 15rem;
+    overflow: auto;
+    border: 1px solid #fde68a;
+    border-radius: .45rem;
+    background: #fff;
+}
+.dark .lsp-don-list { background: rgb(0 0 0 / .2); border-color: rgb(245 158 11 / .3); }
+.lsp-don-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .74rem;
+    color: var(--gray-700);
+}
+.dark .lsp-don-table { color: var(--gray-200); }
+.lsp-don-table th {
+    position: sticky;
+    top: 0;
+    background: #fef3c7;
+    color: #92400e;
+    text-align: left;
+    font-size: .66rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    padding: .3rem .45rem;
+}
+.dark .lsp-don-table th { background: rgb(66 45 10); color: #fde68a; }
+.lsp-don-table td {
+    padding: .3rem .45rem;
+    border-top: 1px solid #fef3c7;
+    vertical-align: top;
+}
+.dark .lsp-don-table td { border-top-color: rgb(245 158 11 / .18); }
+.lsp-don-table .mono { font-family: ui-monospace, monospace; white-space: nowrap; }
+.lsp-don-table .thieu { color: #b45309; font-weight: 700; }
+.dark .lsp-don-table .thieu { color: #fbbf24; }
+.lsp-don-table tr.done td { opacity: .5; }
+.lsp-don-table tr.done .thieu { color: var(--primary-700); }
+.lsp-don-note { font-size: .72rem; opacity: .85; }
+
 .lsp-bosung {
     margin-top: .55rem;
     padding-top: .5rem;
@@ -429,6 +476,13 @@
                         $tongBoSung = (int) collect($boSung)->sum('so_luong');
                         $canhBaoPhien = $ktQua['canh_bao'] ?? [];
                         $quaGoiY = $canhBaoPhien[0]['qua'] ?? '';
+                        $maDaBoSung = collect($boSung)->pluck('ma_van_don')->filter()->map(fn ($m): string => strtoupper(trim((string) $m)))->all();
+                        $donNghiThieu = collect($ktQua['don_nghi_thieu'] ?? [])
+                            ->map(fn (array $d): array => $d + ['da_bo_sung' => in_array(strtoupper((string) $d['ma_van_don']), $maDaBoSung, true)])
+                            ->sortBy(fn (array $d): int => $d['da_bo_sung'] ? 1 : 0)
+                            ->values();
+                        $donChuaXuLy = $donNghiThieu->where('da_bo_sung', false);
+                        $chuoiCopy = $donChuaXuLy->map(fn (array $d): string => $d['ma_don'] ?: $d['ma_van_don'])->implode("\n");
                     @endphp
                     <details class="lsp-item {{ $ttQua === 'cho_kiem_tra' ? 'lsp-item--warn' : '' }}" @if ($ttQua === 'cho_kiem_tra') open @endif>
                         <summary class="lsp-summary">
@@ -462,11 +516,63 @@
                                             <strong>Cần kiểm tra quà Phiên {{ $item['so_phien'] }}:</strong>
                                             @if (! empty($canhBaoPhien))
                                                 {{ collect($canhBaoPhien)->map(fn (array $c): string => "{$c['ten_qua']} (file {$c['hien_co']} / dự kiến {$c['du_kien']})")->implode('; ') }}
+                                            @elseif ($donNghiThieu->isNotEmpty())
+                                                tổng quà đủ nhưng có đơn lệch quà (quà có thể nằm nhầm đơn khác)
                                             @endif
                                             @if (! empty($ktQua['ghi_chu']))
                                                 <br><span>Ghi chú: {{ $ktQua['ghi_chu'] }}</span>
                                             @endif
                                         </div>
+
+                                        @if ($donNghiThieu->isNotEmpty())
+                                            <div class="lsp-don-head" x-data="{ daCopy: false }">
+                                                <strong>
+                                                    {{ $donChuaXuLy->count() }} đơn nghi thiếu quà
+                                                    @if ($donNghiThieu->count() > $donChuaXuLy->count())
+                                                        <span style="font-weight:500">· {{ $donNghiThieu->count() - $donChuaXuLy->count() }} đã bổ sung</span>
+                                                    @endif
+                                                </strong>
+                                                @if ($donChuaXuLy->isNotEmpty())
+                                                    <button
+                                                        type="button"
+                                                        class="lsp-btn lsp-btn-ghost"
+                                                        x-on:click="navigator.clipboard.writeText(@js($chuoiCopy)); daCopy = true; setTimeout(() => daCopy = false, 1800)"
+                                                        x-text="daCopy ? 'Đã copy ✓' : 'Copy {{ $donChuaXuLy->count() }} mã đơn'"
+                                                    >Copy {{ $donChuaXuLy->count() }} mã đơn</button>
+                                                @endif
+                                            </div>
+                                            <div class="lsp-don-list">
+                                                <table class="lsp-don-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Mã đơn</th>
+                                                            <th>Mã vận đơn</th>
+                                                            <th>Kênh</th>
+                                                            <th>Sản phẩm trong đơn</th>
+                                                            <th>Thiếu</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach ($donNghiThieu as $d)
+                                                            <tr class="{{ $d['da_bo_sung'] ? 'done' : '' }}">
+                                                                <td class="mono">{{ $d['ma_don'] ?? '—' }}</td>
+                                                                <td class="mono">{{ $d['ma_van_don'] }}</td>
+                                                                <td>{{ $d['kenh'] }}</td>
+                                                                <td>{{ $d['san_pham'] }}</td>
+                                                                <td class="thieu">{{ $d['da_bo_sung'] ? 'Đã bổ sung' : $d['thieu'] }}</td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <div class="lsp-don-note">
+                                                Tra từng mã trên Salework để xác minh. Đơn thật sự thiếu: bấm <strong>Bổ sung quà</strong> và nhập mã vận đơn của đơn đó — dòng sẽ tự chuyển sang "Đã bổ sung".
+                                            </div>
+                                        @else
+                                            <div class="lsp-don-note">
+                                                Phiên này bot chưa gửi sản phẩm theo từng đơn nên chưa lọc được mã đơn thiếu quà — bấm <strong>Xem mã vận đơn của Phiên {{ $item['so_phien'] }}</strong> bên dưới để xem toàn bộ mã.
+                                            </div>
+                                        @endif
                                         @if (! $daChotNgay)
                                             <div class="lsp-qua-actions">
                                                 <button

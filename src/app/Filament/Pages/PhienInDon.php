@@ -5,6 +5,8 @@ namespace App\Filament\Pages;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
 use App\Models\OpsPrintDayState;
 use App\Support\DuLieuMau;
+use App\Support\Kho\DanhMuc;
+use App\Support\Kho\VanDonKho;
 use App\Support\VaiTro;
 use BackedEnum;
 use Closure;
@@ -230,6 +232,59 @@ class PhienInDon extends Page implements HasTable
         }
 
         return $canhBao;
+    }
+
+    /**
+     * Lọc ra từng đơn nghi thiếu quà: áp quy tắc quà lên sản phẩm của chính đơn đó (bot gửi kèm theo mã vận đơn).
+     * Đơn không có danh sách sản phẩm thì bỏ qua (không đủ dữ liệu để kết luận).
+     *
+     * @param  list<array<string, mixed>>  $dsDon  Mỗi phần tử: code, carrier, channel?, order_code?, items?: list<{product_key, units}>
+     * @return list<array{ma_van_don: string, ma_don: ?string, kenh: string, san_pham: string, thieu: string}>
+     */
+    public static function donNghiThieuQua(array $dsDon): array
+    {
+        $ketQua = [];
+        foreach ($dsDon as $don) {
+            $items = $don['items'] ?? [];
+            if (! is_array($items) || $items === []) {
+                continue;
+            }
+
+            $theoSp = [];
+            foreach ($items as $it) {
+                $pk = (string) ($it['product_key'] ?? '');
+                $sl = (int) ($it['units'] ?? 0);
+                if ($pk === '' || $sl <= 0) {
+                    continue;
+                }
+                $theoSp[$pk]['Shopee'] = ($theoSp[$pk]['Shopee'] ?? 0) + $sl;
+                $theoSp[$pk]['TikTok'] = 0;
+            }
+
+            $canhBao = self::tinhCanhBaoQua($theoSp);
+            if ($canhBao === []) {
+                continue;
+            }
+
+            $maDon = trim((string) ($don['order_code'] ?? ''));
+            $ketQua[] = [
+                'ma_van_don' => VanDon::chuanHoaMa((string) ($don['code'] ?? '')),
+                'ma_don' => $maDon !== '' ? $maDon : null,
+                'kenh' => (string) ($don['channel'] ?? match ((string) ($don['carrier'] ?? '')) {
+                    'spx', 'hoa-toc' => 'Shopee',
+                    'ngoai-san' => 'Ngoài sàn',
+                    default => 'TikTok',
+                }),
+                'san_pham' => collect($theoSp)
+                    ->map(fn (array $so, string $pk): string => DuLieuMau::ten($pk).' ×'.$so['Shopee'])
+                    ->implode(', '),
+                'thieu' => collect($canhBao)
+                    ->map(fn (array $c): string => $c['ten_qua'].' ×'.$c['thieu'])
+                    ->implode(', '),
+            ];
+        }
+
+        return $ketQua;
     }
 
     /** @return list<array{qua: string, ten_qua: string, du_kien: int, hien_co: int, thieu: int, tu_sp: list<string>}> */
@@ -923,13 +978,13 @@ class PhienInDon extends Page implements HasTable
                     ->maxLength(30),
             ])
             ->action(function (array $data): void {
-                $pending   = self::ngoaiFilePending();
+                $pending = self::ngoaiFilePending();
                 $pending[] = [
                     'san_pham' => $data['san_pham'],
                     'so_luong' => (int) $data['so_luong'],
-                    'ly_do'    => $data['ly_do'],
+                    'ly_do' => $data['ly_do'],
                     'ma_van_don' => VanDon::chuanHoaMa($data['ma_van_don'] ?? null) ?: null,
-                    'luc'      => now()->format('H:i'),
+                    'luc' => now()->format('H:i'),
                 ];
                 self::trangThaiNgay()->update(['pending_extra_items' => $pending]);
 
@@ -962,12 +1017,12 @@ class PhienInDon extends Page implements HasTable
             }
         }
 
-        return collect(\App\Support\Kho\VanDonKho::tatCaTho())
+        return collect(VanDonKho::tatCaTho())
             ->filter(fn (array $d): bool => ($d['ngay'] ?? null) === $homNay && ($d['phien'] ?? null) === "Phiên {$soPhien}")
             ->map(fn (array $d, string $ma): array => [
                 'ma' => (string) $ma,
                 'kenh' => (string) ($d['kenh'] ?? '—'),
-                'don_vi' => \App\Support\Kho\DanhMuc::tenDonVi($d['don_vi'] ?? null),
+                'don_vi' => DanhMuc::tenDonVi($d['don_vi'] ?? null),
                 'qua' => isset($daGan[$ma]) ? implode(', ', $daGan[$ma]) : null,
             ])
             ->sortBy(fn (array $r): int => $r['qua'] === null ? 0 : 1)
@@ -1077,7 +1132,7 @@ class PhienInDon extends Page implements HasTable
                 $this->dispatch('phien-in-don-updated');
 
                 Notification::make()
-                    ->title("Đã bổ sung ".DuLieuMau::ten($dongMoi['san_pham'])." ×{$dongMoi['so_luong']} cho Phiên {$soPhien}")
+                    ->title('Đã bổ sung '.DuLieuMau::ten($dongMoi['san_pham'])." ×{$dongMoi['so_luong']} cho Phiên {$soPhien}")
                     ->success()
                     ->send();
             });
@@ -1114,9 +1169,9 @@ class PhienInDon extends Page implements HasTable
                         ->label('Hàng ngoài file')
                         ->helperText('Đã tự điền từ những dòng bạn thêm trong ngày và quà bổ sung của các phiên. Có thể sửa hoặc thêm.')
                         ->default(fn (): array => array_map(fn (array $r): array => [
-                            'san_pham'   => $r['san_pham'],
-                            'so_luong'   => (string) $r['so_luong'],
-                            'ly_do'      => $r['ly_do'],
+                            'san_pham' => $r['san_pham'],
+                            'so_luong' => (string) $r['so_luong'],
+                            'ly_do' => $r['ly_do'],
                             'ma_van_don' => $r['ma_van_don'] ?? '',
                         ], array_merge(self::quaBoSungTrongNgay(), self::ngoaiFilePending())))
                         ->table([
