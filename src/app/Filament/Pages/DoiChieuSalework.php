@@ -111,6 +111,7 @@ class DoiChieuSalework extends Page implements HasTable
                 return [
                     'ten_file' => (string) $row->file_name,
                     'excel' => is_array($row->excel_slips) ? $row->excel_slips : [],
+                    'chua_ghep' => is_array($row->unmapped_lines) ? $row->unmapped_lines : [],
                     'luc' => (string) ($row->uploaded_at_label ?? ''),
                     'ly_do' => is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [],
                     'da_chot' => (bool) $row->is_closed,
@@ -121,6 +122,24 @@ class DoiChieuSalework extends Page implements HasTable
         }
 
         return null;
+    }
+
+    /**
+     * Dòng trong file bị bỏ khỏi phần so vì mã sản phẩm Salework chưa ghép với danh mục.
+     *
+     * @return array<string, array{so_luong: int, phieu: list<string>}>
+     */
+    public static function chuaGhep(): array
+    {
+        return self::daNap()['chua_ghep'] ?? [];
+    }
+
+    /** "MÃ: số lượng (phiếu …)" cho từng mã chưa ghép, ngăn bằng " · ". */
+    public static function moTaChuaGhep(array $chuaGhep): string
+    {
+        return collect($chuaGhep)
+            ->map(fn (array $dong, string $ma): string => "{$ma}: {$dong['so_luong']} (phiếu ".implode(', ', $dong['phieu']).')')
+            ->implode(' · ');
     }
 
     public static function daChot(): bool
@@ -354,6 +373,16 @@ class DoiChieuSalework extends Page implements HasTable
                 ])
                 ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && ! self::daChot() && PhienInDon::soPhienChoKiemQua() > 0),
 
+            Callout::make(fn (): string => count(self::chuaGhep()).' mã sản phẩm trong file chưa ghép, không được đưa vào so sánh')
+                ->description(fn (): string => self::moTaChuaGhep(self::chuaGhep()).'. Ghép mã Salework cho sản phẩm rồi so lại file, hoặc bỏ qua nếu đó là hàng không theo dõi.')
+                ->warning()
+                ->actions([
+                    Action::make('ghepMaSalework')
+                        ->label('Mở Sản phẩm và combo')
+                        ->url(url('/admin/san-pham')),
+                ])
+                ->visible(fn (): bool => $daSo() && self::chuaGhep() !== []),
+
             Callout::make(function (): string {
                 $con = self::soPhieuChuaXuLy();
 
@@ -478,7 +507,9 @@ class DoiChieuSalework extends Page implements HasTable
                 throw new \RuntimeException('Không đọc được tệp Excel đã tải lên.');
             }
 
-            $excel = (new SaleworkExcelReader)->read($duongDan);
+            $boDoc = new SaleworkExcelReader;
+            $excel = $boDoc->read($duongDan);
+            $chuaGhep = $boDoc->maChuaGhep();
         } catch (\RuntimeException $exception) {
             $data['file']->delete();
             Notification::make()->title($exception->getMessage())->danger()->send();
@@ -494,6 +525,7 @@ class DoiChieuSalework extends Page implements HasTable
             [
                 'file_name' => $tenFile,
                 'excel_slips' => $excel,
+                'unmapped_lines' => $chuaGhep,
                 'uploaded_at_label' => now()->timezone('Asia/Ho_Chi_Minh')->format('d/m H:i'),
                 'discrepancy_reasons' => [],
                 'is_closed' => false,
@@ -506,9 +538,20 @@ class DoiChieuSalework extends Page implements HasTable
         $this->flushCachedTableRecords();
         $this->dispatch('refresh-sidebar');
 
+        if ($chuaGhep === []) {
+            Notification::make()
+                ->title('Đã đọc Excel và so sánh '.count($excel).' mã phiếu')
+                ->success()
+                ->send();
+
+            return;
+        }
+
         Notification::make()
-            ->title('Đã đọc Excel và so sánh '.count($excel).' mã phiếu')
-            ->success()
+            ->title('Đã so sánh '.count($excel).' mã phiếu, bỏ qua '.count($chuaGhep).' mã sản phẩm chưa ghép')
+            ->body(self::moTaChuaGhep($chuaGhep))
+            ->warning()
+            ->persistent()
             ->send();
     }
 
@@ -535,7 +578,8 @@ class DoiChieuSalework extends Page implements HasTable
                 ->disabled(fn (): bool => self::daNap() === null)
                 ->tooltip(fn (): ?string => self::daNap() === null ? 'Nạp file Excel và so sánh trước' : null)
                 ->requiresConfirmation()
-                ->modalDescription('Sau khi chốt, sửa gì cũng phải ghi lý do.')
+                ->modalDescription(fn (): string => 'Sau khi chốt, sửa gì cũng phải ghi lý do.'
+                    .(self::chuaGhep() === [] ? '' : ' File còn '.count(self::chuaGhep()).' mã chưa ghép không được so: '.self::moTaChuaGhep(self::chuaGhep()).'.'))
                 ->action(function (): void {
                     if (self::daNap() === null) {
                         return;

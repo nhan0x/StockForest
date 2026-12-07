@@ -6,12 +6,21 @@ use RuntimeException;
 use SimpleXMLElement;
 use ZipArchive;
 
-/** Đọc các dòng xuất bán hàng từ tệp Excel Salework dạng .xlsx. */
+/**
+ * Đọc các dòng xuất bán hàng từ tệp Excel Salework dạng .xlsx.
+ *
+ * Dòng có mã sản phẩm chưa ghép với danh mục (ví dụ quà tặng đã ngừng theo dõi) không làm hỏng cả file:
+ * chúng bị bỏ khỏi phần so sánh và được gom lại trong {@see maChuaGhep()} để màn hình cảnh báo.
+ */
 class SaleworkExcelReader
 {
+    /** @var array<string, array{so_luong: int, phieu: list<string>}> */
+    private array $chuaGhep = [];
+
     /** @return array<string, array{kenh: string, so_don: int, dong: array<string, int>}> */
     public function read(string $path): array
     {
+        $this->chuaGhep = [];
         $zip = new ZipArchive;
 
         if ($zip->open($path) !== true) {
@@ -60,7 +69,9 @@ class SaleworkExcelReader
                 }
 
                 if ($sanPham === null) {
-                    throw new RuntimeException("Mã sản phẩm '{$maSanPham}' chưa được ghép với danh mục StockForest.");
+                    $this->ghiChuaGhep($maSanPham, $ma, $soLuong);
+
+                    continue;
                 }
 
                 $nguoiXuLy = (string) ($row[$headers['nguoi_xu_ly']] ?? '');
@@ -76,6 +87,11 @@ class SaleworkExcelReader
                 }
             }
 
+            if ($records === [] && $this->chuaGhep !== []) {
+                throw new RuntimeException('File chỉ có mã sản phẩm chưa ghép với danh mục StockForest: '
+                    .implode(', ', array_keys($this->chuaGhep)).'. Ghép mã Salework ở Sản phẩm và combo rồi so lại.');
+            }
+
             if ($records === []) {
                 throw new RuntimeException('Không đọc được dòng xuất bán hợp lệ. Kiểm tra mã sản phẩm và dữ liệu trong file.');
             }
@@ -83,6 +99,27 @@ class SaleworkExcelReader
             return $records;
         } finally {
             $zip->close();
+        }
+    }
+
+    /**
+     * Các dòng của lần đọc gần nhất bị bỏ qua vì mã sản phẩm chưa ghép, gộp theo mã Salework.
+     *
+     * @return array<string, array{so_luong: int, phieu: list<string>}>
+     */
+    public function maChuaGhep(): array
+    {
+        return $this->chuaGhep;
+    }
+
+    private function ghiChuaGhep(string $maSanPham, string $maPhieu, int $soLuong): void
+    {
+        $khoa = $maSanPham === '' ? '(trống)' : $maSanPham;
+        $this->chuaGhep[$khoa] ??= ['so_luong' => 0, 'phieu' => []];
+        $this->chuaGhep[$khoa]['so_luong'] += $soLuong;
+
+        if (! in_array($maPhieu, $this->chuaGhep[$khoa]['phieu'], true)) {
+            $this->chuaGhep[$khoa]['phieu'][] = $maPhieu;
         }
     }
 

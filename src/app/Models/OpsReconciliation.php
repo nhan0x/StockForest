@@ -12,6 +12,7 @@ final class OpsReconciliation extends Model
 
     protected $casts = [
         'excel_slips' => 'array',
+        'unmapped_lines' => 'array',
         'discrepancy_reasons' => 'array',
         'is_closed' => 'boolean',
         'closed_at' => 'datetime',
