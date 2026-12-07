@@ -98,4 +98,23 @@ class MaVanDonPhienTest extends TestCase
         }
         $this->assertStringNotContainsString('SPXVN0003', $html);
     }
+
+    public function test_popup_tach_ma_theo_don_vi_van_chuyen_moi_ben_co_nut_copy_rieng(): void
+    {
+        $html = view('filament.phien-in-don.ma-van-don-phien', [
+            'soPhien' => 1,
+            'canhBao' => [],
+            'maVanDon' => [
+                ['ma' => 'SPXVN0001', 'kenh' => 'Shopee', 'don_vi' => 'SHOPEE EX', 'qua' => null],
+                ['ma' => 'SPXVN0002', 'kenh' => 'Shopee', 'don_vi' => 'SHOPEE EX', 'qua' => null],
+                ['ma' => '862000000001', 'kenh' => 'TikTok', 'don_vi' => 'J&T', 'qua' => null],
+            ],
+        ])->render();
+
+        $this->assertStringContainsString('Copy 2 mã', $html);
+        $this->assertStringContainsString('Copy 1 mã', $html);
+        $this->assertStringContainsString('J&amp;T', $html);
+        // SHOPEE EX (nhiều mã hơn) đứng trước J&T
+        $this->assertLessThan(strpos($html, '862000000001'), strpos($html, 'SPXVN0002'));
+    }
 }

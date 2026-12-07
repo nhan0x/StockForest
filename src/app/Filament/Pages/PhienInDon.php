@@ -1035,7 +1035,7 @@ class PhienInDon extends Page implements HasTable
     {
         return Action::make('xemMaVanDon')
             ->modalHeading(fn (array $arguments): string => 'Mã vận đơn · Phiên '.($arguments['soPhien'] ?? ''))
-            ->modalWidth('3xl')
+            ->modalWidth('5xl')
             ->modalContent(function (array $arguments): \Illuminate\Contracts\View\View {
                 $soPhien = (int) ($arguments['soPhien'] ?? 0);
                 $phien = collect(self::lichSuPhien())->firstWhere('so_phien', $soPhien) ?? [];
