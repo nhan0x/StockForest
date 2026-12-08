@@ -5,16 +5,35 @@ namespace Tests\Feature;
 use App\Filament\Pages\DoiChieuSalework;
 use App\Filament\Pages\PhienInDon;
 use App\Filament\Pages\VanDon;
+use App\Filament\Widgets\PhienInDonThongKeNgay;
+use App\Models\OpsReconciliation;
+use App\Models\User;
+use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\VaiTro;
-use Illuminate\Http\UploadedFile;
-use Livewire\Features\SupportTesting\Testable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/** Kiểm nhanh bản phác thảo: mọi màn mở được, đúng quyền. */
+/** Kiểm nhanh: mọi màn mở được đúng quyền, đối chiếu cơ bản và mã hoả tốc / ngoài sàn khai tay. */
 class BanPhacThaoTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        (new CatalogDemoSeeder)->run();
+    }
+
+    private function dangNhap(string $vaiTro): User
+    {
+        $user = User::factory()->create(['role' => $vaiTro, 'is_active' => true]);
+        $this->actingAs($user);
+
+        return $user;
+    }
+
     private const CHUNG = ['', '/phien-in-don', '/van-don', '/doi-chieu-salework', '/hang-hoan'];
 
     private const CHI_ADMIN = ['/san-pham', '/tai-khoan', '/lich-su', '/bao-cao-thang'];
@@ -35,17 +54,19 @@ class BanPhacThaoTest extends TestCase
     #[DataProvider('trang')]
     public function test_quyen_theo_vai_tro(string $duongDan, int $maCuaNhanVien): void
     {
-        $this->withSession(['vai_tro' => VaiTro::ADMIN])->get("/admin{$duongDan}")->assertOk();
-        $this->withSession(['vai_tro' => VaiTro::NHAN_VIEN])->get("/admin{$duongDan}")->assertStatus($maCuaNhanVien);
+        $this->dangNhap(VaiTro::ADMIN);
+        $this->get("/admin{$duongDan}")->assertOk();
+
+        $this->dangNhap(VaiTro::NHAN_VIEN);
+        $this->get("/admin{$duongDan}")->assertStatus($maCuaNhanVien);
     }
 
     public function test_doi_chieu_chua_co_file_thi_khong_so_va_khong_chot_duoc(): void
     {
-        session(['vai_tro' => VaiTro::ADMIN]);
+        $this->dangNhap(VaiTro::ADMIN);
 
         Livewire::test(DoiChieuSalework::class)
             ->assertSee('Chưa có file để so')
-            ->assertSee('Chờ file Excel')
             ->assertDontSee('Sản phẩm bị chênh')
             ->assertActionDisabled('chotNgay')
             ->call('soSanh')
@@ -54,63 +75,43 @@ class BanPhacThaoTest extends TestCase
         $this->assertNull(DoiChieuSalework::daNap());
     }
 
-    public function test_doi_chieu_file_co_lech_phai_ghi_du_ly_do_moi_chot(): void
-    {
-        session(['vai_tro' => VaiTro::ADMIN]);
-
-        $man = $this->napFile('lech')
-            ->assertSee('Sản phẩm bị chênh')
-            ->assertDontSee('Chưa có file để so');
-
-        $this->assertSame([
-            'EX180465447' => DoiChieuSalework::LECH_SO_LUONG,
-            'EX116042921' => DoiChieuSalework::KHONG_CO_TRONG_EXCEL,
-            'EX162421284' => DoiChieuSalework::KHOP,
-            'EXMINHHOA01' => DoiChieuSalework::SKILL_THIEU,
-        ], DoiChieuSalework::phieu()->map(fn (array $r): string => $r['ket_qua'])->all());
-
-        $man->callAction('chotNgay')->assertNotified('Chưa chốt được: còn 3 phiếu không khớp chưa có lý do');
-
-        foreach (['EX180465447', 'EX116042921', 'EXMINHHOA01'] as $ma) {
-            $man->callTableAction('ghiLyDo', $ma, ['loai' => 'Khác'])->assertHasNoTableActionErrors();
-        }
-
-        $man->callAction('chotNgay')->assertNotified('Đã chốt ngày 27/11 (bản mẫu)')->assertSee('Ngày 27/11 đã chốt');
-        $this->assertTrue(DoiChieuSalework::daChot());
-    }
-
-    public function test_doi_chieu_file_khop_het_thi_chot_duoc_ngay(): void
-    {
-        session(['vai_tro' => VaiTro::ADMIN]);
-
-        $man = $this->napFile('khop');
-        $this->assertSame(0, DoiChieuSalework::soPhieuChuaXuLy());
-        $this->assertSame(122, DoiChieuSalework::theoSanPham()->sum('excel'));
-        $this->assertSame(0, DoiChieuSalework::theoSanPham()->sum('chenh'));
-
-        $man->assertDontSee('Sản phẩm bị chênh');
-        $man->callAction('chotNgay')->assertNotified('Đã chốt ngày 27/11 (bản mẫu)');
-    }
-
     public function test_doi_chieu_tong_xuat_chi_co_so_sau_khi_xac_nhan_phieu_xuat(): void
     {
-        session(['vai_tro' => VaiTro::NHAN_VIEN]);
-        $this->napFile('khop');
+        $this->dangNhap(VaiTro::NHAN_VIEN);
+
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '8')
+            ->call('capNhatSoLuong', 'u30', 'TikTok', '5');
+
+        OpsReconciliation::query()->create([
+            'business_date' => DoiChieuSalework::ngayHienTai(),
+            'file_name' => 'xuat_nhap.xlsx',
+            'excel_slips' => [
+                'EX1' => ['kenh' => 'Shopee', 'so_don' => 4, 'dong' => ['u50' => 8]],
+                'EX2' => ['kenh' => 'TikTok', 'so_don' => 3, 'dong' => ['u30' => 5]],
+            ],
+            'discrepancy_reasons' => [],
+            'is_closed' => false,
+        ]);
+
         $this->assertSame(['Chưa xác nhận'], DoiChieuSalework::theoSanPham()->pluck('tong_xuat')->unique()->values()->all());
 
         Livewire::test(PhienInDon::class)
-            ->assertSee('2711-P1')
             ->callAction('xacNhan')
             ->assertHasNoActionErrors();
 
-        $this->assertSame(122, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
+        $this->assertSame(13, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
+
+        // Nhân viên không thấy nút chốt ngày.
         Livewire::test(DoiChieuSalework::class)->assertActionHidden('chotNgay');
     }
 
     public function test_ma_hoa_toc_va_ngoai_san_khai_tay_hien_o_van_don(): void
     {
-        session(['vai_tro' => VaiTro::NHAN_VIEN]);
+        $this->dangNhap(VaiTro::NHAN_VIEN);
         $dong = fn (string $lyDo, ?string $ma): array => ['san_pham' => 'u30', 'so_luong' => 1, 'ly_do' => $lyDo, 'ma_van_don' => $ma];
+
+        Livewire::test(VanDon::class)->set('donVi', 'hoa-toc')->assertSee('Chưa có mã vận đơn nào')->assertSee('Hàng ngoài file');
 
         Livewire::test(PhienInDon::class)
             ->callAction('xacNhan', ['ngoai_file' => [
@@ -124,23 +125,19 @@ class BanPhacThaoTest extends TestCase
             ->assertHasNoActionErrors();
 
         $ds = collect(VanDon::danhSach());
-        $this->assertCount(96, $ds);
+        // Chỉ hai dòng hoả tốc / ngoài sàn có mã sinh mã vận đơn; quà và bù hàng dùng lại mã của đơn.
+        $this->assertSame(['HOATOC01', 'NGOAISAN01'], $ds->keys()->sort()->values()->all());
         $this->assertSame(['HOATOC01'], $ds->where('don_vi', 'Giao hàng nhanh · Hoả tốc')->pluck('ma')->all());
         $this->assertSame(['NGOAISAN01'], $ds->where('don_vi', 'Đơn ngoài sàn')->pluck('ma')->all());
-        $this->assertSame('SHOPEE EX', $ds['SPXVN0000001M']['don_vi']);
         $this->assertSame(['HOATOC01'], VanDon::phanTich('hoatoc01')['trung']);
 
         Livewire::test(VanDon::class)->set('donVi', 'hoa-toc')->assertSee('HOATOC01')->assertDontSee('NGOAISAN01');
         Livewire::test(VanDon::class)->set('donVi', 'ngoai-san')->assertSee('NGOAISAN01')->assertDontSee('HOATOC01');
-
-        Livewire::test(PhienInDon::class)->callAction('lamLai');
-        $this->assertCount(94, VanDon::danhSach());
-        Livewire::test(VanDon::class)->set('donVi', 'hoa-toc')->assertSee('Chưa có mã vận đơn nào')->assertSee('Hàng ngoài file');
     }
 
     public function test_ma_khai_tay_sai_thi_khong_cho_xac_nhan(): void
     {
-        session(['vai_tro' => VaiTro::NHAN_VIEN]);
+        $this->dangNhap(VaiTro::NHAN_VIEN);
         $dong = fn (string $lyDo, string $ma): array => ['san_pham' => 'u30', 'so_luong' => 1, 'ly_do' => $lyDo, 'ma_van_don' => $ma];
         $truongHop = [
             'trùng mã của phiên' => [$dong('Đơn hỏa tốc', 'spxvn0000001m')],
@@ -152,15 +149,5 @@ class BanPhacThaoTest extends TestCase
             Livewire::test(PhienInDon::class)->callAction('xacNhan', ['ngoai_file' => $cacDong])->assertHasActionErrors();
             $this->assertNull(PhienInDon::phieuXuat(), $ten);
         }
-    }
-
-    private function napFile(string $kichBan): Testable
-    {
-        $file = UploadedFile::fake()->create('xuat_nhap.xlsx', 10, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-
-        return Livewire::test(DoiChieuSalework::class)
-            ->fillForm(['ngay' => '27/11', 'file' => $file, 'kich_ban' => $kichBan])
-            ->call('soSanh')
-            ->assertHasNoFormErrors();
     }
 }

@@ -1,7 +1,11 @@
 <?php
 
+use App\Modules\ModulesServiceProvider;
+use App\Providers\AppServiceProvider;
+use App\Providers\Filament\AdminPanelProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
-    App\Modules\ModulesServiceProvider::class,
-    App\Providers\Filament\AdminPanelProvider::class,
+    AppServiceProvider::class,
+    ModulesServiceProvider::class,
+    AdminPanelProvider::class,
 ];

@@ -6,6 +6,7 @@ use App\Filament\Pages\HomNay;
 use App\Filament\Pages\VanDon;
 use App\Models\User;
 use App\Support\BaoCaoTuanExporter;
+use App\Support\Kho\VanDonKho;
 use App\Support\VaiTro;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -68,6 +69,12 @@ class XuatExcelVaVanDonTest extends TestCase
 
         $homNayIso = now('Asia/Ho_Chi_Minh')->toDateString();
         $homQuaIso = now('Asia/Ho_Chi_Minh')->subDay()->toDateString();
+
+        // Dữ liệu sheet đóng gói chỉ tới ngày xuất file, nên tự thêm mã cho hôm nay và hôm qua để test không phụ thuộc ngày chạy.
+        VanDonKho::themMa([
+            VanDonKho::banGhiMoi('SPXVN0812TEST01', $homNayIso, null, 'spx', 'Shopee', 'dan', $homNayIso.' 09:00'),
+            VanDonKho::banGhiMoi('SPXVN0712TEST01', $homQuaIso, null, 'spx', 'Shopee', 'dan', $homQuaIso.' 09:00'),
+        ]);
 
         $homNay = VanDon::danhSachTheoNgay($homNayIso);
         $homQua = VanDon::danhSachTheoNgay($homQuaIso);
