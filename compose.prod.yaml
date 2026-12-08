@@ -8,6 +8,9 @@ x-sf-secrets: &sf-secrets
 
 services:
   app:
+    # Tên image đang chạy trên VPS. Deploy bằng GitHub Actions: tải image đã build sẵn từ GHCR rồi gắn tên này.
+    # Deploy dự phòng bằng scripts/deploy-vps.sh: build ngay trên VPS và cũng gắn tên này.
+    image: stockforest-app:current
     restart: unless-stopped
     mem_limit: 256m
     environment:
