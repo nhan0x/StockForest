@@ -159,6 +159,7 @@ jobs:
 
       - name: Cập nhật file cấu hình trên VPS
         # Giống scripts/deploy-vps.sh nhưng giữ nguyên .env của VPS (không chép mật khẩu từ GitHub lên).
+        # CSS/JS của Filament không có trong git: loại khỏi rsync để --delete không xoá, bước sau chép từ image ra.
         run: |
           rsync -rlptz --delete \
             --exclude '.git' --exclude '.github' --exclude '.claude' \
@@ -166,6 +167,7 @@ jobs:
             --exclude 'src/vendor' --exclude 'src/node_modules' \
             --exclude 'src/.env' --exclude 'src/storage/logs/*' --exclude 'src/storage/framework/*/*' \
             --exclude 'src/tests' --exclude 'e2e' --exclude 'docs' \
+            --exclude 'src/public/css/filament' --exclude 'src/public/js/filament' --exclude 'src/public/fonts/filament' \
             ./ "vps:${DEPLOY_PATH}/"
 
       - name: Khởi động bản mới và kiểm tra
@@ -191,6 +193,9 @@ jobs:
           PREV="$(docker inspect -f '{{.Image}}' stockforest-app 2>/dev/null || true)"
           echo "Image đang chạy trước khi deploy: ${PREV:-chưa có}"
 
+          # nginx phục vụ thẳng src/public của VPS: chép CSS/JS/font Filament của bản mới ra trước khi đổi bản.
+          bash scripts/chep-tai-nguyen-filament.sh "$IMAGE"
+
           docker tag "$IMAGE" stockforest-app:current
           $COMPOSE up -d --no-build --remove-orphans
 
@@ -209,6 +214,8 @@ jobs:
 
           if [ -n "$PREV" ]; then
             echo "Đang quay về image cũ $PREV"
+            bash scripts/chep-tai-nguyen-filament.sh "$PREV" \
+              || echo "::warning::Image cũ không có CSS/JS Filament, giữ bản vừa chép của image mới."
             docker tag "$PREV" stockforest-app:current
             $COMPOSE up -d --no-build app
             if cho_san_sang; then

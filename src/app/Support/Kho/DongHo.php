@@ -44,6 +44,12 @@ class DongHo
         return self::HOM_NAY.' '.self::gioBayGio();
     }
 
+    /** Giờ thật ở Việt Nam 'Y-m-d H:i:s', cho việc bắn mã: phải đúng ngày giờ như cột "Ngày giờ xử lý" của sheet. */
+    public static function thuc(): string
+    {
+        return Carbon::now('Asia/Ho_Chi_Minh')->format('Y-m-d H:i:s');
+    }
+
     /** Đẩy đồng hồ tới sự kiện vừa ghi. */
     public static function ghiNhan(string $luc): void
     {

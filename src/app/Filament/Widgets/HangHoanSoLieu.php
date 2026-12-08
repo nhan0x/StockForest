@@ -16,6 +16,12 @@ class HangHoanSoLieu extends StatsOverviewWidget
 
     protected ?string $pollingInterval = null;
 
+    /** Trang Hàng hoàn phát sự kiện này sau mỗi lần bắn mã hoặc thao tác, để bốn ô số liệu đổi theo ngay. */
+    public const SU_KIEN_LAM_MOI = 'hang-hoan-da-doi';
+
+    /** @var array<string, string> */
+    protected $listeners = [self::SU_KIEN_LAM_MOI => '$refresh'];
+
     protected int|array|null $columns = ['default' => 2, 'xl' => 4];
 
     protected function getStats(): array

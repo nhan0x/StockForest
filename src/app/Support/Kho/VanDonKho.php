@@ -341,6 +341,24 @@ class VanDonKho
         KhoTam::dat('van_don', $them);
     }
 
+    /**
+     * Như doiTrangThai() nhưng sửa thẳng trên kho đang mở trong KhoTam::capNhat(), không đọc ghi thêm lần nào.
+     *
+     * @param  array<string, mixed>  $kho
+     */
+    public static function doiTrangThaiTrongKho(array &$kho, string $ma, string $den, string $ghiChu, string $luc, string $nguoi): void
+    {
+        $d = $kho['van_don'][$ma] ?? VanDonMau::tatCa()[$ma] ?? null;
+
+        if ($d === null || $d['trang_thai'] === $den) {
+            return;
+        }
+
+        $d['su_kien'][] = ['luc' => $luc, 'nguoi' => $nguoi, 'tu' => $d['trang_thai'], 'den' => $den, 'ghi_chu' => $ghiChu];
+        $d['trang_thai'] = $den;
+        $kho['van_don'][$ma] = $d;
+    }
+
     // ---------------------------------------------------------------- đánh dấu mã
 
     /** Lý do không đánh dấu Huỷ / In lỗi được, null nếu được. */

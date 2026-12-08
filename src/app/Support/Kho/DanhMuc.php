@@ -22,7 +22,8 @@ class DanhMuc
         'spx' => ['ten' => 'SHOPEE EX', 'kenh' => 'Shopee', 'mau' => 'warning', 'dinh_dang' => '/^SPXVN[A-Z0-9]{7,15}$/'],
         'jt' => ['ten' => 'J&T', 'kenh' => 'TikTok', 'mau' => 'danger', 'dinh_dang' => '/^8[56]\d{10,12}M?$/'],
         'best' => ['ten' => 'BEST', 'kenh' => 'TikTok', 'mau' => 'info', 'dinh_dang' => '/^TTVN\d{8,12}M?$/'],
-        'ghn' => ['ten' => 'GHN', 'kenh' => null, 'mau' => 'success', 'dinh_dang' => '/^GHNVN[A-Z0-9]{7,15}$/'],
+        // Mã GHN trên sheet ĐƠN HÀNG bắt đầu bằng "GY" (cột MÃ2 = GY), ví dụ GYMNGRBB.
+        'ghn' => ['ten' => 'GHN', 'kenh' => null, 'mau' => 'success', 'dinh_dang' => '/^(GHNVN[A-Z0-9]{7,15}|GY[A-Z0-9]{6,10})$/'],
         'hoa-toc' => ['ten' => 'Hoả tốc', 'kenh' => null, 'mau' => 'primary', 'dinh_dang' => null],
         'ngoai-san' => ['ten' => 'Đơn ngoài sàn', 'kenh' => 'Ngoài sàn', 'mau' => 'gray', 'dinh_dang' => null],
         'khac' => ['ten' => 'Chưa xác định', 'kenh' => null, 'mau' => 'gray', 'dinh_dang' => null],

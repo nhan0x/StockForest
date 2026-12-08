@@ -218,6 +218,9 @@ jobs:
           docker compose -f compose.yaml config -q
           docker compose -f compose.yaml -f compose.prod.yaml config -q
 
+      - name: Chép CSS/JS Filament từ image ra src/public (giống bước deploy)
+        run: bash scripts/chep-tai-nguyen-filament.sh stockforest-app:current
+
       - name: Khởi động cụm 4 container (giống VPS)
         run: docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
 
@@ -236,6 +239,20 @@ jobs:
 
       - name: Trang đăng nhập mở được
         run: curl -fsS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8123/admin/login
+
+      - name: Mọi file CSS/JS của trang đăng nhập tải được qua nginx (không 404)
+        run: |
+          goc=http://127.0.0.1:8123
+          urls="$(curl -fsS "$goc/admin/login" | grep -oE '(href|src)="[^"]+\.(css|js)[^"]*"' | sed -E 's/^(href|src)="//; s/"$//' | sort -u)"
+          [ -n "$urls" ] || { echo "::error::Trang đăng nhập không có file CSS/JS nào"; exit 1; }
+          loi=0
+          for u in $urls; do
+            u="${u#"$goc"}"
+            ma="$(curl -s -o /dev/null -w '%{http_code}' "$goc$u")"
+            echo "$ma $u"
+            [ "$ma" = 200 ] || loi=1
+          done
+          [ "$loi" = 0 ] || { echo "::error::Có file CSS/JS trả lỗi: trang sẽ mất giao diện"; exit 1; }
 
       - name: In log khi lỗi
         if: failure()

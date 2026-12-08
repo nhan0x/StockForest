@@ -15,8 +15,13 @@ return [
         'cac_buoc' => ['Tải file Excel', 'So sánh', 'Ghi lý do phiếu lệch', 'Admin chốt ngày', 'Nạp sai file: bấm "Xoá file đối chiếu" rồi tải lại'],
     ],
     'hang-hoan' => [
-        'muc_dich' => 'Kiện bom, huỷ, khách trả.',
-        'cac_buoc' => ['Quét bàn giao', 'Quét kiện về, kiểm hàng', 'Tạo và xử lý hồ sơ trả hàng'],
+        'muc_dich' => 'Kiện bom, huỷ, khách trả. Bắn ở đây thay cho tab **Bom-Hủy** của sheet ĐƠN HÀNG.',
+        'cac_buoc' => [
+            '**Bắn đơn hoàn**: bắn mã vận đơn vào ô, mỗi mã một lần. Mã trùng kêu bíp và tô đỏ',
+            '**Kiện về**: kiểm hàng, chỉ hàng đạt mới cộng lại kho',
+            'Tạo và xử lý hồ sơ trả hàng',
+        ],
+        'meo' => 'Loại "Tự nhận biết": mã chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng. Bắn nhầm thì bấm **Huỷ dòng**.',
     ],
     'san-pham' => [
         'muc_dich' => 'Sản phẩm, combo, quà tặng.',
