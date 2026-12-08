@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\OpsWarehouseState;
 use App\Support\Kho\DanhMuc;
 use App\Support\Kho\DeXuat;
 use App\Support\Kho\DoiChieuNgay;
@@ -12,6 +13,7 @@ use App\Support\Kho\NguoiDung;
 use App\Support\Kho\PhienIn;
 use App\Support\Kho\SoCai;
 use App\Support\Kho\VanDonKho;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /** Kiểm lớp dữ liệu chung app/Support/Kho: các điều bắt buộc trong SPEC.md (mục "Invariants"). */
@@ -146,15 +148,19 @@ class KhoTest extends TestCase
         }
     }
 
-    public function test_khong_co_doi_tuong_php_trong_session(): void
+    /** Kho có thể nằm ở bảng ops_warehouse_states (khi đã migrate) hoặc ở session (khi chưa): kiểm cả hai. */
+    public function test_kho_luu_khong_co_doi_tuong_php(): void
     {
         PhienIn::xacNhan('2711-P1');
         HoanHang::kiem(['K0015'], [['sp' => 'u50', 'dat' => 1]]);
         VanDonKho::luuMaDan('SPXVN0000201M', '2711-P1');
 
-        $this->assertNotNull(KhoTam::tatCa());
-        $dongCuoi = session(KhoTam::KHOA);
-        array_walk_recursive($dongCuoi, fn (mixed $v) => $this->assertFalse(is_object($v)));
-        $this->assertSame($dongCuoi, json_decode(json_encode($dongCuoi), true));
+        $kho = Schema::hasTable('ops_warehouse_states')
+            ? OpsWarehouseState::query()->find(KhoTam::KHOA)?->payload
+            : session(KhoTam::KHOA);
+
+        $this->assertIsArray($kho);
+        array_walk_recursive($kho, fn (mixed $v) => $this->assertFalse(is_object($v)));
+        $this->assertSame($kho, json_decode(json_encode($kho), true));
     }
 }
