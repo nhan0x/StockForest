@@ -35,6 +35,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\On;
 use UnitEnum;
@@ -85,10 +86,26 @@ class PhienInDon extends Page implements HasTable
         'Đơn ngoài sàn' => 'Đơn ngoài sàn',
     ];
 
-    /** Lấy (hoặc tự khởi tạo) bản ghi trạng thái phiên in đơn của ngày hiện tại từ DB `ops_print_day_states`. */
-    private static function trangThaiNgay(): OpsPrintDayState
+    /**
+     * Lấy (hoặc tự khởi tạo) bản ghi trạng thái phiên in đơn của ngày hiện tại từ DB `ops_print_day_states`.
+     * Truyền `$ngay` (Y-m-d) của ngày đã qua để đọc dữ liệu ngày đó; ngày cũ chưa có bản ghi thì trả bản rỗng, không lưu.
+     */
+    private static function trangThaiNgay(?string $ngay = null): OpsPrintDayState
     {
         $homNay = now()->toDateString();
+
+        if ($ngay !== null && $ngay !== $homNay) {
+            return OpsPrintDayState::query()->where('business_date', $ngay)->first()
+                ?? new OpsPrintDayState([
+                    'business_date' => $ngay,
+                    'current_session_no' => 1,
+                    'is_new_day_reset' => true,
+                    'draft_manual_entries' => [],
+                    'pending_extra_items' => [],
+                    'submitted_sessions' => [],
+                    'confirmed_export_slip' => null,
+                ]);
+        }
 
         $hienTai = OpsPrintDayState::query()->where('business_date', $homNay)->first();
         if ($hienTai !== null) {
@@ -150,18 +167,30 @@ class PhienInDon extends Page implements HasTable
         return now('Asia/Ho_Chi_Minh')->format('dm').'-P'.self::soPhienHienTai();
     }
 
-    /** @return list<array<string, mixed>> */
-    public static function lichSuPhien(): array
+    /** Ngày có phiên bot in đơn gửi hoặc phần nhập tay chưa nộp. Hôm nay luôn coi là có. `$ngay` dạng Y-m-d. */
+    public static function coDuLieuNgay(string $ngay): bool
     {
-        $ds = self::trangThaiNgay()->submitted_sessions;
+        if ($ngay === now()->toDateString()) {
+            return true;
+        }
+
+        $state = self::trangThaiNgay($ngay);
+
+        return ! empty($state->submitted_sessions) || ! empty($state->draft_manual_entries);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public static function lichSuPhien(?string $ngay = null): array
+    {
+        $ds = self::trangThaiNgay($ngay)->submitted_sessions;
 
         return is_array($ds) ? $ds : [];
     }
 
     /** Phiếu xuất đã xác nhận (đọc từ DB `ops_print_day_states`), null nếu chưa xác nhận. */
-    public static function phieuXuat(): ?array
+    public static function phieuXuat(?string $ngay = null): ?array
     {
-        $phieu = self::trangThaiNgay()->confirmed_export_slip;
+        $phieu = self::trangThaiNgay($ngay)->confirmed_export_slip;
 
         return is_array($phieu) ? $phieu : null;
     }
@@ -296,9 +325,9 @@ class PhienInDon extends Page implements HasTable
     }
 
     /** Số phiên đã nộp đang gắn cờ "Cần kiểm tra quà" (chỉ tính phiên có đơn cụ thể nghi thiếu quà theo rule). */
-    public static function soPhienChoKiemQua(): int
+    public static function soPhienChoKiemQua(?string $ngay = null): int
     {
-        return collect(self::lichSuPhien())
+        return collect(self::lichSuPhien($ngay))
             ->filter(fn (array $p): bool => ($p['kiem_tra_qua']['trang_thai'] ?? null) === 'cho_kiem_tra'
                 && ! empty($p['kiem_tra_qua']['don_nghi_thieu'] ?? []))
             ->count();
@@ -325,11 +354,11 @@ class PhienInDon extends Page implements HasTable
     }
 
     /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (chỉ của phiên đang mở). */
-    public static function dongPhieuPhienHienTai(): array
+    public static function dongPhieuPhienHienTai(?string $ngay = null): array
     {
-        $state = self::trangThaiNgay();
+        $state = self::trangThaiNgay($ngay);
         $soPhien = max(1, (int) $state->current_session_no);
-        $maPhien = now('Asia/Ho_Chi_Minh')->format('dm').'-P'.$soPhien;
+        $maPhien = self::tienToMaPhien($state).'-P'.$soPhien;
         $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
 
@@ -362,11 +391,11 @@ class PhienInDon extends Page implements HasTable
     }
 
     /** @return array<string, array<string, mixed>> Thông tin phiếu của phiên đang mở. */
-    public static function thongTinPhieuPhienHienTai(): array
+    public static function thongTinPhieuPhienHienTai(?string $ngay = null): array
     {
-        $state = self::trangThaiNgay();
+        $state = self::trangThaiNgay($ngay);
         $soPhien = max(1, (int) $state->current_session_no);
-        $maPhien = now('Asia/Ho_Chi_Minh')->format('dm').'-P'.$soPhien;
+        $maPhien = self::tienToMaPhien($state).'-P'.$soPhien;
         $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
 
@@ -517,18 +546,28 @@ class PhienInDon extends Page implements HasTable
         $state->update(['draft_manual_entries' => $nhapTay]);
     }
 
-    /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (gộp các phiên trong ngày). */
-    public static function duLieuSkill(): array
+    /** "ddmm" của ngày làm việc trong bản ghi, dùng làm tiền tố mã phiên. */
+    private static function tienToMaPhien(OpsPrintDayState $state): string
+    {
+        $ngay = (string) $state->business_date;
+
+        return $ngay !== '' && $ngay !== now()->toDateString()
+            ? Carbon::parse($ngay)->format('dm')
+            : now('Asia/Ho_Chi_Minh')->format('dm');
+    }
+
+    /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (gộp các phiên bot in đơn gửi và nhập tay trong ngày). */
+    public static function duLieuSkill(?string $ngay = null): array
     {
         $tongHop = [];
 
-        foreach (self::lichSuPhien() as $phienCu) {
+        foreach (self::lichSuPhien($ngay) as $phienCu) {
             foreach ($phienCu['dong_phieu'] ?? [] as $ma => $dong) {
                 $tongHop[$ma] = $dong;
             }
         }
 
-        foreach (self::dongPhieuPhienHienTai() as $ma => $dong) {
+        foreach (self::dongPhieuPhienHienTai($ngay) as $ma => $dong) {
             $tongHop[$ma] = $dong;
         }
 
@@ -536,17 +575,17 @@ class PhienInDon extends Page implements HasTable
     }
 
     /** @return array<string, array<string, mixed>> Thông tin tất cả phiếu trong ngày (đã nộp + phiên hiện tại). */
-    public static function thongTinPhieuSkill(): array
+    public static function thongTinPhieuSkill(?string $ngay = null): array
     {
         $tongHop = [];
 
-        foreach (self::lichSuPhien() as $phienCu) {
+        foreach (self::lichSuPhien($ngay) as $phienCu) {
             foreach ($phienCu['phieu'] ?? [] as $ma => $phieu) {
                 $tongHop[$ma] = $phieu;
             }
         }
 
-        foreach (self::thongTinPhieuPhienHienTai() as $ma => $phieu) {
+        foreach (self::thongTinPhieuPhienHienTai($ngay) as $ma => $phieu) {
             $tongHop[$ma] = $phieu;
         }
 
@@ -595,8 +634,8 @@ class PhienInDon extends Page implements HasTable
         $nhapTayHienTai = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
 
         $nguon = match (true) {
-            $soPhien === 1 && ! self::daNhapTay() && ! $daResetNgayMoi => 'Skill gửi',
-            $soPhien === 1 && ! $daResetNgayMoi && count($nhapTayHienTai) < 2 => 'Skill + Ghi tay',
+            $soPhien === 1 && ! self::daNhapTay() && ! $daResetNgayMoi => 'Bot in đơn gửi',
+            $soPhien === 1 && ! $daResetNgayMoi && count($nhapTayHienTai) < 2 => 'Bot in đơn + Ghi tay',
             default => 'Ghi thủ công',
         };
 
@@ -836,7 +875,7 @@ class PhienInDon extends Page implements HasTable
                     return 'Chưa có dữ liệu · Nhấp chuột trực tiếp vào bảng Thống kê bên dưới để ghi thủ công';
                 }
 
-                $nguon = self::daNhapTay() ? 'Ghi thủ công' : 'Skill gửi';
+                $nguon = self::daNhapTay() ? 'Ghi thủ công' : 'Bot in đơn gửi';
 
                 return "{$nguon} · {$soDon} đơn · {$soSanPham} sản phẩm";
             })

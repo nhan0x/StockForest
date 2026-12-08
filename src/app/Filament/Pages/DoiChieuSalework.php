@@ -35,7 +35,7 @@ use Throwable;
 use UnitEnum;
 
 /**
- * Đối chiếu dữ liệu skill hoặc nhập tay với file Excel xuất từ Salework.
+ * Đối chiếu dữ liệu bot in đơn hoặc nhập tay với file Excel xuất từ Salework, theo ngày chọn (7 ngày gần nhất).
  */
 class DoiChieuSalework extends Page implements HasTable
 {
@@ -58,13 +58,26 @@ class DoiChieuSalework extends Page implements HasTable
         return $out;
     }
 
+    /** Đổi khoá "d/m" của ô chọn ngày sang "Y-m-d" (tìm trong 7 ngày gần nhất, nên qua năm mới vẫn đúng năm). */
+    public static function ngayIso(string $dm): string
+    {
+        for ($i = 0; $i < 7; $i++) {
+            $d = now('Asia/Ho_Chi_Minh')->subDays($i);
+            if ($d->format('d/m') === $dm) {
+                return $d->toDateString();
+            }
+        }
+
+        return now('Asia/Ho_Chi_Minh')->toDateString();
+    }
+
     private const KHOA = 'doi_chieu';
 
     public const KHOP = 'Khớp';
 
     public const LECH_SO_LUONG = 'Lệch số lượng';
 
-    public const SKILL_THIEU = 'Skill gửi thiếu';
+    public const SKILL_THIEU = 'Bot in đơn gửi thiếu';
 
     public const KHONG_CO_TRONG_EXCEL = 'Không có trong Excel';
 
@@ -84,7 +97,7 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function getSubheading(): string
     {
-        return 'So sánh dữ liệu skill hoặc nhập tay với Excel Salework · ghi lý do các phiếu lệch · Admin chốt ngày';
+        return 'So sánh dữ liệu bot in đơn hoặc nhập tay với Excel Salework · ghi lý do các phiếu lệch · Admin chốt ngày';
     }
 
     /** @var array<string, mixed>|null */
@@ -97,12 +110,15 @@ class DoiChieuSalework extends Page implements HasTable
 
     // ---------------------------------------------------------------- trạng thái
 
-    /** File Excel đã đọc cho ngày đối chiếu (đọc từ bảng `ops_reconciliations`), null nếu chưa nạp. */
-    public static function daNap(): ?array
+    /**
+     * File Excel đã đọc cho ngày đối chiếu (đọc từ bảng `ops_reconciliations`), null nếu chưa nạp.
+     * `$ngay` dạng "d/m" như ô chọn ngày; bỏ trống là hôm nay.
+     */
+    public static function daNap(?string $ngay = null): ?array
     {
         try {
             if (DbSchema::hasTable('ops_reconciliations')) {
-                $row = OpsReconciliation::query()->where('business_date', self::ngayHienTai())->first();
+                $row = OpsReconciliation::query()->where('business_date', $ngay ?? self::ngayHienTai())->first();
 
                 if ($row === null) {
                     return null;
@@ -129,9 +145,9 @@ class DoiChieuSalework extends Page implements HasTable
      *
      * @return array<string, array{so_luong: int, phieu: list<string>}>
      */
-    public static function chuaGhep(): array
+    public static function chuaGhep(?string $ngay = null): array
     {
-        return self::daNap()['chua_ghep'] ?? [];
+        return self::daNap($ngay)['chua_ghep'] ?? [];
     }
 
     /** "MÃ: số lượng (phiếu …)" cho từng mã chưa ghép, ngăn bằng " · ". */
@@ -142,9 +158,9 @@ class DoiChieuSalework extends Page implements HasTable
             ->implode(' · ');
     }
 
-    public static function daChot(): bool
+    public static function daChot(?string $ngay = null): bool
     {
-        return (bool) (self::daNap()['da_chot'] ?? false);
+        return (bool) (self::daNap($ngay)['da_chot'] ?? false);
     }
 
     /** Mở khoá trạng thái chốt khi chuyển sang ngày mới. */
@@ -162,13 +178,13 @@ class DoiChieuSalework extends Page implements HasTable
     }
 
     /** Số sản phẩm lệch mà chưa ghi lý do. */
-    public static function soPhieuChuaXuLy(): int
+    public static function soPhieuChuaXuLy(?string $ngay = null): int
     {
-        if (self::daNap() === null) {
+        if (self::daNap($ngay) === null) {
             return 0;
         }
 
-        return self::sanPhamCanXem()
+        return self::sanPhamCanXem($ngay)
             ->filter(fn (array $r): bool => self::canLyDoSanPham($r) && $r['ly_do'] === null)
             ->count();
     }
@@ -178,13 +194,14 @@ class DoiChieuSalework extends Page implements HasTable
         return $r['chenh'] !== 0;
     }
 
-    /** Hợp của phiếu skill gửi và phiếu trong file Excel, ghép theo mã phiếu. */
-    public static function phieu(): Collection
+    /** Hợp của phiếu bot in đơn gửi (kể cả nhập tay) và phiếu trong file Excel, ghép theo mã phiếu. */
+    public static function phieu(?string $ngay = null): Collection
     {
-        $daNap = self::daNap();
-        $skill = PhienInDon::duLieuSkill();
+        $daNap = self::daNap($ngay);
+        $ngayIso = $ngay === null ? null : self::ngayIso($ngay);
+        $skill = PhienInDon::duLieuSkill($ngayIso);
         $excel = $daNap['excel'] ?? [];
-        $thongTin = PhienInDon::thongTinPhieuSkill();
+        $thongTin = PhienInDon::thongTinPhieuSkill($ngayIso);
 
         return collect(array_keys($skill + $excel))->mapWithKeys(function (string $ma) use ($daNap, $skill, $excel, $thongTin): array {
             $s = $skill[$ma] ?? null;
@@ -225,20 +242,20 @@ class DoiChieuSalework extends Page implements HasTable
     }
 
     /** Hàng ngoài file đã khai khi xác nhận phiếu xuất, gộp theo tên sản phẩm. */
-    private static function ngoaiFile(): Collection
+    private static function ngoaiFile(?string $ngay = null): Collection
     {
-        return collect(PhienInDon::phieuXuat()['ngoai_file'] ?? [])
+        return collect(PhienInDon::phieuXuat($ngay === null ? null : self::ngayIso($ngay))['ngoai_file'] ?? [])
             ->groupBy('san_pham')
             ->map(fn (Collection $nhom): int => $nhom->sum('so_luong'));
     }
 
     /** So theo sản phẩm (gộp cả ngày), kèm số theo kênh và lý do đã ghi. Tổng xuất chỉ có số sau khi phiếu xuất được xác nhận. */
-    public static function theoSanPham(): Collection
+    public static function theoSanPham(?string $ngay = null): Collection
     {
-        $phieu = self::phieu();
-        $ngoaiFile = self::ngoaiFile();
-        $daXacNhan = PhienInDon::phieuXuat() !== null;
-        $lyDo = self::daNap()['ly_do'] ?? [];
+        $phieu = self::phieu($ngay);
+        $ngoaiFile = self::ngoaiFile($ngay);
+        $daXacNhan = self::daXacNhanXuat($ngay);
+        $lyDo = self::daNap($ngay)['ly_do'] ?? [];
 
         return collect(DuLieuMau::sanPham())
             ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $daXacNhan, $lyDo): array {
@@ -272,15 +289,15 @@ class DoiChieuSalework extends Page implements HasTable
             ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0);
     }
 
-    private static function daXacNhanXuat(): bool
+    private static function daXacNhanXuat(?string $ngay = null): bool
     {
-        return PhienInDon::phieuXuat() !== null;
+        return PhienInDon::phieuXuat($ngay === null ? null : self::ngayIso($ngay)) !== null;
     }
 
     /** Chỉ hiện dòng đáng chú ý: có chênh, hoặc có hàng ngoài file. */
-    public static function sanPhamCanXem(): Collection
+    public static function sanPhamCanXem(?string $ngay = null): Collection
     {
-        return self::theoSanPham()
+        return self::theoSanPham($ngay)
             ->filter(fn (array $r): bool => $r['chenh'] !== 0 || $r['ngoai_file'] > 0);
     }
 
@@ -289,9 +306,23 @@ class DoiChieuSalework extends Page implements HasTable
         return $so > 0 ? "+{$so}" : (string) $so;
     }
 
+    /** Ngày đang chọn trên ô "Ngày đối chiếu", dạng "d/m". */
+    private function ngayChon(): string
+    {
+        $ngay = $this->data['ngay'] ?? null;
+
+        return is_string($ngay) && array_key_exists($ngay, self::danhSachNgayChon()) ? $ngay : self::ngayHienTai();
+    }
+
+    private function dangXemHomNay(): bool
+    {
+        return $this->ngayChon() === self::ngayHienTai();
+    }
+
+    /** Ngày đang chọn có phiên bot in đơn gửi hoặc nhập tay để so. */
     private function dangXemNgayCoDuLieu(): bool
     {
-        return ($this->data['ngay'] ?? null) === self::ngayHienTai();
+        return PhienInDon::coDuLieuNgay(self::ngayIso($this->ngayChon()));
     }
 
     // ---------------------------------------------------------------- menu
@@ -340,7 +371,9 @@ class DoiChieuSalework extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $daSo = fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() !== null;
+        $n = fn (): string => $this->ngayChon();
+        $iso = fn (): string => self::ngayIso($this->ngayChon());
+        $daSo = fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap($n()) !== null;
 
         return $schema->components([
             Section::make()
@@ -355,15 +388,20 @@ class DoiChieuSalework extends Page implements HasTable
                         ]),
                 ]),
 
-            Callout::make('Ngày này chưa có dữ liệu skill hoặc nhập tay')
+            Callout::make(fn (): string => 'Ngày '.$n().' chưa có dữ liệu bot in đơn hoặc nhập tay')
                 ->warning()
                 ->visible(fn (): bool => ! $this->dangXemNgayCoDuLieu()),
 
+            Callout::make(fn (): string => 'Đang đối chiếu ngày cũ '.$n())
+                ->description('Số bot in đơn / nhập tay lấy theo các phiên đã gửi trong ngày đó. Tải file Excel Salework xuất cho đúng ngày này.')
+                ->info()
+                ->visible(fn (): bool => ! $this->dangXemHomNay() && $this->dangXemNgayCoDuLieu() && ! self::daChot($n())),
+
             Callout::make('Chưa có file để so')
                 ->info()
-                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap() === null),
+                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap($n()) === null),
 
-            Callout::make(fn (): string => 'Còn '.PhienInDon::soPhienChoKiemQua().' phiên đang gắn cờ "Cần kiểm tra quà"')
+            Callout::make(fn (): string => 'Còn '.PhienInDon::soPhienChoKiemQua($iso()).' phiên đang gắn cờ "Cần kiểm tra quà"')
                 ->description('Mở lại Phiên in đơn để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
                 ->warning()
                 ->actions([
@@ -371,29 +409,29 @@ class DoiChieuSalework extends Page implements HasTable
                         ->label('Mở Phiên in đơn')
                         ->url(url('/admin/phien-in-don')),
                 ])
-                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && ! self::daChot() && PhienInDon::soPhienChoKiemQua() > 0),
+                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && ! self::daChot($n()) && PhienInDon::soPhienChoKiemQua($iso()) > 0),
 
-            Callout::make(fn (): string => count(self::chuaGhep()).' mã sản phẩm trong file chưa ghép, không được đưa vào so sánh')
-                ->description(fn (): string => self::moTaChuaGhep(self::chuaGhep()).'. Ghép mã Salework cho sản phẩm rồi so lại file, hoặc bỏ qua nếu đó là hàng không theo dõi.')
+            Callout::make(fn (): string => count(self::chuaGhep($n())).' mã sản phẩm trong file chưa ghép, không được đưa vào so sánh')
+                ->description(fn (): string => self::moTaChuaGhep(self::chuaGhep($n())).'. Ghép mã Salework cho sản phẩm rồi so lại file, hoặc bỏ qua nếu đó là hàng không theo dõi.')
                 ->warning()
                 ->actions([
                     Action::make('ghepMaSalework')
                         ->label('Mở Sản phẩm và combo')
                         ->url(url('/admin/san-pham')),
                 ])
-                ->visible(fn (): bool => $daSo() && self::chuaGhep() !== []),
+                ->visible(fn (): bool => $daSo() && self::chuaGhep($n()) !== []),
 
-            Callout::make(function (): string {
-                $con = self::soPhieuChuaXuLy();
+            Callout::make(function () use ($n): string {
+                $con = self::soPhieuChuaXuLy($n());
 
                 return $con > 0 ? "Còn {$con} sản phẩm lệch cần ghi lý do" : 'Không còn sản phẩm thiếu lý do';
             })
-                ->color(fn (): string => self::soPhieuChuaXuLy() > 0 ? 'danger' : 'success')
-                ->visible(fn (): bool => $daSo() && ! self::daChot()),
+                ->color(fn (): string => self::soPhieuChuaXuLy($n()) > 0 ? 'danger' : 'success')
+                ->visible(fn (): bool => $daSo() && ! self::daChot($n())),
 
-            Callout::make('Ngày '.self::ngayHienTai().' đã chốt')
+            Callout::make(fn (): string => 'Ngày '.$n().' đã chốt')
                 ->success()
-                ->visible(fn (): bool => $daSo() && self::daChot()),
+                ->visible(fn (): bool => $daSo() && self::daChot($n())),
 
             EmbeddedTable::make()->visible($daSo),
         ]);
@@ -404,27 +442,27 @@ class DoiChieuSalework extends Page implements HasTable
         return $table
             ->heading('Sản phẩm bị chênh')
             ->description(function (): string {
-                $daNap = self::daNap();
+                $daNap = self::daNap($this->ngayChon());
                 if ($daNap === null) {
                     return '';
                 }
-                $tatCa = self::theoSanPham();
+                $tatCa = self::theoSanPham($this->ngayChon());
                 $khop = $tatCa->where('chenh', 0)->count();
 
                 return "{$daNap['ten_file']} · khớp {$khop}/{$tatCa->count()} sản phẩm";
             })
-            ->records(fn (): array => $this->dangXemNgayCoDuLieu() && self::daNap() !== null ? self::sanPhamCanXem()->all() : [])
+            ->records(fn (): array => $this->dangXemNgayCoDuLieu() && self::daNap($this->ngayChon()) !== null ? self::sanPhamCanXem($this->ngayChon())->all() : [])
             ->columns([
                 TextColumn::make('san_pham')->label('Sản phẩm')->weight('medium'),
-                TextColumn::make('skill')->label('Skill / nhập tay')->alignEnd(),
+                TextColumn::make('skill')->label('Bot in đơn / nhập tay')->alignEnd(),
                 TextColumn::make('excel')->label('File Excel')->alignEnd(),
                 TextColumn::make('chenh')->label('Chênh')->badge()->alignEnd()
                     ->formatStateUsing(fn (int $state): string => self::dauSo($state))
                     ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
                 TextColumn::make('ngoai_file')->label('Ngoài file')->alignEnd()
-                    ->visible(fn (): bool => self::daXacNhanXuat()),
+                    ->visible(fn (): bool => self::daXacNhanXuat($this->ngayChon())),
                 TextColumn::make('tong_xuat')->label('Tổng xuất')->alignEnd()
-                    ->visible(fn (): bool => self::daXacNhanXuat()),
+                    ->visible(fn (): bool => self::daXacNhanXuat($this->ngayChon())),
                 TextColumn::make('ly_do')->label('Lý do')->wrap()
                     ->placeholder(fn (array $record): string => self::canLyDoSanPham($record) ? 'Chưa ghi' : '—')
                     ->color(fn (array $record): ?string => self::canLyDoSanPham($record) && $record['ly_do'] === null ? 'danger' : null),
@@ -442,7 +480,7 @@ class DoiChieuSalework extends Page implements HasTable
                     ->schema(fn (array $record): array => [
                         RepeatableEntry::make('theo_kenh')->hiddenLabel()
                             ->state(array_map(fn (array $k): array => $k + ['chenh' => self::dauSo($k['skill'] - $k['excel'])], $record['theo_kenh']))
-                            ->table([CotXem::make('Kênh'), CotXem::make('Skill / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')])
+                            ->table([CotXem::make('Kênh'), CotXem::make('Bot in đơn / nhập tay'), CotXem::make('File Excel'), CotXem::make('Chênh')])
                             ->schema([
                                 TextEntry::make('kenh'),
                                 TextEntry::make('skill'),
@@ -455,12 +493,12 @@ class DoiChieuSalework extends Page implements HasTable
                 Action::make('ghiLyDo')
                     ->label(fn (array $record): string => $record['ly_do'] === null ? 'Ghi lý do' : 'Sửa lý do')
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->visible(fn (array $record): bool => self::canLyDoSanPham($record) && ! self::daChot())
+                    ->visible(fn (array $record): bool => self::canLyDoSanPham($record) && ! self::daChot($this->ngayChon()))
                     ->modalHeading(fn (array $record): string => $record['san_pham'].' · chênh '.self::dauSo($record['chenh']))
                     ->schema([
                         Select::make('loai')->label('Lý do')->required()->native(false)->options([
-                            'Skill đọc sai số lượng' => 'Skill đọc sai số lượng',
-                            'Skill bỏ sót phiên' => 'Skill bỏ sót phiên',
+                            'Bot in đơn đọc sai số lượng' => 'Bot in đơn đọc sai số lượng',
+                            'Bot in đơn bỏ sót phiên' => 'Bot in đơn bỏ sót phiên',
                             'File Excel lọc thiếu phiếu' => 'File Excel lọc thiếu phiếu',
                             'Phiếu bị huỷ' => 'Phiếu bị huỷ',
                             'Đơn tặng / bù hàng' => 'Đơn tặng / bù hàng',
@@ -470,14 +508,14 @@ class DoiChieuSalework extends Page implements HasTable
                     ])
                     ->action(function (array $data, array $record): void {
                         $lyDo = $data['loai'].(filled($data['ghi_chu'] ?? null) ? " ({$data['ghi_chu']})" : '');
-                        $row = OpsReconciliation::query()->where('business_date', self::ngayHienTai())->first();
-                        if ($row !== null) {
+                        $row = OpsReconciliation::query()->where('business_date', $this->ngayChon())->first();
+                        if ($row !== null && ! $row->is_closed) {
                             $reasons = is_array($row->discrepancy_reasons) ? $row->discrepancy_reasons : [];
                             $cu = (string) ($reasons[$record['khoa']] ?? 'Chưa có');
                             $reasons[$record['khoa']] = $lyDo;
                             $row->update(['discrepancy_reasons' => $reasons]);
 
-                            LichSuSua::ghi('Thống kê ngày', "Đối chiếu · {$record['san_pham']}", 'Lý do chênh lệch', $cu, $lyDo, $lyDo);
+                            LichSuSua::ghi('Thống kê ngày', "Đối chiếu {$this->ngayChon()} · {$record['san_pham']}", 'Lý do chênh lệch', $cu, $lyDo, $lyDo);
                         }
                         $this->flushCachedTableRecords();
                         $this->dispatch('refresh-sidebar');
@@ -492,9 +530,24 @@ class DoiChieuSalework extends Page implements HasTable
     public function soSanh(): void
     {
         $data = $this->form->getState();
+        $ngay = is_string($data['ngay'] ?? null) && array_key_exists($data['ngay'], self::danhSachNgayChon())
+            ? $data['ngay']
+            : self::ngayHienTai();
 
-        if (($data['ngay'] ?? null) !== self::ngayHienTai()) {
-            Notification::make()->title('Ngày này chưa có dữ liệu skill gửi để so')->warning()->send();
+        if (! PhienInDon::coDuLieuNgay(self::ngayIso($ngay))) {
+            $data['file']->delete();
+            Notification::make()->title("Ngày {$ngay} chưa có dữ liệu bot in đơn hoặc nhập tay để so")->warning()->send();
+
+            return;
+        }
+
+        if ($ngay !== self::ngayHienTai() && self::daChot($ngay)) {
+            $data['file']->delete();
+            Notification::make()
+                ->title("Ngày {$ngay} đã chốt")
+                ->body('Muốn so lại thì bấm "Xoá file đối chiếu" của ngày này trước, rồi tải file mới.')
+                ->warning()
+                ->send();
 
             return;
         }
@@ -521,7 +574,7 @@ class DoiChieuSalework extends Page implements HasTable
 
         // Nạp file mới thì lý do cũ và trạng thái chốt không còn giá trị.
         OpsReconciliation::query()->updateOrCreate(
-            ['business_date' => self::ngayHienTai()],
+            ['business_date' => $ngay],
             [
                 'file_name' => $tenFile,
                 'excel_slips' => $excel,
@@ -534,7 +587,7 @@ class DoiChieuSalework extends Page implements HasTable
             ]
         );
 
-        $this->form->fill(['ngay' => $data['ngay']]);
+        $this->form->fill(['ngay' => $ngay]);
         $this->flushCachedTableRecords();
         $this->dispatch('refresh-sidebar');
 
@@ -562,30 +615,34 @@ class DoiChieuSalework extends Page implements HasTable
                 ->label('Xoá file đối chiếu')
                 ->iconButton()
                 ->icon(Heroicon::OutlinedArrowPath)
-                ->tooltip('Xoá file đối chiếu đã nạp')
+                ->tooltip(fn (): string => 'Xoá file đối chiếu đã nạp của ngày '.$this->ngayChon())
                 ->color('gray')
                 ->requiresConfirmation()
+                ->modalHeading(fn (): string => 'Xoá file đối chiếu ngày '.$this->ngayChon().'?')
                 ->action(function (): void {
-                    OpsReconciliation::query()->where('business_date', self::ngayHienTai())->delete();
-                    $this->form->fill(['ngay' => self::ngayHienTai()]);
+                    $ngay = $this->ngayChon();
+                    OpsReconciliation::query()->where('business_date', $ngay)->delete();
+                    $this->form->fill(['ngay' => $ngay]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');
                 }),
             Action::make('chotNgay')
-                ->label('Duyệt đối chiếu và chốt ngày')
                 ->icon(Heroicon::OutlinedLockClosed)
-                ->visible(fn (): bool => VaiTro::laAdmin() && $this->dangXemNgayCoDuLieu() && ! self::daChot())
-                ->disabled(fn (): bool => self::daNap() === null)
-                ->tooltip(fn (): ?string => self::daNap() === null ? 'Nạp file Excel và so sánh trước' : null)
+                ->label(fn (): string => $this->dangXemHomNay() ? 'Duyệt đối chiếu và chốt ngày' : 'Duyệt đối chiếu và chốt ngày '.$this->ngayChon())
+                ->visible(fn (): bool => VaiTro::laAdmin() && $this->dangXemNgayCoDuLieu() && ! self::daChot($this->ngayChon()))
+                ->disabled(fn (): bool => self::daNap($this->ngayChon()) === null)
+                ->tooltip(fn (): ?string => self::daNap($this->ngayChon()) === null ? 'Nạp file Excel và so sánh trước' : null)
                 ->requiresConfirmation()
                 ->modalDescription(fn (): string => 'Sau khi chốt, sửa gì cũng phải ghi lý do.'
-                    .(self::chuaGhep() === [] ? '' : ' File còn '.count(self::chuaGhep()).' mã chưa ghép không được so: '.self::moTaChuaGhep(self::chuaGhep()).'.'))
+                    .(self::chuaGhep($this->ngayChon()) === [] ? '' : ' File còn '.count(self::chuaGhep($this->ngayChon())).' mã chưa ghép không được so: '.self::moTaChuaGhep(self::chuaGhep($this->ngayChon())).'.'))
                 ->action(function (): void {
-                    if (self::daNap() === null) {
+                    $ngay = $this->ngayChon();
+
+                    if (self::daNap($ngay) === null) {
                         return;
                     }
 
-                    if (($choQua = PhienInDon::soPhienChoKiemQua()) > 0) {
+                    if (($choQua = PhienInDon::soPhienChoKiemQua(self::ngayIso($ngay))) > 0) {
                         Notification::make()
                             ->title("Chưa chốt được: còn {$choQua} phiên đang gắn cờ \"Cần kiểm tra quà\"")
                             ->body('Mở Phiên in đơn → Lịch sử phiên để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
@@ -595,7 +652,7 @@ class DoiChieuSalework extends Page implements HasTable
                         return;
                     }
 
-                    $con = self::soPhieuChuaXuLy();
+                    $con = self::soPhieuChuaXuLy($ngay);
 
                     if ($con > 0) {
                         Notification::make()->title("Chưa chốt được: còn {$con} sản phẩm lệch chưa có lý do")->danger()->send();
@@ -604,18 +661,18 @@ class DoiChieuSalework extends Page implements HasTable
                     }
 
                     OpsReconciliation::query()
-                        ->where('business_date', self::ngayHienTai())
+                        ->where('business_date', $ngay)
                         ->update([
                             'is_closed' => true,
                             'closed_at' => now(),
                             'closed_by' => auth()->user()?->name ?: 'Admin',
                         ]);
 
-                    LichSuSua::ghi('Thống kê ngày', 'Đối chiếu '.self::ngayHienTai(), 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Admin duyệt đối chiếu và chốt ngày');
+                    LichSuSua::ghi('Thống kê ngày', 'Đối chiếu '.$ngay, 'Trạng thái', 'Chưa chốt', 'Đã chốt', 'Admin duyệt đối chiếu và chốt ngày');
 
                     $this->flushCachedTableRecords();
                     $this->dispatch('refresh-sidebar');
-                    Notification::make()->title('Đã chốt ngày '.self::ngayHienTai())->success()->send();
+                    Notification::make()->title('Đã chốt ngày '.$ngay)->success()->send();
                 }),
         ];
     }

@@ -45,7 +45,7 @@ class VanDonKho
 
     public const BI_LOAI = [self::HUY, self::IN_LOI];
 
-    public const NGUON = ['skill' => 'Skill gửi', 'dan' => 'Dán mã', 'khai_tay' => 'Khai tay'];
+    public const NGUON = ['skill' => 'Bot in đơn gửi', 'dan' => 'Dán mã', 'khai_tay' => 'Khai tay'];
 
     // ---------------------------------------------------------------- đọc
 

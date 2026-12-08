@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\DoiChieuSalework;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
+use App\Models\OpsPrintDayState;
 use App\Models\OpsReconciliation;
 use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
@@ -61,5 +62,70 @@ class DoiChieuSaleworkTest extends TestCase
 
         $man->callAction('chotNgay')->assertNotified('Đã chốt ngày '.DoiChieuSalework::ngayHienTai());
         $this->assertTrue(DoiChieuSalework::daChot());
+    }
+
+    public function test_doi_chieu_lai_ngay_hom_qua_voi_file_cua_ngay_do(): void
+    {
+        $homQua = now('Asia/Ho_Chi_Minh')->subDay();
+        $ngayChon = $homQua->format('d/m');
+
+        OpsPrintDayState::query()->create([
+            'business_date' => $homQua->toDateString(),
+            'current_session_no' => 2,
+            'is_new_day_reset' => true,
+            'draft_manual_entries' => [],
+            'pending_extra_items' => [],
+            'submitted_sessions' => [[
+                'ma' => $homQua->format('dm').'-P1',
+                'dong_phieu' => ['EXQ1' => ['u50' => 6], 'EXQ2' => ['u30' => 4]],
+                'phieu' => [
+                    'EXQ1' => ['kenh' => 'Shopee', 'so_don' => 3],
+                    'EXQ2' => ['kenh' => 'TikTok', 'so_don' => 2],
+                ],
+            ]],
+            'confirmed_export_slip' => null,
+        ]);
+
+        OpsReconciliation::query()->create([
+            'business_date' => $ngayChon,
+            'file_name' => 'xuat_nhap_hom_qua.xlsx',
+            'excel_slips' => [
+                'EXQ1' => ['kenh' => 'Shopee', 'so_don' => 3, 'dong' => ['u50' => 6]],
+                'EXQ2' => ['kenh' => 'TikTok', 'so_don' => 2, 'dong' => ['u30' => 1]],
+            ],
+            'discrepancy_reasons' => [],
+            'is_closed' => false,
+        ]);
+
+        // Hôm nay chưa nạp file nên số trên menu và trang Hôm nay không bị ngày cũ kéo theo.
+        $this->assertNull(DoiChieuSalework::daNap());
+        $this->assertSame(1, DoiChieuSalework::soPhieuChuaXuLy($ngayChon));
+
+        $man = Livewire::test(DoiChieuSalework::class)
+            ->set('data.ngay', $ngayChon)
+            ->assertSee('Đang đối chiếu ngày cũ '.$ngayChon)
+            ->assertSee('xuat_nhap_hom_qua.xlsx · khớp 1/2 sản phẩm')
+            ->assertSee('Bot in đơn / nhập tay');
+
+        $man->callTableAction('ghiLyDo', 'u30', ['loai' => 'Phiếu bị huỷ'])->assertHasNoTableActionErrors();
+        $this->assertSame(['u30' => 'Phiếu bị huỷ'], OpsReconciliation::query()->where('business_date', $ngayChon)->first()->discrepancy_reasons);
+
+        $man->callAction('chotNgay')->assertNotified('Đã chốt ngày '.$ngayChon);
+        $this->assertTrue(DoiChieuSalework::daChot($ngayChon));
+        $this->assertFalse(DoiChieuSalework::daChot());
+    }
+
+    public function test_ngay_cu_khong_co_phien_bot_thi_khong_so(): void
+    {
+        $ngay = now('Asia/Ho_Chi_Minh')->subDays(3);
+        $ngayChon = $ngay->format('d/m');
+
+        Livewire::test(DoiChieuSalework::class)
+            ->set('data.ngay', $ngayChon)
+            ->assertSee('Ngày '.$ngayChon.' chưa có dữ liệu bot in đơn hoặc nhập tay')
+            ->assertDontSee('Sản phẩm bị chênh');
+
+        // Xem ngày cũ không được tự tạo bản ghi phiên in đơn cho ngày đó.
+        $this->assertFalse(OpsPrintDayState::query()->where('business_date', $ngay->toDateString())->exists());
     }
 }
