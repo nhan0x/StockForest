@@ -608,23 +608,45 @@ class DoiChieuSalework extends Page implements HasTable
             ->send();
     }
 
+    /** Nội dung hộp xác nhận xoá: file nào, những gì mất theo, và có mở chốt ngày không. */
+    private function moTaXoaFile(): string
+    {
+        $ngay = $this->ngayChon();
+        $daNap = self::daNap($ngay);
+
+        if ($daNap === null) {
+            return '';
+        }
+
+        $file = $daNap['ten_file'].($daNap['luc'] !== '' ? ' (nạp lúc '.$daNap['luc'].')' : '');
+
+        return "Xoá file {$file} cùng kết quả so sánh và lý do lệch đã ghi."
+            .($daNap['da_chot'] ? " Ngày {$ngay} đang chốt, xoá file sẽ bỏ luôn trạng thái chốt." : '')
+            .' Không khôi phục được; muốn so lại thì tải file mới.';
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('lamLai')
-                ->label('Xoá file đối chiếu')
-                ->iconButton()
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->tooltip(fn (): string => 'Xoá file đối chiếu đã nạp của ngày '.$this->ngayChon())
-                ->color('gray')
+                ->label(fn (): string => $this->dangXemHomNay() ? 'Xoá file đối chiếu' : 'Xoá file đối chiếu ngày '.$this->ngayChon())
+                ->icon(Heroicon::OutlinedTrash)
+                ->color('danger')
+                ->outlined()
+                ->disabled(fn (): bool => self::daNap($this->ngayChon()) === null)
+                ->tooltip(fn (): ?string => self::daNap($this->ngayChon()) === null ? 'Ngày '.$this->ngayChon().' chưa có file để xoá' : null)
                 ->requiresConfirmation()
+                ->modalIcon(Heroicon::OutlinedTrash)
                 ->modalHeading(fn (): string => 'Xoá file đối chiếu ngày '.$this->ngayChon().'?')
+                ->modalDescription(fn (): string => $this->moTaXoaFile())
+                ->modalSubmitActionLabel('Xoá file')
                 ->action(function (): void {
                     $ngay = $this->ngayChon();
                     OpsReconciliation::query()->where('business_date', $ngay)->delete();
                     $this->form->fill(['ngay' => $ngay]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');
+                    Notification::make()->title('Đã xoá file đối chiếu ngày '.$ngay)->success()->send();
                 }),
             Action::make('chotNgay')
                 ->icon(Heroicon::OutlinedLockClosed)
