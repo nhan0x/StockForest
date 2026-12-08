@@ -6,6 +6,7 @@ use App\Filament\Pages\LichSuSua;
 use App\Filament\Pages\SanPhamVaCombo;
 use App\Filament\Widgets\BangCombo;
 use App\Models\User;
+use App\Modules\Catalog\Contracts\ProductCatalog;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Modules\Catalog\Infrastructure\Persistence\Combo\ComboRecord;
 use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
@@ -125,7 +126,7 @@ class CatalogDbPersistenceTest extends TestCase
         $this->assertArrayHasKey('u50', DuLieuMau::sanPham());
 
         ProductRecord::query()->create(['key' => 'coc', 'name' => 'Cốc tạo bọt', 'short_name' => 'CỐC', 'barcode' => '1231231522', 'salework_code' => 'YONEYA_COC_TAO_BOT', 'in_statistics' => false, 'deduct_stock' => true, 'is_active' => true]);
-        app(\App\Modules\Catalog\Contracts\ProductCatalog::class)->invalidateCache();
+        app(ProductCatalog::class)->invalidateCache();
 
         Livewire::test(SanPhamVaCombo::class)
             ->callAction(TestAction::make('xoa')->table('coc'), ['ly_do' => 'Hết bán'])

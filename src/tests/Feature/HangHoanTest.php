@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\HangHoan;
+use App\Support\Kho\DongHo;
 use App\Support\Kho\HoanHang;
 use App\Support\Kho\KhoTam;
 use App\Support\Kho\NguoiDung;
@@ -23,7 +24,11 @@ class HangHoanTest extends TestCase
 
     public function test_ba_tab_hien_du_lieu_mau(): void
     {
-        Livewire::test(HangHoan::class)->assertOk()->assertSee('Chưa bàn giao')->assertSee('8620000000001M');
+        // Tab đầu chỉ hiện mã in hôm nay (theo lịch thật), nên tự thêm một mã cho hôm nay thay vì dựa vào ngày mẫu 27/11.
+        $homNay = DongHo::homNay();
+        VanDonKho::themMa([VanDonKho::banGhiMoi('8620000000999M', $homNay, null, 'jt', 'TikTok', 'dan', $homNay.' 09:00')]);
+
+        Livewire::test(HangHoan::class)->assertOk()->assertSee('Chưa bàn giao')->assertSee('8620000000999M');
         Livewire::test(HangHoan::class)->set('tab', 'kien-ve')->assertSee('Kiểm hàng')->assertSee('XZ-90412');
         Livewire::test(HangHoan::class)->set('tab', 'ho-so')->assertSee('HS-004')->assertSee('Quá hạn');
     }

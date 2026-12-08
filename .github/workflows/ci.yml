@@ -1,0 +1,248 @@
+# CI: chạy trên máy của GitHub, không đụng tới VPS.
+# - Mỗi PR vào main và mỗi lần gộp vào main.
+# - Workflow "Deploy" gọi lại file này trước khi build và triển khai.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Tách theo sự kiện để lần chạy của Deploy không bị lần chạy của push/PR huỷ ngang.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PHP_VERSION: "8.4" # trùng với Dockerfile (php:8.4-fpm-alpine)
+
+jobs:
+  quality:
+    name: Kiểu code (Pint) và composer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, bcmath, intl, zip, pdo_sqlite
+          coverage: none
+
+      - name: Cache thư viện composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('src/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Kiểm tra composer.json
+        run: composer validate --no-check-publish
+
+      - name: Cài thư viện
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Kiểm tra kiểu code (Pint)
+        run: ./vendor/bin/pint --test
+
+      # Chỉ cảnh báo: lỗ hổng mới công bố của thư viện không nên chặn PR không liên quan.
+      - name: Kiểm tra lỗ hổng thư viện (chỉ cảnh báo)
+        continue-on-error: true
+        run: composer audit --no-dev --locked
+
+  tests-sqlite:
+    name: Test (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, bcmath, intl, zip, pdo_sqlite
+          coverage: none
+
+      - name: Cache thư viện composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('src/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Cài thư viện
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Chuẩn bị .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      # Cấu hình test (SQLite trong RAM) lấy từ phpunit.xml.
+      - name: Chạy toàn bộ test
+        run: php artisan test
+
+  tests-postgres:
+    name: Test (PostgreSQL 18 + Redis, giống máy chủ)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: stockforest_test
+          POSTGRES_USER: stockforest
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stockforest -d stockforest_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: src
+    # Biến môi trường thật thì phpunit.xml không ghi đè, nên test chạy trên Postgres và Redis.
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: stockforest_test
+      DB_USERNAME: stockforest
+      DB_PASSWORD: secret
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, bcmath, intl, zip, pdo_pgsql, redis
+          coverage: none
+
+      - name: Cache thư viện composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('src/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Cài thư viện
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Chuẩn bị .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: Chạy migration trên Postgres
+        run: php artisan migrate --force --no-interaction
+
+      - name: Chạy toàn bộ test trên Postgres + Redis
+        run: php artisan test
+
+  docker:
+    name: Build image và chạy thử cả cụm như trên VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [quality, tests-sqlite]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image production
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          # Đúng tên image mà compose.prod.yaml dùng.
+          tags: stockforest-app:current
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Kiểm tra phần mở rộng PHP trong image
+        run: |
+          mods="$(docker run --rm --entrypoint php stockforest-app:current -m)"
+          for m in pdo_pgsql pdo_sqlite redis intl "Zend OPcache"; do
+            echo "$mods" | grep -qix "$m" || { echo "::error::Image thiếu phần mở rộng PHP: $m"; exit 1; }
+          done
+          echo "Đủ phần mở rộng PHP"
+
+      - name: Tạo .env giả cho cụm thử
+        run: |
+          {
+            echo "APP_URL=http://127.0.0.1:8123"
+            echo "APP_PORT=8123"
+            echo "APP_KEY=base64:$(openssl rand -base64 32)"
+            echo "DB_PASSWORD=$(openssl rand -hex 16)"
+            echo "REDIS_PASSWORD=$(openssl rand -hex 16)"
+            echo "SF_ADMIN_NAME=Admin CI"
+            echo "SF_ADMIN_EMAIL=admin-ci@example.com"
+            echo "SF_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "SF_SKILL_API_TOKEN=$(openssl rand -hex 24)"
+          } > .env
+
+      - name: Kiểm tra file compose
+        run: |
+          docker compose -f compose.yaml config -q
+          docker compose -f compose.yaml -f compose.prod.yaml config -q
+
+      - name: Khởi động cụm 4 container (giống VPS)
+        run: docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
+
+      - name: Chờ web trả lời /health/ready
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8123/health/ready; then
+              echo
+              echo "Web sẵn sàng sau khoảng $((i * 3)) giây"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Web không sẵn sàng sau 120 giây"
+          exit 1
+
+      - name: Trang đăng nhập mở được
+        run: curl -fsS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8123/admin/login
+
+      - name: In log khi lỗi
+        if: failure()
+        run: |
+          docker compose -f compose.yaml -f compose.prod.yaml ps -a
+          docker compose -f compose.yaml -f compose.prod.yaml logs --tail=150
+
+      - name: Dọn cụm thử
+        if: always()
+        run: docker compose -f compose.yaml -f compose.prod.yaml down -v
