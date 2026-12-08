@@ -30,7 +30,7 @@ return [
             '**Xuất**: tự lấy từ tab Thống kê của Phiên in đơn, chỉ ghi tay hàng gửi kho Shopee, mẫu, hỏng',
             '**Tồn kho**: Số ban đầu − Xuất + Nhập',
         ],
-        'meo' => 'Admin đặt **số ban đầu** một lần (tồn đầu ngày, trước khi xuất), sau đó tồn tự cộng trừ.',
+        'meo' => 'Lần đầu: Admin bấm **Nhập từ sheet QUẢN KHO** ở tab Tồn kho (tải sheet dạng .xlsx) để lấy số ban đầu và lịch sử Nhập / XUẤT. Sau đó tồn tự cộng trừ.',
     ],
     'san-pham' => [
         'muc_dich' => 'Sản phẩm, combo, quà tặng.',

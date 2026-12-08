@@ -4,15 +4,18 @@ namespace App\Filament\Pages;
 
 use App\Support\Kho\LoiNghiepVu;
 use App\Support\Kho\NhapXuatTon as Kho;
+use App\Support\Kho\SheetQuanKho;
 use App\Support\VaiTro;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -20,6 +23,7 @@ use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -35,7 +39,9 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Url;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 /** Nhập · Xuất · Tồn kho: thay các tab "Nhập", "XUẤT", "Master" của sheet QUẢN KHO. */
@@ -178,7 +184,7 @@ class NhapXuatKho extends Page implements HasTable
                         ->badgeColor('gray'),
                     'ton' => Tab::make('Tồn kho (Master)')
                         ->icon(Heroicon::OutlinedCircleStack)
-                        ->badge(fn (): ?string => ($thieu = $this->dongTon()->where('co_ban_dau', false)->count()) > 0
+                        ->badge(fn (): ?string => ($thieu = $this->dongTon()->whereNull('tu_ngay')->count()) > 0
                             ? "{$thieu} chưa có số ban đầu" : null)
                         ->badgeColor('warning'),
                 ]),
@@ -186,7 +192,22 @@ class NhapXuatKho extends Page implements HasTable
             View::make('filament.nhap-xuat-ton.xuat-khac')
                 ->viewData(fn (): array => ['dong' => $this->dongXuatKhac()])
                 ->visible(fn (): bool => $this->tab === 'xuat'),
+            View::make('filament.nhap-xuat-ton.sheet-cu')
+                ->viewData(fn (): array => [
+                    'chieu' => $this->tab,
+                    'ngay' => $this->ngayIso(),
+                    'dong' => $this->dongSheetCu(),
+                ])
+                ->visible(fn (): bool => in_array($this->tab, ['nhap', 'xuat'], true) && $this->dongSheetCu()->isNotEmpty()),
         ]);
+    }
+
+    /** Dòng đã ghi ở sheet QUẢN KHO cũ trong ngày đang xem (tab Nhập hoặc XUẤT của sheet). */
+    private function dongSheetCu(): Collection
+    {
+        return $this->nho('sheet_'.$this->tab, fn (): Collection => in_array($this->tab, ['nhap', 'xuat'], true)
+            ? SheetQuanKho::lichSu($this->tab, $this->ngayIso())
+            : collect());
     }
 
     // ---------------------------------------------------------------- bảng
@@ -295,11 +316,13 @@ class NhapXuatKho extends Page implements HasTable
             ->heading(fn (): string => ($this->laHomNay() ? 'Tồn hiện tại' : 'Tồn cuối ngày').' · '.Carbon::parse($this->ngayIso())->format('d/m/Y'))
             ->description(function (): string {
                 $dong = $this->dongTon();
-                $thieu = $dong->where('co_ban_dau', false)->count();
+                $thieu = $dong->whereNull('tu_ngay')->count();
+                $sauNgay = $dong->where('co_ban_dau', false)->whereNotNull('tu_ngay')->count();
                 $am = $dong->filter(fn (array $r): bool => ($r['ton'] ?? 0) < 0)->count();
 
                 return 'Tồn = Số ban đầu − Xuất + Nhập. Xuất gồm đơn theo Phiên in đơn, quà · ngoài file và xuất khác.'
                     .($thieu > 0 ? " · {$thieu} sản phẩm chưa có số ban đầu" : '')
+                    .($sauNgay > 0 ? " · {$sauNgay} sản phẩm có số ban đầu tính từ sau ngày này, xem ngày cũ ở sheet hoặc mục Sheet QUẢN KHO cũ" : '')
                     .($am > 0 ? " · {$am} sản phẩm tồn âm, cần kiểm lại" : '');
             })
             ->records(function (?string $search): array {
@@ -352,6 +375,7 @@ class NhapXuatKho extends Page implements HasTable
         return [
             $this->ghiPhieuAction(Kho::NHAP),
             $this->ghiPhieuAction(Kho::XUAT),
+            $this->nhapSheetAction(),
             $this->datSoBanDauAction(),
         ];
     }
@@ -469,6 +493,94 @@ class NhapXuatKho extends Page implements HasTable
                 $this->lamMoi();
                 Notification::make()->title('Đã xoá dòng')->warning()->send();
             });
+    }
+
+    /** Đưa sheet QUẢN KHO vào web: số ban đầu từ tab Master, lịch sử tab Nhập / XUẤT, sản phẩm còn thiếu. */
+    private function nhapSheetAction(): Action
+    {
+        return Action::make('nhapSheet')
+            ->label('Nhập từ sheet QUẢN KHO')
+            ->icon(Heroicon::OutlinedArrowUpTray)
+            ->color('gray')
+            ->visible(fn (): bool => $this->tab === 'ton' && VaiTro::laAdmin())
+            ->modalHeading('Nhập từ sheet QUẢN KHO')
+            ->modalDescription('Trên Google Sheets mở file QUẢN KHO, bấm Tệp → Tải xuống → Microsoft Excel (.xlsx), rồi chọn file đó ở đây. '
+                .'Tồn ở tab Master thành số ban đầu; tab Nhập, XUẤT được chép vào web để tra cứu theo ngày. Nhập lại lần nữa thì thay bằng bản mới.')
+            ->modalWidth(Width::FiveExtraLarge)
+            ->modalSubmitActionLabel('Nhập vào web')
+            ->fillForm(fn (): array => ['tu_ngay' => Kho::homNay(), 'them_san_pham' => true])
+            ->schema([
+                FileUpload::make('file')->label('File .xlsx của sheet QUẢN KHO')
+                    ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+                    ->maxSize(20480)->storeFiles(false)->required()->live()
+                    ->validationMessages([
+                        'required' => 'Chọn file .xlsx tải từ sheet QUẢN KHO.',
+                        'mimetypes' => 'File này không phải Excel .xlsx. Trên Google Sheets chọn Tải xuống → Microsoft Excel (.xlsx).',
+                        'max' => 'File quá lớn (tối đa 20 MB).',
+                    ]),
+                Grid::make(['default' => 1, 'md' => 2])->schema([
+                    DatePicker::make('tu_ngay')->label('Số ban đầu tính từ đầu ngày')
+                        ->helperText('Thường là hôm nay, nếu sheet chưa ghi gì của hôm nay. Dòng trên sheet từ ngày này trở đi được trừ ngược ra.')
+                        ->required()->native(false)->displayFormat('d/m/Y')->maxDate(now())->closeOnDateSelection()->live(),
+                    Toggle::make('them_san_pham')->label('Thêm vào danh mục sản phẩm có trên Master mà web chưa có')
+                        ->helperText('Khớp theo barcode. Sản phẩm đã ngưng bán trong danh mục thì bỏ qua.')
+                        ->live(),
+                ]),
+                Text::make(fn (Get $get): HtmlString => $this->xemTruocSheet($get('file'), $get('tu_ngay'), (bool) $get('them_san_pham')))
+                    ->visible(fn (Get $get): bool => self::tepTam($get('file')) !== null),
+            ])
+            ->action(function (array $data, Action $action): void {
+                $tep = self::tepTam($data['file'] ?? null);
+
+                try {
+                    $kq = SheetQuanKho::nhap(
+                        SheetQuanKho::doc((string) $tep?->getRealPath()),
+                        $data['tu_ngay'] ?? null,
+                        (bool) ($data['them_san_pham'] ?? false),
+                        VaiTro::ten(),
+                    );
+                } catch (LoiNghiepVu $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+                    $action->halt();
+                } finally {
+                    $tep?->delete();
+                }
+
+                $this->ngay = $kq['tu_ngay'] === Kho::homNay() ? null : $kq['tu_ngay'];
+                $this->lamMoi();
+
+                Notification::make()
+                    ->title('Đã nhập sheet QUẢN KHO: số ban đầu cho '.$kq['da_dat'].' sản phẩm')
+                    ->body(new HtmlString(implode('<br>', array_filter([
+                        'Tính từ đầu ngày '.Kho::ngayNgan($kq['tu_ngay']).'.',
+                        $kq['da_them'] > 0 ? 'Đã thêm '.$kq['da_them'].' sản phẩm vào danh mục.' : null,
+                        'Đã chép '.self::so($kq['dong_nhap']).' dòng Nhập và '.self::so($kq['dong_xuat']).' dòng XUẤT để tra cứu theo ngày.',
+                    ]))))
+                    ->success()->persistent()->send();
+            });
+    }
+
+    /** @return TemporaryUploadedFile|null file vừa chọn (ô tải lên trả về một file hoặc mảng một file) */
+    private static function tepTam(mixed $trangThai): ?TemporaryUploadedFile
+    {
+        $tep = is_array($trangThai) ? (array_values($trangThai)[0] ?? null) : $trangThai;
+
+        return $tep instanceof TemporaryUploadedFile ? $tep : null;
+    }
+
+    /** Xem trước khi nhập: đọc file vừa chọn, tính số ban đầu, chưa lưu gì. */
+    private function xemTruocSheet(mixed $file, ?string $tuNgay, bool $themSanPham): HtmlString
+    {
+        $tep = self::tepTam($file);
+
+        try {
+            $duLieu = $this->nho('sheet_doc:'.$tep?->getFilename(), fn (): array => SheetQuanKho::doc((string) $tep?->getRealPath()));
+            $kh = SheetQuanKho::xemTruoc($duLieu, $tuNgay, $themSanPham);
+        } catch (LoiNghiepVu $e) {
+            return new HtmlString('<p style="color:var(--danger-600);font-size:.875rem">'.e($e->getMessage()).'</p>');
+        }
+
+        return new HtmlString(view('filament.nhap-xuat-ton.xem-truoc-sheet', ['kh' => $kh])->render());
     }
 
     private function datSoBanDauAction(): Action
