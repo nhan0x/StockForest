@@ -259,14 +259,23 @@ class VanDon extends Page implements HasTable
         return null;
     }
 
+    /** @var array<string, Collection> Số mã theo đơn vị cho từng mốc ngày, chỉ giữ trong một request. */
+    private array $demTheoNgay = [];
+
+    /** Số mã theo đơn vị vận chuyển của mốc ngày đang chọn. */
+    private function demTheoDonVi(): Collection
+    {
+        return $this->demTheoNgay[$this->ngay] ??= collect(self::danhSachTheoNgay($this->ngay))->countBy('don_vi');
+    }
+
     public function content(Schema $schema): Schema
     {
-        $dem = collect(self::danhSachTheoNgay($this->ngay))->countBy('don_vi');
-
-        $tabs = ['tat-ca' => Tab::make('Tất cả')->badge($dem->sum())];
+        // Số trên tab tính lúc hiển thị (closure), không tính lúc dựng schema:
+        // schema được giữ lại trong cùng request nên đổi ngày hoặc dán mã xong vẫn phải ra số mới ngay.
+        $tabs = ['tat-ca' => Tab::make('Tất cả')->badge(fn (): int => $this->demTheoDonVi()->sum())];
 
         foreach (self::DON_VI as $khoa => $ten) {
-            $tabs[$khoa] = Tab::make($ten)->badge($dem[$ten] ?? 0);
+            $tabs[$khoa] = Tab::make($ten)->badge(fn (): int => $this->demTheoDonVi()[$ten] ?? 0);
         }
 
         return $schema->components([
@@ -391,6 +400,7 @@ class VanDon extends Page implements HasTable
                 ])
                 ->action(function (array $data): void {
                     $this->ngay = (string) ($data['ngay'] ?? now('Asia/Ho_Chi_Minh')->toDateString());
+                    $this->demTheoNgay = [];
                     $this->resetPage();
                     $this->resetTable();
                 }),
@@ -437,6 +447,7 @@ class VanDon extends Page implements HasTable
 
                     if ($banGhiMoi !== []) {
                         VanDonKho::themMa($banGhiMoi);
+                        $this->demTheoNgay = [];
                         $this->resetTable();
                     }
 

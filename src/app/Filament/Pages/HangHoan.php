@@ -92,18 +92,29 @@ class HangHoan extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $kien = HoanHang::demKien();
-        $ho = HoanHang::demHoSo();
-        $conLai = HoanHang::tienDoBanGiao(DongHo::homNay())['con_lai'];
-
+        // Số trên tab tính lúc hiển thị (closure) để thao tác trong trang xong là số đổi ngay, không chờ lần bấm sau.
         return $schema->components([
             Tabs::make('Hàng hoàn')
                 ->livewireProperty('tab')
                 ->tabPanels(false)
                 ->tabs([
-                    'ban-giao' => Tab::make('Quét bàn giao')->badge($conLai ?: null)->badgeColor('gray'),
-                    'kien-ve' => Tab::make('Kiện về')->badge(($kien['cho_ve'] + $kien['cho_kiem']) ?: null)->badgeColor('warning'),
-                    'ho-so' => Tab::make('Hồ sơ trả hàng')->badge(($ho['can_lam'] + $ho['dang_khieu_nai']) ?: null)->badgeColor('warning'),
+                    'ban-giao' => Tab::make('Quét bàn giao')
+                        ->badge(fn (): ?int => HoanHang::tienDoBanGiao(DongHo::homNay())['con_lai'] ?: null)
+                        ->badgeColor('gray'),
+                    'kien-ve' => Tab::make('Kiện về')
+                        ->badge(function (): ?int {
+                            $kien = HoanHang::demKien();
+
+                            return ($kien['cho_ve'] + $kien['cho_kiem']) ?: null;
+                        })
+                        ->badgeColor('warning'),
+                    'ho-so' => Tab::make('Hồ sơ trả hàng')
+                        ->badge(function (): ?int {
+                            $ho = HoanHang::demHoSo();
+
+                            return ($ho['can_lam'] + $ho['dang_khieu_nai']) ?: null;
+                        })
+                        ->badgeColor('warning'),
                 ]),
             EmbeddedTable::make(),
         ]);
