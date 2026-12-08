@@ -1,11 +1,13 @@
 @php
     use App\Filament\Pages\PhienInDon;
 
-    $soPhien = PhienInDon::soPhienHienTai();
-    $maPhien = PhienInDon::maPhienHienTai();
-    $daChot = PhienInDon::daChotNgay();
-    $lichSu = PhienInDon::lichSuPhien();
-    $phieuHienTai = collect(PhienInDon::thongTinPhieuPhienHienTai());
+    $ngay = $ngay ?? null;
+    $chiXem = $chiXem ?? false;
+    $soPhien = PhienInDon::soPhienHienTai($ngay);
+    $maPhien = PhienInDon::maPhienHienTai($ngay);
+    $daChot = ! $chiXem && PhienInDon::daChotNgay();
+    $lichSu = PhienInDon::lichSuPhien($ngay);
+    $phieuHienTai = collect(PhienInDon::thongTinPhieuPhienHienTai($ngay));
     $soDonHienTai = (int) $phieuHienTai->sum('so_don');
     $soSpHienTai = (int) $phieuHienTai->sum('so_sp');
 
@@ -20,7 +22,7 @@
             $tongTiktok += (int) ($spSo['TikTok'] ?? 0);
         }
     }
-    foreach (PhienInDon::theoSanPhamPhienHienTai() as $spSo) {
+    foreach (PhienInDon::theoSanPhamPhienHienTai($ngay) as $spSo) {
         $tongShopee += (int) ($spSo['Shopee'] ?? 0);
         $tongTiktok += (int) ($spSo['TikTok'] ?? 0);
     }
@@ -159,7 +161,21 @@
 </style>
 
 <div class="sf-kpi-grid">
-    {{-- Card 1: Phiên đang mở --}}
+    {{-- Card 1: Phiên đang mở (ngày cũ: ngày đang xem) --}}
+    @if ($chiXem)
+    <div class="sf-kpi sf-kpi--accent">
+        <div class="sf-kpi-top">
+            <span class="sf-kpi-label">Ngày đang xem</span>
+            <span class="sf-live-pill sf-live-pill--locked">Chỉ xem</span>
+        </div>
+        <div class="sf-kpi-val">{{ \Illuminate\Support\Carbon::parse($ngay)->format('d/m') }}</div>
+        <div class="sf-kpi-sub">
+            <span>{{ \Illuminate\Support\Carbon::parse($ngay)->format('d/m/Y') }}</span>
+            <span>·</span>
+            <span>Ngày đã qua</span>
+        </div>
+    </div>
+    @else
     <div class="sf-kpi sf-kpi--accent">
         <div class="sf-kpi-top">
             <span class="sf-kpi-label">Phiên hiện tại</span>
@@ -176,11 +192,12 @@
             <span>Tự tăng khi nộp</span>
         </div>
     </div>
+    @endif
 
-    {{-- Card 2: Sản phẩm phiên này --}}
+    {{-- Card 2: Sản phẩm phiên này (ngày cũ: phần còn lại chưa nộp) --}}
     <div class="sf-kpi">
         <div class="sf-kpi-top">
-            <span class="sf-kpi-label">Sản phẩm phiên này</span>
+            <span class="sf-kpi-label">{{ $chiXem ? 'Phiên chưa nộp' : 'Sản phẩm phiên này' }}</span>
         </div>
         <div class="sf-kpi-val">{{ number_format($soSpHienTai) }}<small>sp</small></div>
         <div class="sf-kpi-sub">

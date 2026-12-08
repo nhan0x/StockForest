@@ -2,13 +2,17 @@
     use App\Filament\Pages\PhienInDon;
     use App\Support\DuLieuMau;
 
-    $lichSu = PhienInDon::lichSuPhien();
-    $daChotNgay = PhienInDon::daChotNgay();
-    $soPhienHienTai = PhienInDon::soPhienHienTai();
-    $soChoKiemQua = PhienInDon::soPhienChoKiemQua();
+    $ngay = $ngay ?? null;
+    $chiXem = $chiXem ?? false;
+    $lichSu = PhienInDon::lichSuPhien($ngay);
+    $daChotNgay = ! $chiXem && PhienInDon::daChotNgay();
+    $soPhienHienTai = PhienInDon::soPhienHienTai($ngay);
+    $soChoKiemQua = PhienInDon::soPhienChoKiemQua($ngay);
     $sanPham = DuLieuMau::sanPham();
+    // Số phiên thật sự có hàng: các phiên đã nộp, cộng phiên đang mở nếu đã có sản phẩm.
+    $soPhienCoHang = count($lichSu) + (array_sum(array_map('array_sum', PhienInDon::theoSanPhamPhienHienTai($ngay))) > 0 ? 1 : 0);
 
-    $dongTongNgay = collect(PhienInDon::theoSanPhamCaNgay())
+    $dongTongNgay = collect(PhienInDon::theoSanPhamCaNgay($ngay))
         ->map(fn (array $so, string $khoa): array => [
             'ten' => $sanPham[$khoa]['ten'] ?? $khoa,
             'shopee' => (int) ($so['Shopee'] ?? 0),
@@ -379,7 +383,9 @@
             <div class="lsp-head-left">
                 <span class="lsp-title">Lịch sử phiên trong ngày</span>
                 <span class="lsp-subtitle">
-                    @if ($daChotNgay)
+                    @if ($chiXem)
+                        Ngày {{ \Illuminate\Support\Carbon::parse($ngay)->format('d/m/Y') }} · Nhấp từng phiên để xem chi tiết
+                    @elseif ($daChotNgay)
                         Đã chốt ngày · Qua ngày mới sẽ reset về Phiên 1
                     @else
                         Đang mở: Phiên {{ $soPhienHienTai }} · Nhấp từng phiên để xem chi tiết
@@ -405,16 +411,20 @@
                         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z" clip-rule="evenodd"/></svg>
                     </div>
                     <b>Chưa có phiên nào được nộp</b>
+                    @if ($chiXem)
+                        <p>Ngày này không có phiên nào được nộp vào lịch sử.</p>
+                    @else
                     <p>Nhấn <strong>Nộp phiên {{ $soPhienHienTai }}</strong> ở bảng bên trái để lưu vào lịch sử và tự động chuyển sang <strong>Phiên {{ $soPhienHienTai + 1 }}</strong>.</p>
+                    @endif
                 </div>
             @else
                 @if ($tongCaNgay > 0)
-                    <details class="lsp-item lsp-item--sum">
+                    <details class="lsp-item lsp-item--sum" @if ($chiXem) open @endif>
                         <summary class="lsp-summary">
                             <span class="lsp-step-num lsp-step-sum">Σ</span>
                             <div class="lsp-info">
                                 <div class="lsp-info-top">
-                                    <span class="lsp-name">Tổng sản phẩm · {{ $soPhienHienTai }} phiên</span>
+                                    <span class="lsp-name">Tổng sản phẩm · {{ $soPhienCoHang }} phiên</span>
                                     <span class="lsp-badge lsp-badge-ok">Cả ngày</span>
                                 </div>
                                 <div class="lsp-meta">
@@ -448,7 +458,7 @@
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td>Tổng cộng ({{ $soPhienHienTai }} phiên)</td>
+                                        <td>Tổng cộng ({{ $soPhienCoHang }} phiên)</td>
                                         <td class="num">{{ $tongShopeeNgay === 0 ? '–' : $tongShopeeNgay }}</td>
                                         <td class="num">{{ $tongTiktokNgay === 0 ? '–' : $tongTiktokNgay }}</td>
                                         <td class="num lsp-sum-grand">{{ number_format($tongCaNgay) }}</td>
@@ -570,7 +580,7 @@
                                                 Phiên này bot chưa gửi sản phẩm theo từng đơn nên chưa lọc được mã đơn thiếu quà — bấm <strong>Xem mã vận đơn của Phiên {{ $item['so_phien'] }}</strong> bên dưới để xem toàn bộ mã.
                                             </div>
                                         @endif
-                                        @if (! $daChotNgay)
+                                        @if (! $daChotNgay && ! $chiXem)
                                             <div class="lsp-qua-actions">
                                                 <button
                                                     type="button"
@@ -628,7 +638,7 @@
                                     </div>
                                 @endif
 
-                                @if (! $canKiemQua && ! $daChotNgay)
+                                @if (! $canKiemQua && ! $daChotNgay && ! $chiXem)
                                     <div class="lsp-qua-actions" style="margin-top:.55rem">
                                         <button
                                             type="button"

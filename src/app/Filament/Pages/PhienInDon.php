@@ -38,6 +38,7 @@ use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Url;
 use UnitEnum;
 
 class PhienInDon extends Page implements HasTable
@@ -54,14 +55,76 @@ class PhienInDon extends Page implements HasTable
 
     protected static ?string $slug = 'phien-in-don';
 
+    /** Ngày đang xem (Y-m-d) lấy từ ô chọn ngày, lưu trên URL `?ngay=`. Trống hoặc không hợp lệ là hôm nay. */
+    #[Url(as: 'ngay')]
+    public ?string $ngayXem = null;
+
     public function getTitle(): string
     {
-        return 'Phiên in đơn · '.now('Asia/Ho_Chi_Minh')->format('d/m');
+        $ngay = $this->ngayXemIso();
+
+        return 'Phiên in đơn · '.($ngay === null ? now('Asia/Ho_Chi_Minh')->format('d/m') : Carbon::parse($ngay)->format('d/m'));
     }
 
     public function mount(): void
     {
         self::kiemTraQuaNgayMoi();
+    }
+
+    /** Ngày cũ đang xem (Y-m-d), hoặc null khi đang xem hôm nay. */
+    public function ngayXemIso(): ?string
+    {
+        $ngay = $this->ngayXem;
+
+        if (! is_string($ngay) || ! array_key_exists($ngay, self::danhSachNgayXem()) || $ngay === now()->toDateString()) {
+            return null;
+        }
+
+        return $ngay;
+    }
+
+    public function dangXemNgayCu(): bool
+    {
+        return $this->ngayXemIso() !== null;
+    }
+
+    public function updatedNgayXem(): void
+    {
+        if ($this->ngayXemIso() === null) {
+            $this->ngayXem = null;
+        }
+
+        $this->resetTable();
+    }
+
+    /**
+     * Các ngày xem được trong ô chọn ngày: hôm nay và những ngày (60 ngày gần nhất) có phiên đã nộp hoặc nhập tay.
+     *
+     * @return array<string, string> Y-m-d => nhãn hiển thị
+     */
+    public static function danhSachNgayXem(): array
+    {
+        $homNay = now()->toDateString();
+        $ds = [$homNay => now('Asia/Ho_Chi_Minh')->format('d/m/Y').' · Hôm nay'];
+
+        $cacNgay = OpsPrintDayState::query()
+            ->where('business_date', '<', $homNay)
+            ->where('business_date', '>=', now()->subDays(60)->toDateString())
+            ->orderByDesc('business_date')
+            ->get(['business_date', 'submitted_sessions', 'draft_manual_entries']);
+
+        foreach ($cacNgay as $state) {
+            $soPhien = is_array($state->submitted_sessions) ? count($state->submitted_sessions) : 0;
+            $coNhapTay = ! empty($state->draft_manual_entries);
+            if ($soPhien === 0 && ! $coNhapTay) {
+                continue;
+            }
+
+            $ds[(string) $state->business_date] = Carbon::parse((string) $state->business_date)->format('d/m/Y')
+                .' · '.($soPhien > 0 ? "{$soPhien} phiên" : 'chỉ có nhập tay');
+        }
+
+        return $ds;
     }
 
     #[On('phien-in-don-updated')]
@@ -72,6 +135,10 @@ class PhienInDon extends Page implements HasTable
 
     public function getSubheading(): string
     {
+        if ($this->dangXemNgayCu()) {
+            return 'Đang xem ngày cũ · chỉ xem, không sửa được · chọn "Hôm nay" ở ô chọn ngày để quay lại làm việc';
+        }
+
         $pending = count(self::ngoaiFilePending());
         $soPhien = self::soPhienHienTai();
 
@@ -157,14 +224,14 @@ class PhienInDon extends Page implements HasTable
         return DoiChieuSalework::daChot();
     }
 
-    public static function soPhienHienTai(): int
+    public static function soPhienHienTai(?string $ngay = null): int
     {
-        return max(1, (int) self::trangThaiNgay()->current_session_no);
+        return max(1, (int) self::trangThaiNgay($ngay)->current_session_no);
     }
 
-    public static function maPhienHienTai(): string
+    public static function maPhienHienTai(?string $ngay = null): string
     {
-        return now('Asia/Ho_Chi_Minh')->format('dm').'-P'.self::soPhienHienTai();
+        return self::tienToMaPhien(self::trangThaiNgay($ngay)).'-P'.self::soPhienHienTai($ngay);
     }
 
     /** Ngày có phiên bot in đơn gửi hoặc phần nhập tay chưa nộp. Hôm nay luôn coi là có. `$ngay` dạng Y-m-d. */
@@ -439,16 +506,16 @@ class PhienInDon extends Page implements HasTable
      *
      * @return array<string, array{Shopee: int, TikTok: int}>
      */
-    public static function theoSanPhamPhienHienTai(): array
+    public static function theoSanPhamPhienHienTai(?string $ngay = null): array
     {
-        $thongTin = self::thongTinPhieuPhienHienTai();
+        $thongTin = self::thongTinPhieuPhienHienTai($ngay);
         $ketQua = [];
 
         foreach (DuLieuMau::sanPham() as $khoa => $sp) {
             $ketQua[$khoa] = ['Shopee' => 0, 'TikTok' => 0];
         }
 
-        foreach (self::dongPhieuPhienHienTai() as $ma => $dong) {
+        foreach (self::dongPhieuPhienHienTai($ngay) as $ma => $dong) {
             $kenh = $thongTin[$ma]['kenh'] ?? null;
             if (! in_array($kenh, ['Shopee', 'TikTok'], true)) {
                 continue;
@@ -469,7 +536,7 @@ class PhienInDon extends Page implements HasTable
      *
      * @return array<string, array{Shopee: int, TikTok: int, tong: int}>
      */
-    public static function theoSanPhamCaNgay(): array
+    public static function theoSanPhamCaNgay(?string $ngay = null): array
     {
         $ketQua = [];
 
@@ -477,7 +544,7 @@ class PhienInDon extends Page implements HasTable
             $ketQua[$khoa] = ['Shopee' => 0, 'TikTok' => 0, 'tong' => 0];
         }
 
-        foreach (self::lichSuPhien() as $phien) {
+        foreach (self::lichSuPhien($ngay) as $phien) {
             foreach ($phien['theo_san_pham'] ?? [] as $khoa => $so) {
                 $shopee = (int) ($so['Shopee'] ?? 0);
                 $tiktok = (int) ($so['TikTok'] ?? 0);
@@ -490,7 +557,7 @@ class PhienInDon extends Page implements HasTable
             }
         }
 
-        foreach (self::theoSanPhamPhienHienTai() as $khoa => $so) {
+        foreach (self::theoSanPhamPhienHienTai($ngay) as $khoa => $so) {
             $shopee = (int) ($so['Shopee'] ?? 0);
             $tiktok = (int) ($so['TikTok'] ?? 0);
             if (! isset($ketQua[$khoa])) {
@@ -691,7 +758,7 @@ class PhienInDon extends Page implements HasTable
     /** Đánh dấu một phiên đã nộp là đã kiểm tra và không thiếu quà. */
     public function xacNhanKhongThieuQua(int $soPhien): void
     {
-        if (self::daChotNgay()) {
+        if ($this->dangXemNgayCu() || self::daChotNgay()) {
             return;
         }
 
@@ -800,7 +867,8 @@ class PhienInDon extends Page implements HasTable
 
     protected function getFooterWidgets(): array
     {
-        return [PhienInDonThongKeNgay::class];
+        // Bảng nhập số lượng chỉ dành cho phiên đang mở của hôm nay; ngày cũ xem tổng ở Lịch sử phiên.
+        return $this->dangXemNgayCu() ? [] : [PhienInDonThongKeNgay::class];
     }
 
     public function getFooterWidgetsColumns(): int|array
@@ -810,18 +878,23 @@ class PhienInDon extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
+        $ngay = fn (): ?string => $this->ngayXemIso();
+        $duLieuView = fn (): array => ['ngay' => $this->ngayXemIso(), 'chiXem' => $this->dangXemNgayCu()];
+
         return $schema->components([
-            View::make('filament.phien-in-don.tong-quan'),
+            View::make('filament.phien-in-don.chon-ngay')
+                ->viewData(fn (): array => ['dsNgay' => self::danhSachNgayXem(), 'chiXem' => $this->dangXemNgayCu()]),
+            View::make('filament.phien-in-don.tong-quan')->viewData($duLieuView),
             Callout::make('Đã chốt ngày hôm nay')
                 ->description('Hết ngày đã chốt. Khi qua ngày mới, hệ thống tự động reset về Phiên 1 — hoặc bạn có thể nhấn "Qua ngày mới" để bắt đầu lại ngay.')
                 ->info()
-                ->visible(fn (): bool => self::daChotNgay()),
-            Callout::make('Phiếu xuất chờ xác nhận')
-                ->warning()
-                ->visible(fn (): bool => self::phieuXuat() === null),
+                ->visible(fn (): bool => ! $this->dangXemNgayCu() && self::daChotNgay()),
+            Callout::make(fn (): string => $this->dangXemNgayCu() ? 'Ngày này chưa xác nhận phiếu xuất' : 'Phiếu xuất chờ xác nhận')
+                ->color(fn (): string => $this->dangXemNgayCu() ? 'gray' : 'warning')
+                ->visible(fn (): bool => self::phieuXuat($ngay()) === null),
             Callout::make('Đã xác nhận phiếu xuất')
-                ->description(function (): string {
-                    $phieu = self::phieuXuat();
+                ->description(function () use ($ngay): string {
+                    $phieu = self::phieuXuat($ngay());
 
                     if ($phieu === null) {
                         return '';
@@ -832,14 +905,15 @@ class PhienInDon extends Page implements HasTable
                     return "{$phieu['nguoi']} · {$phieu['luc']} · {$tong} sản phẩm";
                 })
                 ->success()
-                ->visible(fn (): bool => self::phieuXuat() !== null),
-            View::make('filament.phien-in-don.bang-qua'),
+                ->visible(fn (): bool => self::phieuXuat($ngay()) !== null),
+            View::make('filament.phien-in-don.bang-qua')
+                ->visible(fn (): bool => ! $this->dangXemNgayCu()),
             Section::make('Hàng ngoài file đã xác nhận')
                 ->schema([
                     RepeatableEntry::make('ngoai_file')
                         ->label('Danh sách hàng ngoài file')
                         ->hiddenLabel()
-                        ->state(fn (): array => self::phieuXuat()['ngoai_file'] ?? [])
+                        ->state(fn (): array => self::phieuXuat($ngay())['ngoai_file'] ?? [])
                         ->table([
                             CotXem::make('Sản phẩm'),
                             CotXem::make('Số lượng'),
@@ -853,11 +927,15 @@ class PhienInDon extends Page implements HasTable
                             TextEntry::make('ma_van_don')->placeholder('Không có'),
                         ]),
                 ])
-                ->visible(fn (): bool => ! empty(self::phieuXuat()['ngoai_file'] ?? [])),
+                ->visible(fn (): bool => ! empty(self::phieuXuat($ngay())['ngoai_file'] ?? [])),
             Grid::make(['default' => 1, 'xl' => 12])
                 ->schema([
-                    EmbeddedTable::make()->columnSpan(['xl' => 7]),
-                    View::make('filament.phien-in-don.lich-su-phien')->columnSpan(['xl' => 5]),
+                    EmbeddedTable::make()
+                        ->columnSpan(['xl' => 7])
+                        ->visible(fn (): bool => ! $this->dangXemNgayCu()),
+                    View::make('filament.phien-in-don.lich-su-phien')
+                        ->viewData($duLieuView)
+                        ->columnSpan(fn (): array => $this->dangXemNgayCu() ? ['xl' => 12] : ['xl' => 5]),
                 ]),
         ]);
     }
@@ -953,7 +1031,7 @@ class PhienInDon extends Page implements HasTable
             ->label('Thêm quà · hàng ngoài file')
             ->icon(Heroicon::OutlinedPlus)
             ->color('gray')
-            ->visible(fn (): bool => ! self::daChotNgay())
+            ->visible(fn (): bool => ! $this->dangXemNgayCu() && ! self::daChotNgay())
             ->modalHeading('Thêm quà · hàng ngoài file')
             ->modalDescription('Dùng khi đơn không hiện quà trong file, cần bù hàng, hoặc đơn hỏa tốc / ngoài sàn.')
             ->modalSubmitActionLabel('Thêm vào phiên hiện tại')
@@ -1038,12 +1116,12 @@ class PhienInDon extends Page implements HasTable
      *
      * @return list<array{ma: string, kenh: string, don_vi: string, qua: ?string}>
      */
-    public static function maVanDonPhien(int $soPhien): array
+    public static function maVanDonPhien(int $soPhien, ?string $ngay = null): array
     {
-        $homNay = now('Asia/Ho_Chi_Minh')->toDateString();
+        $homNay = $ngay ?? now('Asia/Ho_Chi_Minh')->toDateString();
         $daGan = [];
 
-        foreach (self::lichSuPhien() as $item) {
+        foreach (self::lichSuPhien($ngay) as $item) {
             if (($item['so_phien'] ?? null) !== $soPhien) {
                 continue;
             }
@@ -1076,13 +1154,14 @@ class PhienInDon extends Page implements HasTable
             ->modalWidth('5xl')
             ->modalContent(function (array $arguments): \Illuminate\Contracts\View\View {
                 $soPhien = (int) ($arguments['soPhien'] ?? 0);
-                $phien = collect(self::lichSuPhien())->firstWhere('so_phien', $soPhien) ?? [];
+                $ngay = $this->ngayXemIso();
+                $phien = collect(self::lichSuPhien($ngay))->firstWhere('so_phien', $soPhien) ?? [];
 
                 return view('filament.phien-in-don.ma-van-don-phien', [
                     'soPhien' => $soPhien,
                     'canhBao' => [],
                     'donNghiThieu' => $phien['kiem_tra_qua']['don_nghi_thieu'] ?? [],
-                    'maVanDon' => self::maVanDonPhien($soPhien),
+                    'maVanDon' => self::maVanDonPhien($soPhien, $ngay),
                 ]);
             })
             ->modalSubmitAction(false)
@@ -1129,6 +1208,10 @@ class PhienInDon extends Page implements HasTable
                     ->maxLength(160),
             ])
             ->action(function (array $data, array $arguments): void {
+                if ($this->dangXemNgayCu()) {
+                    return;
+                }
+
                 $soPhien = (int) ($arguments['soPhien'] ?? 0);
                 $lichSu = self::lichSuPhien();
                 $dongMoi = [
@@ -1183,7 +1266,7 @@ class PhienInDon extends Page implements HasTable
             Action::make('xacNhan')
                 ->label('Xác nhận phiếu xuất')
                 ->icon(Heroicon::OutlinedCheckCircle)
-                ->visible(fn (): bool => self::phieuXuat() === null)
+                ->visible(fn (): bool => ! $this->dangXemNgayCu() && self::phieuXuat() === null)
                 ->modalHeading(fn (): string => 'Xác nhận phiếu xuất · Phiên '.self::soPhienHienTai())
                 ->modalWidth('4xl')
                 ->modalSubmitActionLabel('Xác nhận phiếu xuất')

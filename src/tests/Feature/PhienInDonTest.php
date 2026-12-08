@@ -270,4 +270,56 @@ class PhienInDonTest extends TestCase
             ->assertSee('20')
             ->assertSee('37');
     }
+
+    public function test_chon_ngay_cu_xem_lai_thong_ke_o_che_do_chi_xem(): void
+    {
+        $homNay = now();
+        $homQua = $homNay->copy()->subDay();
+
+        // Hôm qua: nộp 1 phiên có Ủ 50ml = 6 Shopee, Xịt 40ml = 4 TikTok.
+        $this->travelTo($homQua->copy()->setTime(10, 0));
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '6')
+            ->call('capNhatSoLuong', 'x40', 'TikTok', '4');
+        Livewire::test(PhienInDon::class)
+            ->callAction(TestAction::make('nopPhien')->table());
+
+        // Hôm nay: phiên đang mở có Ủ 50ml = 2 Shopee.
+        $this->travelTo($homNay->copy()->setTime(9, 0));
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '2');
+
+        $ngayCu = $homQua->toDateString();
+        $this->assertArrayHasKey($ngayCu, PhienInDon::danhSachNgayXem());
+        $this->assertSame(6, PhienInDon::theoSanPhamCaNgay($ngayCu)['u50']['tong']);
+        $this->assertSame(4, PhienInDon::theoSanPhamCaNgay($ngayCu)['x40']['tong']);
+        $this->assertSame(2, PhienInDon::theoSanPhamCaNgay()['u50']['tong']);
+
+        Livewire::test(PhienInDon::class)
+            ->set('ngayXem', $ngayCu)
+            ->assertSet('ngayXem', $ngayCu)
+            ->assertSee('Phiên in đơn · '.$homQua->format('d/m'))
+            ->assertSee('Chỉ xem')
+            ->assertSee('Tổng sản phẩm · 1 phiên')
+            ->assertSee('Ngày này chưa xác nhận phiếu xuất')
+            ->assertDontSee('Bổ sung quà cho Phiên')
+            ->assertActionHidden('xacNhan')
+            ->assertActionHidden('themNgoaiFile')
+            ->assertDontSeeLivewire(PhienInDonThongKeNgay::class)
+            // Chọn lại hôm nay thì quay về chế độ làm việc bình thường.
+            ->set('ngayXem', '')
+            ->assertSet('ngayXem', null)
+            ->assertDontSee('Chỉ xem')
+            ->assertActionVisible('themNgoaiFile');
+
+        Livewire::test(PhienInDon::class)->assertSeeLivewire(PhienInDonThongKeNgay::class);
+
+        // Ngày không có trong danh sách thì coi như hôm nay, không tạo bản ghi cho ngày đó.
+        $ngayLa = $homNay->copy()->subDays(5)->toDateString();
+        Livewire::test(PhienInDon::class)
+            ->set('ngayXem', $ngayLa)
+            ->assertSet('ngayXem', null)
+            ->assertDontSee('Chỉ xem');
+        $this->assertFalse(OpsPrintDayState::query()->where('business_date', $ngayLa)->exists());
+    }
 }
