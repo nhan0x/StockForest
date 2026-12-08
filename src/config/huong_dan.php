@@ -12,7 +12,7 @@ return [
     ],
     'doi-chieu-salework' => [
         'muc_dich' => 'So số bot in đơn ghi với file Excel Salework.',
-        'cac_buoc' => ['Tải file Excel', 'So sánh', 'Ghi lý do phiếu lệch', 'Admin chốt ngày'],
+        'cac_buoc' => ['Tải file Excel', 'So sánh', 'Ghi lý do phiếu lệch', 'Admin chốt ngày', 'Nạp sai file: bấm "Xoá file đối chiếu" rồi tải lại'],
     ],
     'hang-hoan' => [
         'muc_dich' => 'Kiện bom, huỷ, khách trả.',

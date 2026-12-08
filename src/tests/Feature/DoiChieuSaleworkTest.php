@@ -128,4 +128,42 @@ class DoiChieuSaleworkTest extends TestCase
         // Xem ngày cũ không được tự tạo bản ghi phiên in đơn cho ngày đó.
         $this->assertFalse(OpsPrintDayState::query()->where('business_date', $ngay->toDateString())->exists());
     }
+
+    public function test_nut_xoa_file_doi_chieu_co_chu_va_chi_bam_duoc_khi_da_nap_file(): void
+    {
+        $homNay = DoiChieuSalework::ngayHienTai();
+
+        Livewire::test(DoiChieuSalework::class)
+            ->assertActionVisible('lamLai')
+            ->assertActionHasLabel('lamLai', 'Xoá file đối chiếu')
+            ->assertActionDisabled('lamLai');
+
+        OpsReconciliation::query()->create([
+            'business_date' => $homNay,
+            'file_name' => 'xuat_kho.xlsx',
+            'excel_slips' => [],
+            'uploaded_at_label' => '08/12 10:00',
+            'discrepancy_reasons' => [],
+            'is_closed' => true,
+        ]);
+
+        Livewire::test(DoiChieuSalework::class)
+            ->assertActionEnabled('lamLai')
+            ->mountAction('lamLai')
+            ->assertMountedActionModalSee([
+                'Xoá file đối chiếu ngày '.$homNay.'?',
+                'xuat_kho.xlsx (nạp lúc 08/12 10:00)',
+                'xoá file sẽ bỏ luôn trạng thái chốt',
+                'Xoá file',
+            ])
+            ->callMountedAction()
+            ->assertNotified('Đã xoá file đối chiếu ngày '.$homNay);
+
+        $this->assertFalse(OpsReconciliation::query()->where('business_date', $homNay)->exists());
+
+        $homQua = now('Asia/Ho_Chi_Minh')->subDay()->format('d/m');
+        Livewire::test(DoiChieuSalework::class)
+            ->set('data.ngay', $homQua)
+            ->assertActionHasLabel('lamLai', 'Xoá file đối chiếu ngày '.$homQua);
+    }
 }
