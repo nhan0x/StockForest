@@ -44,10 +44,16 @@ Làm trên máy Mac đã SSH được vào VPS. Mỗi lệnh chạy riêng.
 ssh-keygen -t ed25519 -N "" -C "github-actions-deploy@stockforest" -f ~/.ssh/stockforest_deploy
 ```
 
-**2. Cho khoá đó vào VPS:**
+**2. Cho khoá đó vào VPS.** Phải có `-f`: nếu không, khi máy Mac đã SSH được bằng khoá khác (ví dụ `~/.ssh/config` có `IdentityFile ~/.ssh/id_ed25519`), `ssh-copy-id` báo nhầm "already exist" và bỏ qua khoá mới.
 
 ```bash
-ssh-copy-id -i ~/.ssh/stockforest_deploy.pub root@14.225.207.161
+ssh-copy-id -f -i ~/.ssh/stockforest_deploy.pub root@14.225.207.161
+```
+
+Kiểm tra chỉ bằng khoá mới, phải in ra `OK`:
+
+```bash
+ssh -F /dev/null -i ~/.ssh/stockforest_deploy -o IdentitiesOnly=yes -o IdentityAgent=none root@14.225.207.161 echo OK
 ```
 
 **3. Tạo môi trường `production` trên GitHub:**
