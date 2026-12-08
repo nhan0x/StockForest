@@ -23,6 +23,15 @@ return [
         ],
         'meo' => 'Không cần chọn loại: mã chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng. Mã còn bắn trên sheet thì tải tab Bom-Hủy dạng .csv rồi bấm **Nhập từ sheet Bom-Hủy**.',
     ],
+    'nhap-xuat-ton' => [
+        'muc_dich' => 'Thay các tab **Nhập**, **XUẤT**, **Master** của sheet QUẢN KHO.',
+        'cac_buoc' => [
+            '**Nhập**: ghi hàng mới về và hàng bom · huỷ · hoàn',
+            '**Xuất**: tự lấy từ tab Thống kê của Phiên in đơn, chỉ ghi tay hàng gửi kho Shopee, mẫu, hỏng',
+            '**Tồn kho**: Số ban đầu − Xuất + Nhập',
+        ],
+        'meo' => 'Admin đặt **số ban đầu** một lần (tồn đầu ngày, trước khi xuất), sau đó tồn tự cộng trừ.',
+    ],
     'san-pham' => [
         'muc_dich' => 'Sản phẩm, combo, quà tặng.',
         'cac_buoc' => ['Sửa là đổi mọi nơi', 'Tắt thay vì xoá'],
