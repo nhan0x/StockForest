@@ -85,4 +85,24 @@ class XuatExcelVaVanDonTest extends TestCase
             ->callAction('chonNgay', ['ngay' => '7-ngay'])
             ->assertSet('ngay', '7-ngay');
     }
+
+    public function test_dan_ma_ngoai_san_spx_luu_ngay_vao_shopee_ex_va_kenh_shopee(): void
+    {
+        $admin = User::factory()->create(['role' => VaiTro::ADMIN, 'is_active' => true]);
+        $this->actingAs($admin);
+
+        Livewire::test(VanDon::class)
+            ->callAction('danMa', [
+                'khoi' => "SPXVN06322441461C\nSPXVN06623140971C",
+            ])
+            ->assertHasNoActionErrors();
+
+        $ds = VanDon::danhSach();
+        $this->assertArrayHasKey('SPXVN06322441461C', $ds);
+        $this->assertArrayHasKey('SPXVN06623140971C', $ds);
+        $this->assertSame('SHOPEE EX', $ds['SPXVN06322441461C']['don_vi']);
+        $this->assertSame('Shopee', $ds['SPXVN06322441461C']['kenh']);
+        $this->assertSame('SHOPEE EX', $ds['SPXVN06623140971C']['don_vi']);
+        $this->assertSame('Shopee', $ds['SPXVN06623140971C']['kenh']);
+    }
 }

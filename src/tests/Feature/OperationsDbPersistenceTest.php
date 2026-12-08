@@ -41,9 +41,7 @@ class OperationsDbPersistenceTest extends TestCase
             ->call('capNhatSoLuong', 'u50', 'Shopee', '19');
 
         Livewire::test(PhienInDon::class)
-            ->callAction(TestAction::make('nopPhien')->table(), [
-                'xu_ly_qua' => 'khong_thieu',
-            ])
+            ->callAction(TestAction::make('nopPhien')->table())
             ->assertHasNoActionErrors();
 
         session()->flush();

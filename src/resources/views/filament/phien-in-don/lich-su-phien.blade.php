@@ -482,16 +482,17 @@
                             ->sortBy(fn (array $d): int => $d['da_bo_sung'] ? 1 : 0)
                             ->values();
                         $donChuaXuLy = $donNghiThieu->where('da_bo_sung', false);
+                        $canKiemQua = $ttQua === 'cho_kiem_tra' && $donNghiThieu->isNotEmpty();
                         $chuoiCopy = $donChuaXuLy->map(fn (array $d): string => $d['ma_don'] ?: $d['ma_van_don'])->implode("\n");
                     @endphp
-                    <details class="lsp-item {{ $ttQua === 'cho_kiem_tra' ? 'lsp-item--warn' : '' }}" @if ($ttQua === 'cho_kiem_tra') open @endif>
+                    <details class="lsp-item {{ $canKiemQua ? 'lsp-item--warn' : '' }}" @if ($canKiemQua) open @endif>
                         <summary class="lsp-summary">
                             <span class="lsp-step-num">P{{ $item['so_phien'] }}</span>
                             <div class="lsp-info">
                                 <div class="lsp-info-top">
                                     <span class="lsp-name">Phiên {{ $item['so_phien'] }} · {{ $item['ma_phien'] }}</span>
                                     <span class="lsp-src">{{ $item['nguon'] ?? 'Ghi thủ công' }}</span>
-                                    @if ($ttQua === 'cho_kiem_tra')
+                                    @if ($canKiemQua)
                                         <span class="lsp-badge lsp-badge-warn">Cần kiểm tra quà</span>
                                     @elseif ($ttQua === 'da_bo_sung' && $tongBoSung > 0)
                                         <span class="lsp-badge lsp-badge-ok">Đã bổ sung quà (+{{ $tongBoSung }})</span>
@@ -508,17 +509,13 @@
                                 <span class="lsp-qty-sub">sản phẩm</span>
                             </div>
                         </summary>
-                        @if ($dongSp->isNotEmpty() || $ttQua === 'cho_kiem_tra' || ! empty($boSung))
+                        @if ($dongSp->isNotEmpty() || $canKiemQua || ! empty($boSung))
                             <div class="lsp-detail">
-                                @if ($ttQua === 'cho_kiem_tra')
+                                @if ($canKiemQua)
                                     <div class="lsp-qua-bar">
                                         <div>
                                             <strong>Cần kiểm tra quà Phiên {{ $item['so_phien'] }}:</strong>
-                                            @if (! empty($canhBaoPhien))
-                                                {{ collect($canhBaoPhien)->map(fn (array $c): string => "{$c['ten_qua']} (file {$c['hien_co']} / dự kiến {$c['du_kien']})")->implode('; ') }}
-                                            @elseif ($donNghiThieu->isNotEmpty())
-                                                tổng quà đủ nhưng có đơn lệch quà (quà có thể nằm nhầm đơn khác)
-                                            @endif
+                                            có {{ $donChuaXuLy->count() }}/{{ $donNghiThieu->count() }} đơn thoả quy tắc quà tặng nhưng thiếu quà trong file.
                                             @if (! empty($ktQua['ghi_chu']))
                                                 <br><span>Ghi chú: {{ $ktQua['ghi_chu'] }}</span>
                                             @endif
@@ -631,7 +628,7 @@
                                     </div>
                                 @endif
 
-                                @if ($ttQua !== 'cho_kiem_tra' && ! $daChotNgay)
+                                @if (! $canKiemQua && ! $daChotNgay)
                                     <div class="lsp-qua-actions" style="margin-top:.55rem">
                                         <button
                                             type="button"

@@ -109,11 +109,12 @@ class VanDon extends Page implements HasTable
     /** Lý do ở "Hàng ngoài file" => tab nhận mã. Lý do khác (quà, bù hàng) không sinh dòng mới. */
     private const TAB_THEO_LY_DO = ['Đơn hỏa tốc' => 'hoa-toc', 'Đơn ngoài sàn' => 'ngoai-san'];
 
-    /** Định dạng theo mẫu mã giả của bản phác thảo. Định dạng thật cần chốt với kho. */
+    /** Định dạng mã vận đơn thực tế (SPX Express gồm cả đơn ngoài sàn, J&T, BEST, GHN) và mã mẫu test. */
     private const DINH_DANG = [
-        '/^SPXVN\d{7}M$/',
-        '/^8[56]\d{11}M$/',
-        '/^TTVN\d{8}M$/',
+        '/^SPXVN[A-Z0-9]{7,15}$/',
+        '/^8[56]\d{10,12}M?$/',
+        '/^TTVN\d{8,12}M?$/',
+        '/^GHNVN[A-Z0-9]{7,15}$/',
     ];
 
     #[Url(as: 'don-vi')]
@@ -145,10 +146,13 @@ class VanDon extends Page implements HasTable
                 continue;
             }
 
+            $donViTheoMa = DanhMuc::donViTheoMa($ma);
+            $laSpx = $donViTheoMa === 'spx';
+
             $ds[$ma] = [
                 'ma' => $ma,
-                'don_vi' => self::DON_VI[$tab],
-                'kenh' => $tab === 'ngoai-san' ? 'Ngoài sàn' : '—',
+                'don_vi' => $laSpx ? self::DON_VI['spx'] : self::DON_VI[$tab],
+                'kenh' => $laSpx ? 'Shopee' : ($tab === 'ngoai-san' ? 'Ngoài sàn' : '—'),
                 'phien' => 'Phiên 1',
                 'gio_them' => $phieu['luc'],
                 'trang_thai' => 'Khai tay',
@@ -393,8 +397,8 @@ class VanDon extends Page implements HasTable
             Action::make('danMa')
                 ->label('Dán mã hàng loạt')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
-                ->modalDescription('Web báo mã trùng và mã sai định dạng. Bản phác thảo không lưu mã.')
-                ->modalSubmitActionLabel('Kiểm tra mã')
+                ->modalDescription('Dán mã vận đơn (SPXVN..., J&T, BEST, GHN). Mã hợp lệ sẽ được lưu ngay; mã SPXVN ngoài sàn tự động vào SHOPEE EX · Shopee.')
+                ->modalSubmitActionLabel('Lưu mã vận đơn')
                 ->schema([
                     Textarea::make('khoi')
                         ->label('Mã vận đơn')
@@ -411,19 +415,43 @@ class VanDon extends Page implements HasTable
                         return;
                     }
 
+                    $ngayLuu = preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->ngay) === 1
+                        ? $this->ngay
+                        : now('Asia/Ho_Chi_Minh')->toDateString();
+                    $luc = $ngayLuu.' '.now('Asia/Ho_Chi_Minh')->format('H:i');
+                    $banGhiMoi = [];
+
+                    foreach ($kq['moi'] as $m) {
+                        $donVi = DanhMuc::donViTheoMa($m) ?? 'spx';
+                        $kenh = DanhMuc::DON_VI[$donVi]['kenh'] ?? 'Shopee';
+                        $banGhiMoi[] = VanDonKho::banGhiMoi(
+                            ma: $m,
+                            ngay: $ngayLuu,
+                            maPhien: 'Phiên '.PhienInDon::soPhienHienTai(),
+                            donVi: $donVi,
+                            kenh: $kenh,
+                            nguon: 'dan',
+                            luc: $luc,
+                        );
+                    }
+
+                    if ($banGhiMoi !== []) {
+                        VanDonKho::themMa($banGhiMoi);
+                        $this->resetTable();
+                    }
+
                     $coLoi = $kq['trung'] !== [] || $kq['lap'] !== [] || $kq['sai'] !== [];
 
                     Notification::make()
-                        ->title("Đã kiểm {$kq['tong']} mã dán vào")
+                        ->title('Đã lưu '.count($kq['moi'])."/{$kq['tong']} mã vận đơn")
                         ->body(implode('<br>', [
-                            self::dongBaoCao('Mã mới hợp lệ', $kq['moi']),
+                            self::dongBaoCao('Đã lưu (mới hợp lệ)', $kq['moi']),
                             self::dongBaoCao('Trùng với danh sách', $kq['trung']),
                             self::dongBaoCao('Lặp trong nội dung dán', $kq['lap']),
                             self::dongBaoCao('Sai định dạng', $kq['sai']),
-                            'Bản phác thảo: chưa lưu mã nào.',
                         ]))
                         ->status($coLoi ? 'warning' : 'success')
-                        ->persistent()
+                        ->persistent($coLoi)
                         ->send();
                 }),
         ];

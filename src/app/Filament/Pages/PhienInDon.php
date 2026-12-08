@@ -290,14 +290,17 @@ class PhienInDon extends Page implements HasTable
     /** @return list<array{qua: string, ten_qua: string, du_kien: int, hien_co: int, thieu: int, tu_sp: list<string>}> */
     public static function canhBaoQuaPhienHienTai(): array
     {
-        return self::tinhCanhBaoQua(self::theoSanPhamPhienHienTai(), self::ngoaiFilePending());
+        // Không tính cảnh báo thiếu quà theo tổng cả phiên vì không biết từng đơn mua gì
+        // (tránh cộng dồn đơn mua lẻ hoặc lẫn hàng khách tự mua vào quà tặng).
+        return [];
     }
 
-    /** Số phiên đã nộp đang gắn cờ "Cần kiểm tra quà". */
+    /** Số phiên đã nộp đang gắn cờ "Cần kiểm tra quà" (chỉ tính phiên có đơn cụ thể nghi thiếu quà theo rule). */
     public static function soPhienChoKiemQua(): int
     {
         return collect(self::lichSuPhien())
-            ->filter(fn (array $p): bool => ($p['kiem_tra_qua']['trang_thai'] ?? null) === 'cho_kiem_tra')
+            ->filter(fn (array $p): bool => ($p['kiem_tra_qua']['trang_thai'] ?? null) === 'cho_kiem_tra'
+                && ! empty($p['kiem_tra_qua']['don_nghi_thieu'] ?? []))
             ->count();
     }
 
@@ -583,13 +586,9 @@ class PhienInDon extends Page implements HasTable
         $soDon = (int) collect($phieu)->sum('so_don');
         $theoSp = self::theoSanPhamPhienHienTai();
         $pending = self::ngoaiFilePending();
-        $canhBao = self::tinhCanhBaoQua($theoSp, $pending);
+        $canhBao = [];
 
-        $trangThaiQua = match (true) {
-            $canhBao === [] => empty($pending) ? 'binh_thuong' : 'da_bo_sung',
-            $xuLyQua === 'khong_thieu' => 'khong_thieu',
-            default => 'cho_kiem_tra',
-        };
+        $trangThaiQua = empty($pending) ? 'binh_thuong' : 'da_bo_sung';
 
         $state = self::trangThaiNgay();
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
@@ -1042,7 +1041,8 @@ class PhienInDon extends Page implements HasTable
 
                 return view('filament.phien-in-don.ma-van-don-phien', [
                     'soPhien' => $soPhien,
-                    'canhBao' => $phien['kiem_tra_qua']['canh_bao'] ?? [],
+                    'canhBao' => [],
+                    'donNghiThieu' => $phien['kiem_tra_qua']['don_nghi_thieu'] ?? [],
                     'maVanDon' => self::maVanDonPhien($soPhien),
                 ]);
             })
@@ -1107,7 +1107,7 @@ class PhienInDon extends Page implements HasTable
                         $boSung[] = $dongMoi;
                         $lichSu[$i]['kiem_tra_qua']['bo_sung'] = $boSung;
                         $lichSu[$i]['kiem_tra_qua']['trang_thai'] = 'da_bo_sung';
-                        $lichSu[$i]['kiem_tra_qua']['canh_bao'] = self::tinhCanhBaoQua($item['theo_san_pham'] ?? [], $boSung);
+                        $lichSu[$i]['kiem_tra_qua']['canh_bao'] = [];
                         break;
                     }
                 }

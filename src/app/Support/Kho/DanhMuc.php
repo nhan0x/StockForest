@@ -17,12 +17,12 @@ class DanhMuc
         'tru_ton' => 'Trừ tồn',
     ];
 
-    /** Định dạng mã vận đơn là giả (theo kiểu mã mẫu). 'kenh' null: không gắn cố định với kênh nào. */
+    /** Định dạng mã vận đơn (hỗ trợ cả mã thực tế lẫn mã mẫu). 'kenh' null: không gắn cố định với kênh nào. */
     public const DON_VI = [
-        'spx' => ['ten' => 'SHOPEE EX', 'kenh' => 'Shopee', 'mau' => 'warning', 'dinh_dang' => '/^SPXVN\d{7}M$/'],
-        'jt' => ['ten' => 'J&T', 'kenh' => 'TikTok', 'mau' => 'danger', 'dinh_dang' => '/^8[56]\d{11}M$/'],
-        'best' => ['ten' => 'BEST', 'kenh' => 'TikTok', 'mau' => 'info', 'dinh_dang' => '/^TTVN\d{8}M$/'],
-        'ghn' => ['ten' => 'GHN', 'kenh' => null, 'mau' => 'success', 'dinh_dang' => '/^GHNVN\d{7}M$/'],
+        'spx' => ['ten' => 'SHOPEE EX', 'kenh' => 'Shopee', 'mau' => 'warning', 'dinh_dang' => '/^SPXVN[A-Z0-9]{7,15}$/'],
+        'jt' => ['ten' => 'J&T', 'kenh' => 'TikTok', 'mau' => 'danger', 'dinh_dang' => '/^8[56]\d{10,12}M?$/'],
+        'best' => ['ten' => 'BEST', 'kenh' => 'TikTok', 'mau' => 'info', 'dinh_dang' => '/^TTVN\d{8,12}M?$/'],
+        'ghn' => ['ten' => 'GHN', 'kenh' => null, 'mau' => 'success', 'dinh_dang' => '/^GHNVN[A-Z0-9]{7,15}$/'],
         'hoa-toc' => ['ten' => 'Hoả tốc', 'kenh' => null, 'mau' => 'primary', 'dinh_dang' => null],
         'ngoai-san' => ['ten' => 'Đơn ngoài sàn', 'kenh' => 'Ngoài sàn', 'mau' => 'gray', 'dinh_dang' => null],
         'khac' => ['ten' => 'Chưa xác định', 'kenh' => null, 'mau' => 'gray', 'dinh_dang' => null],

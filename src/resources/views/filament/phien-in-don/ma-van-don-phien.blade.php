@@ -7,14 +7,19 @@
 @endphp
 
 <div style="display:flex;flex-direction:column;gap:.75rem;font-size:.85rem">
-    @if (! empty($canhBao))
+    @if (! empty($donNghiThieu ?? []))
+        <div style="padding:.6rem .8rem;border-radius:.6rem;background:rgb(245 158 11 / .12);border:1px solid rgb(245 158 11 / .35)">
+            <strong>Đơn nghi thiếu quà theo quy tắc:</strong>
+            {{ count($donNghiThieu) }} đơn
+        </div>
+    @elseif (! empty($canhBao))
         <div style="padding:.6rem .8rem;border-radius:.6rem;background:rgb(245 158 11 / .12);border:1px solid rgb(245 158 11 / .35)">
             <strong>Còn thiếu quà:</strong>
             {{ collect($canhBao)->map(fn (array $c): string => "{$c['ten_qua']} (file {$c['hien_co']} / dự kiến {$c['du_kien']})")->implode('; ') }}
         </div>
     @else
         <div style="padding:.6rem .8rem;border-radius:.6rem;background:rgb(16 185 129 / .12);border:1px solid rgb(16 185 129 / .3)">
-            Phiên này không còn thiếu quà.
+            Phiên này không có đơn thiếu quà.
         </div>
     @endif
 
