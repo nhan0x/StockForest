@@ -651,6 +651,109 @@ class HoanHang
         return $kq + ['kien' => $nhan];
     }
 
+    /**
+     * Nhập các dòng tab Bom-Hủy của sheet ĐƠN HÀNG (đọc bằng SheetBomHuy::doc()) như thể đã bắn trên web, giữ giờ bắn của sheet.
+     * Chỉ nhập mã có trong danh sách vận đơn của web hoặc đang có kiện "Chờ về": mã cũ ngoài danh sách không thành kiện chờ kiểm.
+     * Mã đã bắn trên web, mã lặp trong file, mã sai định dạng thì bỏ qua, nên nhập lại cùng file không nhân đôi.
+     * $ghi = false là xem trước: chạy y hệt trên bản sao kho, không lưu.
+     *
+     * @param  list<array{dong: int, ma: string, luc: ?string}>  $dong
+     * @return array{tong: int, nhap: int, loai: array<string, int>, nhan_cho_ve: int, da_co: int, ngoai_web: int, sai: int, lap: int, khong_gio: int, tu: ?string, den: ?string, vi_du_sai: list<string>}
+     */
+    public static function nhapSheetBomHuy(array $dong, bool $ghi = false): array
+    {
+        Quyen::yeuCau('hang_hoan');
+
+        $bayGio = DongHo::thuc();
+        $nguoi = NguoiDung::hienTaiId();
+        // Nhập theo giờ bắn để số kiện tăng theo thời gian; dòng không có giờ để cuối.
+        usort($dong, fn (array $a, array $b): int => [$a['luc'] === null, $a['luc'] ?? '', $a['dong']] <=> [$b['luc'] === null, $b['luc'] ?? '', $b['dong']]);
+
+        $chay = function (array &$kho) use ($dong, $bayGio, $nguoi): array {
+            $kq = [
+                'tong' => count($dong), 'nhap' => 0, 'loai' => array_fill_keys(array_keys(self::LOAI_KIEN), 0), 'nhan_cho_ve' => 0,
+                'da_co' => 0, 'ngoai_web' => 0, 'sai' => 0, 'lap' => 0, 'khong_gio' => 0, 'tu' => null, 'den' => null, 'vi_du_sai' => [],
+            ];
+            $kienTheoMa = [];
+
+            foreach ($kho['kien'] ?? [] as $k) {
+                if ($k['trang_thai'] !== 'bo') {
+                    $kienTheoMa[$k['ma']] = $k['trang_thai'];
+                }
+            }
+
+            $mau = VanDonMau::tatCa();
+            $daGap = [];
+
+            foreach ($dong as $d) {
+                $ma = VanDonKho::chuanHoa($d['ma']);
+
+                if (! self::maHopLe($ma)) {
+                    $kq['sai']++;
+
+                    if (count($kq['vi_du_sai']) < 5) {
+                        $kq['vi_du_sai'][] = $d['ma'];
+                    }
+
+                    continue;
+                }
+
+                if (isset($daGap[$ma])) {
+                    $kq['lap']++;
+
+                    continue;
+                }
+
+                $daGap[$ma] = true;
+                $kien = $kienTheoMa[$ma] ?? null;
+
+                if ($kien !== null && $kien !== 'cho_ve') {
+                    $kq['da_co']++;
+
+                    continue;
+                }
+
+                if ($kien === null && ! isset($kho['van_don'][$ma]) && ! isset($mau[$ma])) {
+                    $kq['ngoai_web']++;
+
+                    continue;
+                }
+
+                $luc = $d['luc'] ?? $bayGio;
+                $kq['khong_gio'] += $d['luc'] === null ? 1 : 0;
+                $r = self::veKhoTrongKho($kho, $ma, self::TU_NHAN_BIET, $luc, $nguoi, 'Nhập từ sheet Bom-Hủy');
+                $kienTheoMa[$ma] = 'cho_kiem';
+
+                if ($r['ket_qua'] === 'moi') {
+                    $kho['kien'][$r['kien']]['ghi_chu'] = 'Nhập từ sheet Bom-Hủy';
+                }
+
+                $kq['nhap']++;
+                $kq['loai'][$r['loai']]++;
+                $kq['nhan_cho_ve'] += $r['ket_qua'] === 'nhan_cho_ve' ? 1 : 0;
+                $kq['tu'] = $kq['tu'] === null ? $luc : min($kq['tu'], $luc);
+                $kq['den'] = $kq['den'] === null ? $luc : max($kq['den'], $luc);
+            }
+
+            return $kq;
+        };
+
+        if (! $ghi) {
+            $banSao = KhoTam::tatCa();
+
+            return $chay($banSao);
+        }
+
+        $kq = KhoTam::capNhat($chay);
+
+        if ($kq['nhap'] > 0) {
+            $chiTiet = collect($kq['loai'])->filter()->map(fn (int $so, string $loai): string => self::LOAI_KIEN[$loai].' '.$so)->implode(', ');
+            NhatKy::ghi('Hàng hoàn', 'Sheet Bom-Hủy', 'Nhập từ sheet', null, $kq['nhap'].' mã · '.$chiTiet, '', substr($bayGio, 0, 16));
+        }
+
+        return $kq;
+    }
+
     private static function kienChuaKiem(string $id): array
     {
         $k = KhoTam::lay('kien')[$id] ?? throw new LoiNghiepVu('Không có kiện này.');

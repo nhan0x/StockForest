@@ -8,10 +8,13 @@ use App\Models\OpsWarehouseState;
 use App\Support\Kho\DongHo;
 use App\Support\Kho\HoanHang;
 use App\Support\Kho\KhoTam;
+use App\Support\Kho\LoiNghiepVu;
 use App\Support\Kho\NguoiDung;
+use App\Support\Kho\SheetBomHuy;
 use App\Support\Kho\SoCai;
 use App\Support\Kho\VanDonKho;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -35,7 +38,12 @@ class HangHoanTest extends TestCase
         $homNay = DongHo::homNay();
         VanDonKho::themMa([VanDonKho::banGhiMoi('8620000000999M', $homNay, null, 'jt', 'TikTok', 'dan', $homNay.' 09:00')]);
 
-        Livewire::test(HangHoan::class)->assertOk()->assertSee('Bắn mã vận đơn vào đây')->assertSee('ĐƠN TRÙNG LẶP SẼ BỊ TÔ ĐỎ');
+        // Như sheet: một màn bắn, bảng 4 cột, không tab khác, không ô số liệu.
+        Livewire::test(HangHoan::class)->assertOk()->assertSee('Bắn mã vận đơn vào đây')->assertSee('ĐƠN TRÙNG LẶP SẼ BỊ TÔ ĐỎ')
+            ->assertSee('Số đơn hàng đã bắn hôm nay')
+            ->assertDontSee('Hồ sơ trả hàng')->assertDontSee('Người bắn')->assertDontSee('Tình trạng');
+        $this->assertSame([], (fn () => $this->getHeaderWidgets())->call(new HangHoan));
+        // Các màn tạm ẩn vẫn chạy được nếu bật lại.
         Livewire::test(HangHoan::class)->set('tab', 'ban-giao')->assertSee('Chưa bàn giao')->assertSee('8620000000999M');
         Livewire::test(HangHoan::class)->set('tab', 'kien-ve')->assertSee('Kiểm hàng')->assertSee('XZ-90412');
         Livewire::test(HangHoan::class)->set('tab', 'ho-so')->assertSee('HS-004')->assertSee('Quá hạn');
@@ -170,7 +178,7 @@ class HangHoanTest extends TestCase
     {
         $this->themMaHomNay('SPXVN066399990001', 'spx', daBanGiao: true);
 
-        $man = Livewire::test(HangHoan::class)->set('loaiBan', 'bom');
+        $man = Livewire::test(HangHoan::class);
         $man->call('banMa', 'SPXVN066399990001')->assertReturned(['loi' => false]);
         $man->call('banMa', 'spxvn066399990001')->assertReturned(['loi' => true]);
 
@@ -194,11 +202,128 @@ class HangHoanTest extends TestCase
         $this->themMaHomNay('862700000006', daBanGiao: true);
 
         Livewire::test(HangHoan::class)
-            ->callAction('quetKienVe', ['loai' => HoanHang::TU_NHAN_BIET, 'khoi' => "862700000005\n862700000006"])
+            ->callAction('quetKienVe', ['khoi' => "862700000005\n862700000006"])
             ->assertHasNoActionErrors();
 
         $loai = HoanHang::dongBan(DongHo::homNay(), DongHo::homNay())->pluck('loai', 'ma')->all();
         $this->assertSame('huy', $loai['862700000005']);
         $this->assertSame('bom', $loai['862700000006']);
+    }
+
+    /** CSV như Google Sheets tải tab Bom-Hủy: dòng đếm, dòng tiêu đề, giờ dạng M/d/yyyy, mã toàn số có thể thành số mũ. */
+    private function csvBomHuy(array $dong): string
+    {
+        $tep = "\u{FEFF}\" \",Số đơn hàng đã bắn: 984,,ĐƠN TRÙNG LẬP SẼ BỊ TÔ ĐỎ,,MÃ ĐƠN \nMÃ ĐƠN HÀNG,NGÀY GIỜ XỬ LÝ,MÃ2,ĐƠN VỊ\n";
+
+        foreach ($dong as [$ma, $luc]) {
+            $tep .= $ma.','.$luc.','.mb_substr($ma, 0, 2).",Tiktok J&T\n";
+        }
+
+        return $tep;
+    }
+
+    private function ghiTam(string $noiDung): string
+    {
+        $duongDan = tempnam(sys_get_temp_dir(), 'bomhuy');
+        file_put_contents($duongDan, $noiDung);
+
+        return $duongDan;
+    }
+
+    public function test_doc_csv_tab_bom_huy(): void
+    {
+        $dong = SheetBomHuy::doc($this->ghiTam($this->csvBomHuy([
+            ['SPXVN053305721237', '0'],
+            ['859342523112', '11/30/2026 14:29:04'],
+            ['8.59342523113E+11', '12/1/2026 13:38:22'],
+            ['8.59343E+11', '12/1/2026 13:38:23'],
+            ['', ''],
+            ['SPXVN06639521738B', '#REF!'],
+        ])));
+
+        $this->assertSame([
+            ['dong' => 3, 'ma' => 'SPXVN053305721237', 'luc' => null],
+            ['dong' => 4, 'ma' => '859342523112', 'luc' => '2026-11-30 14:29:04'],
+            ['dong' => 5, 'ma' => '859342523113', 'luc' => '2026-12-01 13:38:22'],
+            // Số mũ thiếu chữ số thì không đoán, để bị báo sai định dạng.
+            ['dong' => 6, 'ma' => '8.59343E+11', 'luc' => '2026-12-01 13:38:23'],
+            ['dong' => 8, 'ma' => 'SPXVN06639521738B', 'luc' => null],
+        ], $dong);
+
+        $this->assertSame('2026-11-30 14:28:43', SheetBomHuy::gio('46356.60328'));
+        $this->assertSame('2026-11-25 08:00:00', SheetBomHuy::gio('25/11/2026 08:00:00'));
+        $this->assertNull(SheetBomHuy::gio('2/30/2026 08:00:00'));
+        $this->assertNull(SheetBomHuy::gio('12/30/1899 0:00:00'));
+
+        $this->expectException(LoiNghiepVu::class);
+        SheetBomHuy::doc($this->ghiTam("Mã phiếu,Sản phẩm\nA,B\n"));
+    }
+
+    public function test_nhap_sheet_bom_huy_giu_gio_va_chi_nhap_ma_co_tren_web(): void
+    {
+        Carbon::setTestNow('2026-12-08 15:10:00');
+        $this->themMaHomNay('862700000011');
+        $this->themMaHomNay('862700000012', daBanGiao: true);
+        $this->themMaHomNay('862700000013', daBanGiao: true);
+        $this->themMaHomNay('862700000014');
+        HoanHang::banMa('862700000013');
+        $soKien = count(KhoTam::lay('kien'));
+
+        $dong = SheetBomHuy::doc($this->ghiTam($this->csvBomHuy([
+            ['862700000012', '11/30/2026 14:29:04'],
+            ['862700000011', '11/27/2026 09:15:30'],
+            ['862700000013', '11/30/2026 15:00:00'],
+            ['862799999999', '11/30/2026 16:00:00'],
+            ['ABC', '11/30/2026 16:00:01'],
+            ['862700000011', '11/30/2026 16:00:02'],
+            ['862700000014', '0'],
+        ])));
+
+        // Xem trước: chạy thử, không lưu gì.
+        $xem = HoanHang::nhapSheetBomHuy($dong);
+        $this->assertSame(
+            ['tong' => 7, 'nhap' => 3, 'nhan_cho_ve' => 0, 'da_co' => 1, 'ngoai_web' => 1, 'sai' => 1, 'lap' => 1, 'khong_gio' => 1],
+            array_intersect_key($xem, array_flip(['tong', 'nhap', 'nhan_cho_ve', 'da_co', 'ngoai_web', 'sai', 'lap', 'khong_gio'])),
+        );
+        $this->assertSame(['bom' => 1, 'huy' => 2], array_filter($xem['loai']));
+        $this->assertSame(['2026-11-27 09:15:30', '2026-12-08 15:10:00'], [$xem['tu'], $xem['den']]);
+        $this->assertCount($soKien, KhoTam::lay('kien'));
+        $this->assertSame(VanDonKho::DA_IN, VanDonKho::tho('862700000011')['trang_thai']);
+
+        $kq = HoanHang::nhapSheetBomHuy($dong, ghi: true);
+        $this->assertSame($xem, $kq);
+        $this->assertCount($soKien + 3, KhoTam::lay('kien'));
+        $this->assertSame(VanDonKho::HUY, VanDonKho::tho('862700000011')['trang_thai']);
+        $this->assertSame(VanDonKho::DA_NHAN_HOAN, VanDonKho::tho('862700000012')['trang_thai']);
+
+        $dongBan = HoanHang::dongBan()->keyBy('ma');
+        $this->assertSame('2026-11-27 09:15:30', $dongBan['862700000011']['luc']);
+        $this->assertSame('bom', $dongBan['862700000012']['loai']);
+        $this->assertFalse($dongBan->has('862799999999'));
+        $kien = HoanHang::timKien($dongBan['862700000011']['id']);
+        $this->assertSame(['cho_kiem', 'Nhập từ sheet Bom-Hủy'], [$kien['trang_thai'], $kien['ghi_chu']]);
+
+        // Nhập lại cùng file không nhân đôi.
+        $lai = HoanHang::nhapSheetBomHuy($dong, ghi: true);
+        $this->assertSame([0, 4], [$lai['nhap'], $lai['da_co']]);
+        $this->assertCount($soKien + 3, KhoTam::lay('kien'));
+    }
+
+    public function test_nut_nhap_tu_sheet_xem_truoc_roi_nhap(): void
+    {
+        $this->themMaHomNay('862700000021', daBanGiao: true);
+        $csv = $this->csvBomHuy([['862700000021', '12/1/2026 13:38:22'], ['862799999998', '12/1/2026 13:38:30']]);
+
+        Livewire::test(HangHoan::class)
+            ->mountAction('nhapSheet')
+            ->set('mountedActions.0.data.file', UploadedFile::fake()->createWithContent('ĐƠN HÀNG - Bom-Hủy.csv', $csv))
+            ->assertMountedActionModalSee('Sẽ nhập 1 mã')
+            ->assertMountedActionModalSee('1 mã không có trong danh sách vận đơn của web')
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('Đã nhập 1 mã từ sheet Bom-Hủy');
+
+        $this->assertSame('2026-12-01 13:38:22', HoanHang::dongBan()->firstWhere('ma', '862700000021')['luc']);
+        $this->assertSame(VanDonKho::DA_NHAN_HOAN, VanDonKho::tho('862700000021')['trang_thai']);
     }
 }
