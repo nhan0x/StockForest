@@ -2,6 +2,7 @@
 
 namespace App\Support\Kho;
 
+use App\Support\Kho\Mau\VanDonMau;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -19,6 +20,17 @@ class HoanHang
         'huy' => 'Đơn huỷ',
         'khach_tra' => 'Khách trả',
         'chua_ro' => 'Chưa phân loại',
+    ];
+
+    /** Loại kiện đoán theo trạng thái mã vận đơn lúc bắn, xem loaiTheoMa(). */
+    public const TU_NHAN_BIET = 'tu_dong';
+
+    /** Kết quả một lần bắn mã: khóa => [nhãn, màu]. */
+    public const KET_QUA_BAN = [
+        'moi' => ['Đã bắn', 'success'],
+        'nhan_cho_ve' => ['Đã nhận kiện đang hoàn', 'success'],
+        'trung' => ['Trùng', 'danger'],
+        'sai' => ['Sai mã', 'danger'],
     ];
 
     /** khóa => [nhãn, màu] */
@@ -159,7 +171,7 @@ class HoanHang
         $mo = self::hoSo(['nhom' => 'can_lam_va_khieu_nai']);
 
         return [
-            'kien_ve_hom_nay' => $kien->filter(fn (array $k): bool => str_starts_with((string) $k['nhan_luc'], DongHo::HOM_NAY))->count(),
+            'kien_ve_hom_nay' => $kien->filter(fn (array $k): bool => str_starts_with((string) ($k['ban_luc'] ?? $k['nhan_luc']), DongHo::homNay()))->count(),
             'cho_kiem' => $kien->where('trang_thai', 'cho_kiem')->count(),
             'ho_so_can_xu_ly' => $mo->count(),
             'ho_so_sap_han' => $mo->where('sap_het_han', true)->count(),
@@ -333,18 +345,225 @@ class HoanHang
     private static function themKien(string $ma, ?array $vanDon, string $loai, string $trangThai, string $luc, array $duKien, string $ghiChu): string
     {
         $id = sprintf('K%04d', KhoTam::soMoi('kien'));
-        $daNhan = $trangThai === 'cho_kiem';
         $tatCa = KhoTam::lay('kien');
-        $tatCa[$id] = [
-            'id' => $id, 'ma' => $ma, 'don_vi' => $vanDon['don_vi'] ?? DanhMuc::donViTheoMa($ma) ?? 'khac',
-            'loai' => $loai, 'trang_thai' => $trangThai, 'khop_don' => $vanDon !== null, 'ngay_gui' => $vanDon['ngay'] ?? null,
-            'tao_luc' => $luc, 'nhan_luc' => $daNhan ? $luc : null, 'nguoi_nhan' => $daNhan ? NguoiDung::hienTaiId() : null,
-            'du_kien' => $duKien, 'phieu_kiem' => null, 'ghi_chu' => $ghiChu,
-            'trang_thai_ma_truoc' => $vanDon['trang_thai'] ?? null,
-        ];
+        $tatCa[$id] = self::banGhiKien($id, $ma, $vanDon, $loai, $trangThai, $luc, $duKien, $ghiChu, NguoiDung::hienTaiId());
         KhoTam::dat('kien', $tatCa);
 
         return $id;
+    }
+
+    private static function banGhiKien(string $id, string $ma, ?array $vanDon, string $loai, string $trangThai, string $luc, array $duKien, string $ghiChu, string $nguoi): array
+    {
+        $daNhan = $trangThai === 'cho_kiem';
+
+        return [
+            'id' => $id, 'ma' => $ma, 'don_vi' => $vanDon['don_vi'] ?? DanhMuc::donViTheoMa($ma) ?? 'khac',
+            'loai' => $loai, 'trang_thai' => $trangThai, 'khop_don' => $vanDon !== null, 'ngay_gui' => $vanDon['ngay'] ?? null,
+            'tao_luc' => $luc, 'nhan_luc' => $daNhan ? $luc : null, 'nguoi_nhan' => $daNhan ? $nguoi : null,
+            'du_kien' => $duKien, 'phieu_kiem' => null, 'ghi_chu' => $ghiChu,
+            'trang_thai_ma_truoc' => $vanDon['trang_thai'] ?? null,
+        ];
+    }
+
+    /** Mã bắn vào dùng được: đúng định dạng một đơn vị vận chuyển, hoặc 6-30 ký tự chữ, số, gạch nối có ít nhất một chữ số. */
+    public static function maHopLe(string $ma): bool
+    {
+        return DanhMuc::donViTheoMa($ma) !== null || preg_match('/\A(?=.*\d)[A-Z0-9-]{6,30}\z/', $ma) === 1;
+    }
+
+    /**
+     * Loại kiện đoán theo trạng thái mã vận đơn: chưa bàn giao (hoặc đã đánh dấu Huỷ) mà về kho là đơn huỷ,
+     * đã bàn giao mà quay về là bom hàng, không có trong danh sách thì chưa phân loại.
+     */
+    public static function loaiTheoMa(?array $vanDon): string
+    {
+        return match ($vanDon['trang_thai'] ?? null) {
+            VanDonKho::DA_IN, VanDonKho::HUY => 'huy',
+            VanDonKho::DA_BAN_GIAO, VanDonKho::DANG_HOAN => 'bom',
+            default => 'chua_ro',
+        };
+    }
+
+    /** @return array<string, string> lựa chọn loại khi bắn hoặc dán mã */
+    public static function chonLoaiBan(): array
+    {
+        return [self::TU_NHAN_BIET => 'Tự nhận biết'] + self::LOAI_KIEN;
+    }
+
+    /** Trạng thái mới của mã vận đơn khi kiện về kho, null nếu giữ nguyên. Đơn huỷ trước khi bàn giao thì mã thành "Huỷ". */
+    private static function trangThaiMaKhiVe(?array $vanDon, string $loai): ?string
+    {
+        return match ($vanDon['trang_thai'] ?? null) {
+            VanDonKho::DA_IN => $loai === 'huy' ? VanDonKho::HUY : VanDonKho::DA_NHAN_HOAN,
+            VanDonKho::DA_BAN_GIAO, VanDonKho::DANG_HOAN => VanDonKho::DA_NHAN_HOAN,
+            default => null,
+        };
+    }
+
+    /**
+     * Một mã về kho, sửa thẳng trên kho đang mở: nhận kiện "Chờ về" có sẵn, tạo kiện mới, hoặc ghi một lần bắn trùng.
+     * $loai là TU_NHAN_BIET hoặc một khóa của LOAI_KIEN. $luc có giây ('Y-m-d H:i:s').
+     *
+     * @param  array<string, mixed>  $kho
+     * @return array{ket_qua: string, kien: string, loai: string, don_vi: string, khop_don: bool, lan_dau_luc: ?string, nguoi_lan_dau: ?string}
+     */
+    private static function veKhoTrongKho(array &$kho, string $ma, string $loai, string $luc, string $nguoi, string $ghiChu): array
+    {
+        $phut = substr($luc, 0, 16);
+        $kien = collect($kho['kien'] ?? [])->first(fn (array $k): bool => $k['ma'] === $ma && $k['trang_thai'] !== 'bo');
+
+        if ($kien !== null && $kien['trang_thai'] !== 'cho_ve') {
+            $kho['kien'][$kien['id']]['ban_trung'][] = ['luc' => $luc, 'nguoi' => $nguoi];
+
+            return [
+                'ket_qua' => 'trung', 'kien' => $kien['id'], 'loai' => $kien['loai'], 'don_vi' => $kien['don_vi'],
+                'khop_don' => $kien['khop_don'], 'lan_dau_luc' => $kien['ban_luc'] ?? $kien['nhan_luc'] ?? $kien['tao_luc'],
+                'nguoi_lan_dau' => $kien['nguoi_nhan'],
+            ];
+        }
+
+        if ($kien !== null) {
+            $loaiMoi = in_array($loai, [self::TU_NHAN_BIET, 'chua_ro'], true) ? $kien['loai'] : $loai;
+            $kho['kien'][$kien['id']] = array_merge($kien, [
+                'trang_thai' => 'cho_kiem', 'loai' => $loaiMoi, 'nhan_luc' => $phut, 'ban_luc' => $luc, 'nguoi_nhan' => $nguoi,
+            ]);
+            VanDonKho::doiTrangThaiTrongKho($kho, $ma, VanDonKho::DA_NHAN_HOAN, $ghiChu, $phut, $nguoi);
+
+            return [
+                'ket_qua' => 'nhan_cho_ve', 'kien' => $kien['id'], 'loai' => $loaiMoi, 'don_vi' => $kien['don_vi'],
+                'khop_don' => $kien['khop_don'], 'lan_dau_luc' => null, 'nguoi_lan_dau' => null,
+            ];
+        }
+
+        $vanDon = $kho['van_don'][$ma] ?? VanDonMau::tatCa()[$ma] ?? null;
+        $loaiMoi = $loai === self::TU_NHAN_BIET ? self::loaiTheoMa($vanDon) : $loai;
+        $so = (int) ($kho['stt']['kien'] ?? 0) + 1;
+        $kho['stt']['kien'] = $so;
+        $id = sprintf('K%04d', $so);
+        $kho['kien'][$id] = self::banGhiKien($id, $ma, $vanDon, $loaiMoi, 'cho_kiem', $phut, [], '', $nguoi)
+            + ['ban_luc' => $luc, 'ban_trung' => []];
+
+        if (($den = self::trangThaiMaKhiVe($vanDon, $loaiMoi)) !== null) {
+            VanDonKho::doiTrangThaiTrongKho($kho, $ma, $den, $ghiChu, $phut, $nguoi);
+        }
+
+        return [
+            'ket_qua' => 'moi', 'kien' => $id, 'loai' => $loaiMoi, 'don_vi' => $kho['kien'][$id]['don_vi'],
+            'khop_don' => $vanDon !== null, 'lan_dau_luc' => null, 'nguoi_lan_dau' => null,
+        ];
+    }
+
+    /**
+     * Bắn một mã như tab Bom-Hủy của sheet ĐƠN HÀNG: lưu ngay với giờ thật (có giây).
+     * Mã đã bắn rồi không thành kiện mới; lần bắn trùng được ghi vào kiện để tô đỏ. Mã sai định dạng không lưu.
+     *
+     * @return array<string, mixed> như veKhoTrongKho() kèm ma, ma2, luc, ten_don_vi, ten_loai, ten_ket_qua, loi, thong_diep
+     */
+    public static function banMa(?string $ma, string $loai = self::TU_NHAN_BIET): array
+    {
+        Quyen::yeuCau('hang_hoan');
+
+        $ma = VanDonKho::chuanHoa($ma);
+
+        if ($ma === '') {
+            throw new LoiNghiepVu('Chưa có mã.');
+        }
+
+        if ($loai !== self::TU_NHAN_BIET) {
+            self::kiemLoai($loai);
+        }
+
+        $luc = DongHo::thuc();
+
+        if (! self::maHopLe($ma)) {
+            return self::moTaLanBan($ma, $luc, [
+                'ket_qua' => 'sai', 'kien' => null, 'loai' => null, 'don_vi' => 'khac', 'khop_don' => false,
+                'lan_dau_luc' => null, 'nguoi_lan_dau' => null,
+            ]);
+        }
+
+        $nguoi = NguoiDung::hienTaiId();
+
+        return self::moTaLanBan($ma, $luc, KhoTam::capNhat(
+            fn (array &$kho): array => self::veKhoTrongKho($kho, $ma, $loai, $luc, $nguoi, 'Bắn hàng hoàn'),
+        ));
+    }
+
+    private static function moTaLanBan(string $ma, string $luc, array $r): array
+    {
+        $tenDonVi = DanhMuc::tenDonVi($r['don_vi']);
+        $tenLoai = $r['loai'] === null ? null : self::LOAI_KIEN[$r['loai']];
+        $lanDau = $r['lan_dau_luc'] === null ? '' : substr($r['lan_dau_luc'], 11, 8).' ngày '.DongHo::ngayNgan($r['lan_dau_luc']);
+
+        return $r + [
+            'ma' => $ma,
+            'ma2' => mb_substr($ma, 0, 2),
+            'luc' => $luc,
+            'ten_don_vi' => $tenDonVi,
+            'ten_loai' => $tenLoai,
+            'ten_ket_qua' => self::KET_QUA_BAN[$r['ket_qua']][0],
+            'loi' => in_array($r['ket_qua'], ['trung', 'sai'], true),
+            'thong_diep' => match ($r['ket_qua']) {
+                'sai' => 'Mã không đúng định dạng vận đơn, chưa lưu.',
+                'trung' => trim("Đã bắn lúc {$lanDau} ".($r['nguoi_lan_dau'] === null ? '' : 'bởi '.NguoiDung::ten($r['nguoi_lan_dau']))).'.',
+                default => "{$tenDonVi} · {$tenLoai}".($r['khop_don'] ? '' : ' · chưa có trong danh sách vận đơn'),
+            },
+        ];
+    }
+
+    /**
+     * Dòng của tab Bắn đơn hoàn: kiện đã về kho, bắn mới nhất trước, như tab Bom-Hủy của sheet.
+     * $tu, $den lọc theo ngày bắn 'Y-m-d' (bỏ trống là không giới hạn).
+     */
+    public static function dongBan(?string $tu = null, ?string $den = null, ?string $tim = null, ?string $donVi = null): Collection
+    {
+        $tim = Str::upper(trim((string) $tim));
+        // Đọc tên người một lần cho cả bảng: mỗi lần đọc kho là đọc lại cả khối dữ liệu.
+        $ten = array_map(fn (array $n): string => $n['ten'], KhoTam::lay('nguoi_dung', []));
+
+        return collect(KhoTam::lay('kien', []))
+            ->filter(fn (array $k): bool => $k['trang_thai'] !== 'bo' && $k['nhan_luc'] !== null)
+            ->map(fn (array $k): array => $k + ['luc_ban' => $k['ban_luc'] ?? $k['nhan_luc']])
+            ->filter(fn (array $k): bool => (blank($tu) || substr($k['luc_ban'], 0, 10) >= $tu)
+                && (blank($den) || substr($k['luc_ban'], 0, 10) <= $den)
+                && (blank($donVi) || $k['don_vi'] === $donVi)
+                && ($tim === '' || str_contains($k['ma'], $tim)))
+            ->sortByDesc(fn (array $k): string => $k['luc_ban'].$k['id'])
+            ->map(fn (array $k): array => [
+                'id' => $k['id'],
+                'ma' => $k['ma'],
+                'luc' => $k['luc_ban'],
+                'ma2' => mb_substr($k['ma'], 0, 2),
+                'don_vi' => $k['don_vi'],
+                'ten_don_vi' => DanhMuc::tenDonVi($k['don_vi']),
+                'mau_don_vi' => DanhMuc::DON_VI[$k['don_vi']]['mau'] ?? 'gray',
+                'loai' => $k['loai'],
+                'ten_loai' => self::LOAI_KIEN[$k['loai']],
+                'khop_don' => $k['khop_don'],
+                'trang_thai' => $k['trang_thai'],
+                'ten_trang_thai' => self::TRANG_THAI_KIEN[$k['trang_thai']][0],
+                'mau_trang_thai' => self::TRANG_THAI_KIEN[$k['trang_thai']][1],
+                'ten_nguoi' => $k['nguoi_nhan'] === null ? '' : ($ten[$k['nguoi_nhan']] ?? $k['nguoi_nhan']),
+                'so_lan_trung' => count($k['ban_trung'] ?? []),
+                'trung_cuoi' => collect($k['ban_trung'] ?? [])->last()['luc'] ?? null,
+            ]);
+    }
+
+    /** @return array{hom_nay: int, thang: int, trung_hom_nay: int} số đơn đã bắn trong ngày, trong tháng của ngày đó, và số lần bắn trùng trong ngày */
+    public static function demBan(string $ngay): array
+    {
+        $thang = substr($ngay, 0, 7);
+        $trongThang = self::dongBan($thang.'-01', $thang.'-31');
+        $trungHomNay = collect(KhoTam::lay('kien', []))
+            ->flatMap(fn (array $k): array => $k['ban_trung'] ?? [])
+            ->filter(fn (array $t): bool => str_starts_with($t['luc'], $ngay))
+            ->count();
+
+        return [
+            'hom_nay' => $trongThang->filter(fn (array $r): bool => str_starts_with($r['luc'], $ngay))->count(),
+            'thang' => $trongThang->count(),
+            'trung_hom_nay' => $trungHomNay,
+        ];
     }
 
     /**
@@ -368,7 +587,7 @@ class HoanHang
 
             $daGap[$m] = true;
 
-            if (preg_match('/\A(?=.*\d)[A-Z0-9-]{6,30}\z/', $m) !== 1) {
+            if (! self::maHopLe($m)) {
                 $kq['sai'][] = $m;
 
                 continue;
@@ -396,11 +615,17 @@ class HoanHang
         return $kq;
     }
 
-    /** Quét kiện về đến kho. Trả như kiemTraKienVe() kèm 'kien' là mã các kiện vừa nhận. */
+    /**
+     * Dán nhiều mã kiện về cùng lúc. Trả như kiemTraKienVe() kèm 'kien' là mã các kiện vừa nhận.
+     * $loai là TU_NHAN_BIET hoặc một khóa của LOAI_KIEN.
+     */
     public static function quetKienVe(?string $khoi, string $loai = 'chua_ro'): array
     {
         Quyen::yeuCau('hang_hoan');
-        self::kiemLoai($loai);
+
+        if ($loai !== self::TU_NHAN_BIET) {
+            self::kiemLoai($loai);
+        }
 
         $kq = self::kiemTraKienVe($khoi);
 
@@ -408,49 +633,20 @@ class HoanHang
             throw new LoiNghiepVu($kq['trung'] !== [] ? 'Các mã này đã quét nhận rồi.' : 'Không có mã hợp lệ.');
         }
 
-        $luc = DongHo::bayGio();
-        $nhan = [];
-        $doiMa = [VanDonKho::DA_NHAN_HOAN => [], VanDonKho::HUY => []];
+        $luc = DongHo::thuc();
+        $nguoi = NguoiDung::hienTaiId();
+        $nhan = KhoTam::capNhat(function (array &$kho) use ($kq, $loai, $luc, $nguoi): array {
+            $nhan = [];
 
-        foreach ($kq['nhan_cho_ve'] as $m) {
-            $id = self::kienCua($m)['id'];
-            $tatCa = KhoTam::lay('kien');
-            $tatCa[$id]['trang_thai'] = 'cho_kiem';
-            $tatCa[$id]['nhan_luc'] = $luc;
-            $tatCa[$id]['nguoi_nhan'] = NguoiDung::hienTaiId();
-
-            if ($loai !== 'chua_ro') {
-                $tatCa[$id]['loai'] = $loai;
+            foreach ([...$kq['nhan_cho_ve'], ...$kq['moi']] as $m) {
+                $nhan[] = self::veKhoTrongKho($kho, $m, $loai, $luc, $nguoi, 'Quét kiện về')['kien'];
             }
 
-            KhoTam::dat('kien', $tatCa);
-            $nhan[] = $id;
-            $doiMa[VanDonKho::DA_NHAN_HOAN][] = $m;
-        }
+            return $nhan;
+        });
 
-        foreach ($kq['moi'] as $m) {
-            $vanDon = VanDonKho::tho($m);
-            $nhan[] = self::themKien($m, $vanDon, $loai, 'cho_kiem', $luc, [], '');
-
-            if ($vanDon !== null) {
-                // Đơn huỷ trước khi bàn giao thì mã thành "Huỷ", không phải hàng hoàn.
-                if ($vanDon['trang_thai'] === VanDonKho::DA_IN) {
-                    if ($loai === 'huy') {
-                        $doiMa[VanDonKho::HUY][] = $m;
-                    } else {
-                        $doiMa[VanDonKho::DA_NHAN_HOAN][] = $m;
-                    }
-                } elseif (in_array($vanDon['trang_thai'], [VanDonKho::DA_BAN_GIAO, VanDonKho::DANG_HOAN], true)) {
-                    $doiMa[VanDonKho::DA_NHAN_HOAN][] = $m;
-                }
-            }
-        }
-
-        foreach ($doiMa as $den => $cacMa) {
-            VanDonKho::doiTrangThai($cacMa, $den, 'Quét kiện về', $luc);
-        }
-
-        NhatKy::ghi('Hàng hoàn', 'Kiện về '.DongHo::ngayNgan(DongHo::HOM_NAY), 'Quét kiện về', null, count($nhan).' kiện · '.self::LOAI_KIEN[$loai], '', $luc);
+        $tenLoai = self::chonLoaiBan()[$loai];
+        NhatKy::ghi('Hàng hoàn', 'Kiện về '.DongHo::ngayNgan($luc), 'Quét kiện về', null, count($nhan).' kiện · '.$tenLoai, '', substr($luc, 0, 16));
 
         return $kq + ['kien' => $nhan];
     }

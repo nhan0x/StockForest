@@ -379,52 +379,54 @@ final class SkillSessionController
      */
     private function appendTrackings(string $businessDate, array $items, string $sessionLabel): array
     {
-        $vanDon = KhoTam::lay('van_don', []);
-        if (! is_array($vanDon)) {
-            $vanDon = [];
-        }
-
         $luc = $businessDate.' '.Carbon::now('Asia/Ho_Chi_Minh')->format('H:i');
-        $added = 0;
-        $skipped = 0;
 
-        foreach ($items as $item) {
-            $ma = Str::upper(trim((string) $item['code']));
-            if ($ma === '') {
-                continue;
+        // Ghi có khoá dòng kho: nhân viên đang bắn hàng hoàn cùng lúc thì không ai ghi đè mất trạng thái mã của ai.
+        [$added, $skipped] = KhoTam::capNhat(function (array &$kho) use ($items, $luc, $businessDate, $sessionLabel): array {
+            $vanDon = is_array($kho['van_don'] ?? null) ? $kho['van_don'] : [];
+            $added = 0;
+            $skipped = 0;
+
+            foreach ($items as $item) {
+                $ma = Str::upper(trim((string) $item['code']));
+                if ($ma === '') {
+                    continue;
+                }
+                if (isset($vanDon[$ma])) {
+                    $skipped++;
+
+                    continue;
+                }
+                $carrier = (string) $item['carrier'];
+                $kenh = (string) ($item['channel'] ?? match ($carrier) {
+                    'spx', 'hoa-toc' => 'Shopee',
+                    'ngoai-san' => 'Ngoài sàn',
+                    default => 'TikTok',
+                });
+
+                $vanDon[$ma] = [
+                    'ma' => $ma,
+                    'ngay' => $businessDate,
+                    'don_vi' => $carrier,
+                    'kenh' => $kenh,
+                    'phien' => $sessionLabel,
+                    'nguon' => 'skill',
+                    'them_luc' => $luc,
+                    'nguoi' => 'bot',
+                    'trang_thai' => VanDonKho::DA_IN,
+                ];
+                if (! empty($item['order_code'])) {
+                    $vanDon[$ma]['ma_don'] = trim((string) $item['order_code']);
+                }
+                $added++;
             }
-            if (isset($vanDon[$ma])) {
-                $skipped++;
 
-                continue;
+            if ($added > 0) {
+                $kho['van_don'] = $vanDon;
             }
-            $carrier = (string) $item['carrier'];
-            $kenh = (string) ($item['channel'] ?? match ($carrier) {
-                'spx', 'hoa-toc' => 'Shopee',
-                'ngoai-san' => 'Ngoài sàn',
-                default => 'TikTok',
-            });
 
-            $vanDon[$ma] = [
-                'ma' => $ma,
-                'ngay' => $businessDate,
-                'don_vi' => $carrier,
-                'kenh' => $kenh,
-                'phien' => $sessionLabel,
-                'nguon' => 'skill',
-                'them_luc' => $luc,
-                'nguoi' => 'bot',
-                'trang_thai' => VanDonKho::DA_IN,
-            ];
-            if (! empty($item['order_code'])) {
-                $vanDon[$ma]['ma_don'] = trim((string) $item['order_code']);
-            }
-            $added++;
-        }
-
-        if ($added > 0) {
-            KhoTam::dat('van_don', $vanDon);
-        }
+            return [$added, $skipped];
+        });
 
         return ['added' => $added, 'skipped' => $skipped];
     }
