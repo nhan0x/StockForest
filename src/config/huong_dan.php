@@ -19,7 +19,7 @@ return [
         'cac_buoc' => [
             'Bắn mã vận đơn vào ô, mỗi mã một lần. Máy tự lưu giờ bắn',
             'Mã trùng kêu bíp và tô đỏ, mã sai không lưu',
-            'Bắn nhầm thì bấm **Huỷ dòng**',
+            'Bắn nhầm thì rê chuột vào số dòng rồi bấm **×** để xoá dòng',
         ],
         'meo' => 'Không cần chọn loại: mã chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng. Mã còn bắn trên sheet thì tải tab Bom-Hủy dạng .csv rồi bấm **Nhập từ sheet Bom-Hủy**.',
     ],

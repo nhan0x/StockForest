@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\HangHoanSoLieu;
+use App\Support\Kho\BomHuy;
 use App\Support\Kho\DanhMuc;
 use App\Support\Kho\DongHo;
 use App\Support\Kho\HoanHang;
@@ -37,11 +38,9 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
-use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
@@ -80,11 +79,11 @@ class HangHoan extends Page implements HasTable
 
     public string $tab = 'ban-hoan';
 
-    /** Lần bắn gần nhất của màn này, để người bắn thấy ngay kết quả cả khi mã sai không vào bảng. @var list<array<string, mixed>> */
-    #[Locked]
-    public array $lanBan = [];
+    /** Số dòng cuối đang hiện trên màn bắn (như cuộn lên trên sheet để xem dòng cũ). */
+    public int $soDongHien = BomHuy::SO_DONG_HIEN;
 
-    private const SO_LAN_BAN_HIEN = 1;
+    /** Tìm mã trên màn bắn (như Ctrl+F trên sheet). */
+    public string $timMa = '';
 
     public static function getNavigationBadge(): ?string
     {
@@ -143,54 +142,73 @@ class HangHoan extends Page implements HasTable
                         })
                         ->badgeColor('warning'),
                 ]),
-            View::make('filament.hang-hoan.o-ban')
+            View::make('filament.hang-hoan.bang-sheet')
                 ->visible(fn (): bool => $this->tab === 'ban-hoan')
-                ->viewData(fn (): array => [
-                    'dem' => HoanHang::demBan(DongHo::homNay()),
-                    'lanBan' => $this->lanBan,
-                    'coQuyen' => Quyen::co('hang_hoan'),
-                ]),
-            EmbeddedTable::make(),
+                ->viewData(function (): array {
+                    $tong = BomHuy::tong();
+                    $dong = BomHuy::dong($this->soDongHien, $this->timMa);
+
+                    return [
+                        'tong' => $tong,
+                        'soDon' => BomHuy::soDon(),
+                        'dong' => $dong,
+                        'dangTim' => trim($this->timMa) !== '',
+                        'conDongCu' => trim($this->timMa) === '' && $tong > count($dong),
+                        'coQuyen' => Quyen::co('hang_hoan'),
+                    ];
+                }),
+            EmbeddedTable::make()->visible(fn (): bool => $this->tab !== 'ban-hoan'),
         ]);
     }
 
     // ---------------------------------------------------------------- bắn đơn hoàn
 
     /**
-     * Ô bắn gọi khi máy quét gửi Enter. Nhận một mã, hoặc vài mã dán cùng lúc.
+     * Ô bắn gọi khi máy quét gửi Enter. Nhận một mã, hoặc vài mã dán cùng lúc; mỗi mã thành một dòng như sheet.
+     * Như sheet, không chọn loại: chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng.
      *
-     * @return array{loi: bool} để trình duyệt kêu bíp khi bắn trùng hoặc sai mã
+     * @return array{loi: bool, ket_qua: list<array<string, mixed>>} loi để trình duyệt kêu bíp khi bắn trùng hoặc sai mã
      */
     public function banMa(string $khoi): array
     {
         $cacMa = array_slice(VanDonKho::tachKhoi(mb_substr($khoi, 0, 5000)), 0, 200);
-        $coLoi = false;
+        $ketQua = [];
 
         try {
             foreach ($cacMa as $ma) {
-                // Như sheet, không chọn loại: chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng.
-                $kq = HoanHang::banMa($ma);
-                $coLoi = $coLoi || $kq['loi'];
-                array_unshift($this->lanBan, array_intersect_key($kq, array_flip([
-                    'ma', 'ma2', 'luc', 'ket_qua', 'ten_ket_qua', 'loi', 'thong_diep', 'khop_don',
-                ])));
+                $ketQua[] = HoanHang::banMa($ma);
             }
         } catch (LoiNghiepVu $e) {
             Notification::make()->title($e->getMessage())->danger()->send();
-            $coLoi = true;
+
+            return ['loi' => true, 'ket_qua' => $ketQua];
         }
 
-        $this->lanBan = array_slice($this->lanBan, 0, self::SO_LAN_BAN_HIEN);
-        $this->flushCachedTableRecords();
+        if (count($ketQua) === 1 && $ketQua[0]['loi']) {
+            Notification::make()->title($ketQua[0]['ma'].': '.$ketQua[0]['ten_ket_qua'])->body($ketQua[0]['thong_diep'])
+                ->status($ketQua[0]['ket_qua'] === 'sai' ? 'danger' : 'warning')->send();
+        }
+
+        $this->timMa = '';
         $this->dispatch(HangHoanSoLieu::SU_KIEN_LAM_MOI);
 
-        return ['loi' => $coLoi];
+        return ['loi' => in_array(true, array_column($ketQua, 'loi'), true), 'ket_qua' => $ketQua];
     }
 
-    /** '2026-12-08 14:45:19' => '08/12/2026 14:45:19' (kiện cũ chỉ có giờ phút). */
-    private static function ngayGio(string $luc): string
+    public function hienThem(): void
     {
-        return DongHo::ngayDu($luc).' '.substr($luc, 11);
+        $this->soDongHien += 500;
+    }
+
+    public function xoaDong(int $id): void
+    {
+        try {
+            BomHuy::xoa($id);
+        } catch (LoiNghiepVu $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+        }
+
+        $this->dispatch(HangHoanSoLieu::SU_KIEN_LAM_MOI);
     }
 
     // ---------------------------------------------------------------- bảng
@@ -201,7 +219,8 @@ class HangHoan extends Page implements HasTable
             'ban-giao' => $this->bangBanGiao($table),
             'kien-ve' => $this->bangKien($table),
             'ho-so' => $this->bangHoSo($table),
-            default => $this->bangBan($table),
+            // Màn bắn đơn hoàn vẽ bằng view giống sheet, không dùng bảng.
+            default => $table,
         };
 
         return $table
@@ -212,7 +231,7 @@ class HangHoan extends Page implements HasTable
                     'ban-giao' => $this->dongBanGiao($search, $filters),
                     'kien-ve' => $this->dongKien($search, $filters),
                     'ho-so' => $this->dongHoSo($search, $filters),
-                    default => $this->dongBanHoan($search),
+                    default => collect(),
                 };
 
                 if (filled($sortColumn)) {
@@ -222,7 +241,7 @@ class HangHoan extends Page implements HasTable
                 return new LengthAwarePaginator($dong->forPage($page, $recordsPerPage), $dong->count(), $recordsPerPage, $page);
             })
             ->paginated([10, 25, 50, 100])
-            ->defaultPaginationPageOption($this->tab === 'ban-hoan' ? 50 : 25);
+            ->defaultPaginationPageOption(25);
     }
 
     private function loc(array $filters, string $khoa): ?string
@@ -230,44 +249,12 @@ class HangHoan extends Page implements HasTable
         return $filters[$khoa]['value'] ?? null;
     }
 
-    // ---- bắn đơn hoàn: cùng cột với tab Bom-Hủy của sheet ĐƠN HÀNG
-
-    private function bangBan(Table $table): Table
-    {
-        return $table
-            ->columns([
-                TextColumn::make('ma')->label('Mã đơn hàng')->fontFamily('mono')->weight('medium')->copyable()
-                    ->color(fn (array $record): ?string => $record['so_lan_trung'] > 0 ? 'danger' : null)
-                    ->description(fn (array $record): ?string => match (true) {
-                        $record['so_lan_trung'] > 0 => "Bắn trùng {$record['so_lan_trung']} lần · lần cuối ".substr((string) $record['trung_cuoi'], 11),
-                        ! $record['khop_don'] => 'Chưa có trong danh sách vận đơn',
-                        default => null,
-                    }),
-                TextColumn::make('luc')->label('Ngày giờ xử lý')->formatStateUsing(fn (string $state): string => self::ngayGio($state)),
-                TextColumn::make('ma2')->label('Mã2')->fontFamily('mono'),
-                TextColumn::make('ten_don_vi')->label('Đơn vị'),
-            ])
-            ->recordClasses(fn (array $record): ?string => $record['so_lan_trung'] > 0 ? 'sf-dong-trung' : null)
-            ->searchable()
-            ->searchPlaceholder('Tìm mã vận đơn')
-            ->recordActions($this->thaoTacKien(coDoiLoai: false))
-            ->emptyStateHeading('Chưa bắn mã nào')
-            ->emptyStateDescription('Bắn mã vận đơn vào ô phía trên, mỗi mã một lần.')
-            ->emptyStateIcon(Heroicon::OutlinedQrCode);
-    }
-
-    /** Như sheet: mọi mã đã bắn, mới nhất trước, không lọc ngày. */
-    private function dongBanHoan(?string $search): Collection
-    {
-        return HoanHang::dongBan(null, null, $search);
-    }
-
-    /** Đổi loại và huỷ dòng quét nhầm, dùng chung cho bảng Bắn đơn hoàn (chỉ huỷ dòng, như xoá dòng trên sheet) và Kiện về. @return list<Action> */
-    private function thaoTacKien(bool $coDoiLoai = true): array
+    /** Đổi loại và huỷ dòng quét nhầm của bảng Kiện về. @return list<Action> */
+    private function thaoTacKien(): array
     {
         return [
             Action::make('doiLoai')->label('Đổi loại')->icon(Heroicon::OutlinedTag)->color('gray')
-                ->visible(fn (array $record): bool => $coDoiLoai && in_array($record['trang_thai'], ['cho_ve', 'cho_kiem'], true))
+                ->visible(fn (array $record): bool => in_array($record['trang_thai'], ['cho_ve', 'cho_kiem'], true))
                 ->fillForm(fn (array $record): array => ['loai' => $record['loai']])
                 ->schema([Select::make('loai')->label('Loại kiện')->options(HoanHang::LOAI_KIEN)->native(false)->required()])
                 ->action(fn (array $data, array $record, Action $action) => $this->chay($action, fn () => HoanHang::doiLoai($record['id'], $data['loai']))),
@@ -599,7 +586,9 @@ class HangHoan extends Page implements HasTable
                 ->icon(fn (): Heroicon => $this->tab === 'ban-hoan' ? Heroicon::OutlinedClipboardDocumentList : Heroicon::OutlinedQrCode)
                 ->color(fn (): string => $this->tab === 'ban-hoan' ? 'gray' : 'primary')
                 ->visible(fn (): bool => in_array($this->tab, ['ban-hoan', 'kien-ve'], true))
-                ->modalHeading(fn (): string => $this->tab === 'ban-hoan' ? 'Dán nhiều mã hàng hoàn' : 'Quét kiện về')->modalSubmitActionLabel('Nhận')
+                ->modalHeading(fn (): string => $this->tab === 'ban-hoan' ? 'Dán nhiều mã hàng hoàn' : 'Quét kiện về')
+                ->modalDescription(fn (): ?string => $this->tab === 'ban-hoan' ? 'Mỗi mã thành một dòng như bắn từng mã, tối đa 200 mã một lần.' : null)
+                ->modalSubmitActionLabel('Nhận')
                 ->schema([
                     Select::make('loai')->label('Loại kiện')->options(HoanHang::chonLoaiBan())->native(false)->default(HoanHang::TU_NHAN_BIET)->required()
                         ->visible(fn (): bool => $this->tab !== 'ban-hoan')
@@ -607,6 +596,12 @@ class HangHoan extends Page implements HasTable
                     Textarea::make('khoi')->label('Mã vận đơn')->rows(6)->required()->maxLength(20000)->autofocus(),
                 ])
                 ->action(fn (array $data, Action $action) => $this->chay($action, function () use ($data): void {
+                    if ($this->tab === 'ban-hoan') {
+                        $this->danNhieuMa($data['khoi']);
+
+                        return;
+                    }
+
                     $kq = HoanHang::quetKienVe($data['khoi'], $data['loai'] ?? HoanHang::TU_NHAN_BIET);
                     $loi = count($kq['trung']) + count($kq['sai']) + count($kq['lap']);
                     Notification::make()->title('Đã nhận '.count($kq['kien']).' kiện')
@@ -622,7 +617,7 @@ class HangHoan extends Page implements HasTable
             Action::make('nhapSheet')->label('Nhập từ sheet Bom-Hủy')->icon(Heroicon::OutlinedArrowUpTray)->color('gray')
                 ->visible(fn (): bool => $this->tab === 'ban-hoan')
                 ->modalHeading('Nhập từ sheet Bom-Hủy')
-                ->modalDescription('Trên Google Sheets mở tab Bom-Hủy, bấm Tệp → Tải xuống → Giá trị được phân tách bằng dấu phẩy (.csv), rồi chọn file đó ở đây. Giờ bắn trên sheet được giữ nguyên.')
+                ->modalDescription('Trên Google Sheets mở tab Bom-Hủy, bấm Tệp → Tải xuống → Giá trị được phân tách bằng dấu phẩy (.csv), rồi chọn file đó ở đây. Mọi dòng được chép y như sheet; dòng đã nhập lần trước không thêm lại.')
                 ->modalSubmitActionLabel('Nhập')
                 ->schema([
                     FileUpload::make('file')->label('File .csv của tab Bom-Hủy')
@@ -638,14 +633,15 @@ class HangHoan extends Page implements HasTable
                 ])
                 ->action(fn (array $data, Action $action) => $this->chay($action, function () use ($data): void {
                     try {
-                        $kq = HoanHang::nhapSheetBomHuy(SheetBomHuy::doc((string) $data['file']->getRealPath()), ghi: true);
+                        $kq = BomHuy::nhapSheet(SheetBomHuy::doc((string) $data['file']->getRealPath()), ghi: true);
                     } finally {
                         $data['file']->delete();
                     }
 
-                    Notification::make()->title('Đã nhập '.self::so($kq['nhap']).' mã từ sheet Bom-Hủy')
+                    $this->soDongHien = BomHuy::SO_DONG_HIEN;
+                    Notification::make()->title('Đã thêm '.self::so($kq['them']).' dòng từ sheet Bom-Hủy')
                         ->body(new HtmlString(self::tomTatNhapSheet($kq, daNhap: true)))
-                        ->status($kq['nhap'] > 0 ? 'success' : 'warning')->persistent()->send();
+                        ->status($kq['them'] > 0 ? 'success' : 'warning')->persistent()->send();
                 })),
             Action::make('baoDangHoan')->label('Báo đang hoàn')->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
                 ->visible(fn (): bool => $this->tab === 'kien-ve')
@@ -685,7 +681,6 @@ class HangHoan extends Page implements HasTable
         ];
     }
 
-    /** Chạy một thao tác của kho: lỗi nghiệp vụ hiện thành thông báo đỏ và giữ cửa sổ mở. */
     private static function tepTam(mixed $trangThai): ?TemporaryUploadedFile
     {
         $tep = is_array($trangThai) ? (array_values($trangThai)[0] ?? null) : $trangThai;
@@ -699,7 +694,7 @@ class HangHoan extends Page implements HasTable
         $tep = self::tepTam($trangThai);
 
         try {
-            $kq = HoanHang::nhapSheetBomHuy(SheetBomHuy::doc((string) $tep?->getRealPath()));
+            $kq = BomHuy::nhapSheet(SheetBomHuy::doc((string) $tep?->getRealPath()));
         } catch (LoiNghiepVu $e) {
             return new HtmlString('<p style="color:var(--danger-600);font-size:.875rem">'.e($e->getMessage()).'</p>');
         }
@@ -707,25 +702,18 @@ class HangHoan extends Page implements HasTable
         return new HtmlString('<div style="font-size:.875rem;display:grid;gap:.25rem">'.self::tomTatNhapSheet($kq, daNhap: false).'</div>');
     }
 
-    /** @param  array<string, mixed>  $kq  kết quả HoanHang::nhapSheetBomHuy() */
+    /** @param  array<string, mixed>  $kq  kết quả BomHuy::nhapSheet() */
     private static function tomTatNhapSheet(array $kq, bool $daNhap): string
     {
-        $gio = fn (?string $luc): string => $luc === null ? '' : Carbon::parse($luc)->format('d/m/Y H:i');
-        $loai = collect($kq['loai'])->filter()->map(fn (int $so, string $k): string => HoanHang::LOAI_KIEN[$k].' '.self::so($so))->implode(', ');
-        $boQua = array_filter([
-            $kq['da_co'] > 0 ? self::so($kq['da_co']).' mã đã bắn trên web' : null,
-            $kq['ngoai_web'] > 0 ? self::so($kq['ngoai_web']).' mã không có trong danh sách vận đơn của web (đơn cũ hoặc đơn web chưa có)' : null,
-            $kq['sai'] > 0 ? self::so($kq['sai']).' mã sai định dạng ('.e(implode(', ', $kq['vi_du_sai'])).')' : null,
-            $kq['lap'] > 0 ? self::so($kq['lap']).' mã lặp trong file' : null,
-        ]);
+        $d = $kq['danh_dau'];
+        $loai = collect($d['loai'])->filter()->map(fn (int $so, string $k): string => HoanHang::LOAI_KIEN[$k].' '.self::so($so))->implode(', ');
 
         return implode('', array_filter([
-            '<p>File có '.self::so($kq['tong']).' mã.</p>',
-            '<p><strong>'.($daNhap ? 'Đã nhập' : 'Sẽ nhập').' '.self::so($kq['nhap']).' mã</strong>'
-                .($kq['nhap'] > 0 ? ': '.e($loai).', giờ bắn '.$gio($kq['tu']).' – '.$gio($kq['den']) : '').'.</p>',
-            $kq['nhan_cho_ve'] > 0 ? '<p>Trong đó '.self::so($kq['nhan_cho_ve']).' kiện "Chờ về" được nhận.</p>' : null,
-            $kq['khong_gio'] > 0 ? '<p>'.self::so($kq['khong_gio']).' mã không có giờ trên sheet, lấy giờ lúc nhập.</p>' : null,
-            $boQua !== [] ? '<p>Bỏ qua:</p><ul style="list-style:disc;padding-inline-start:1.25rem">'.implode('', array_map(fn (string $o): string => '<li>'.$o.'</li>', $boQua)).'</ul>' : null,
+            '<p>File có '.self::so($kq['tong']).' dòng.</p>',
+            '<p><strong>'.($daNhap ? 'Đã thêm' : 'Sẽ thêm').' '.self::so($kq['them']).' dòng</strong> vào màn Bắn đơn hoàn, đúng thứ tự và chữ như sheet.</p>',
+            $kq['da_co'] > 0 ? '<p>'.self::so($kq['da_co']).' dòng đã nhập lần trước, không thêm lại.</p>' : null,
+            $d['nhap'] > 0 ? '<p>'.self::so($d['nhap']).' mã có trong danh sách vận đơn của web '.($daNhap ? 'đã' : 'sẽ')
+                .' được đánh dấu như bắn trên web: '.e($loai).'.</p>' : null,
         ]));
     }
 
@@ -734,6 +722,22 @@ class HangHoan extends Page implements HasTable
         return number_format($so, 0, ',', '.');
     }
 
+    /** Dán nhiều mã trên màn bắn: như bắn từng mã, rồi báo gọn một lần. */
+    private function danNhieuMa(string $khoi): void
+    {
+        $ketQua = collect($this->banMa($khoi)['ket_qua']);
+        $sai = $ketQua->where('ket_qua', 'sai');
+        $trung = $ketQua->where('ket_qua', 'trung');
+
+        Notification::make()->title('Đã thêm '.($ketQua->count() - $sai->count()).' dòng')
+            ->body(implode('<br>', array_filter([
+                $trung->isNotEmpty() ? 'Bắn trùng (tô đỏ): '.$trung->count() : null,
+                $sai->isNotEmpty() ? 'Sai định dạng, không lưu: '.$sai->count().' ('.e($sai->take(5)->pluck('ma')->implode(', ')).')' : null,
+            ])) ?: null)
+            ->status($sai->isEmpty() && $trung->isEmpty() ? 'success' : 'warning')->persistent($sai->isNotEmpty())->send();
+    }
+
+    /** Chạy một thao tác của kho: lỗi nghiệp vụ hiện thành thông báo đỏ và giữ cửa sổ mở. */
     private function chay(Action $action, Closure $viec): void
     {
         try {

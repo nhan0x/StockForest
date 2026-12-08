@@ -483,10 +483,16 @@ class HoanHang
         }
 
         $nguoi = NguoiDung::hienTaiId();
+        $lanDau = BomHuy::lanDau($ma);
+        $r = KhoTam::capNhat(fn (array &$kho): array => self::veKhoTrongKho($kho, $ma, $loai, $luc, $nguoi, 'Bắn hàng hoàn'));
+        // Như sheet: lần bắn nào cũng thành một dòng; mã đã có dòng (bắn trên web hay nhập từ sheet) là bắn trùng, tô đỏ.
+        BomHuy::ghiLanBan($ma, $luc, $nguoi);
 
-        return self::moTaLanBan($ma, $luc, KhoTam::capNhat(
-            fn (array &$kho): array => self::veKhoTrongKho($kho, $ma, $loai, $luc, $nguoi, 'Bắn hàng hoàn'),
-        ));
+        if ($lanDau !== null) {
+            $r['ket_qua'] = 'trung';
+        }
+
+        return self::moTaLanBan($ma, $luc, $r + ['dong_dau' => $lanDau]);
     }
 
     private static function moTaLanBan(string $ma, string $luc, array $r): array
@@ -505,7 +511,9 @@ class HoanHang
             'loi' => in_array($r['ket_qua'], ['trung', 'sai'], true),
             'thong_diep' => match ($r['ket_qua']) {
                 'sai' => 'Mã không đúng định dạng vận đơn, chưa lưu.',
-                'trung' => trim("Đã bắn lúc {$lanDau} ".($r['nguoi_lan_dau'] === null ? '' : 'bởi '.NguoiDung::ten($r['nguoi_lan_dau']))).'.',
+                'trung' => isset($r['dong_dau'])
+                    ? "Đã bắn ở dòng {$r['dong_dau']['so_dong']} lúc {$r['dong_dau']['ngay_gio']}."
+                    : trim("Đã bắn lúc {$lanDau} ".($r['nguoi_lan_dau'] === null ? '' : 'bởi '.NguoiDung::ten($r['nguoi_lan_dau']))).'.',
                 default => "{$tenDonVi} · {$tenLoai}".($r['khop_don'] ? '' : ' · chưa có trong danh sách vận đơn'),
             },
         ];
@@ -652,7 +660,7 @@ class HoanHang
     }
 
     /**
-     * Nhập các dòng tab Bom-Hủy của sheet ĐƠN HÀNG (đọc bằng SheetBomHuy::doc()) như thể đã bắn trên web, giữ giờ bắn của sheet.
+     * Phần đổi trạng thái khi nhập tab Bom-Hủy (dòng hiển thị do BomHuy::nhapSheet() thêm): mã như thể đã bắn trên web, giữ giờ bắn của sheet.
      * Chỉ nhập mã có trong danh sách vận đơn của web hoặc đang có kiện "Chờ về": mã cũ ngoài danh sách không thành kiện chờ kiểm.
      * Mã đã bắn trên web, mã lặp trong file, mã sai định dạng thì bỏ qua, nên nhập lại cùng file không nhân đôi.
      * $ghi = false là xem trước: chạy y hệt trên bản sao kho, không lưu.
