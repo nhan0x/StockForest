@@ -105,4 +105,40 @@ class XuatExcelVaVanDonTest extends TestCase
         $this->assertSame('SHOPEE EX', $ds['SPXVN06623140971C']['don_vi']);
         $this->assertSame('Shopee', $ds['SPXVN06623140971C']['kenh']);
     }
+
+    public function test_so_tren_tab_doi_ngay_khi_chon_ngay_va_khi_dan_ma(): void
+    {
+        $admin = User::factory()->create(['role' => VaiTro::ADMIN, 'is_active' => true]);
+        $this->actingAs($admin);
+
+        $homNay = now('Asia/Ho_Chi_Minh')->toDateString();
+        $soHomNay = count(VanDon::danhSachTheoNgay($homNay));
+        $soTatCa = count(VanDon::danhSachTheoNgay('tat-ca'));
+        $this->assertNotSame($soHomNay, $soTatCa);
+
+        $man = Livewire::test(VanDon::class);
+        $this->assertSame($soHomNay, $this->soTrenTab($man->html(), 'Tất cả'));
+
+        // Chọn mốc ngày khác: số trên tab phải đổi ngay trong cùng lần cập nhật, không chờ bấm tab.
+        $man->callAction('chonNgay', ['ngay' => 'tat-ca']);
+        $this->assertSame($soTatCa, $this->soTrenTab($man->html(), 'Tất cả'));
+
+        // Quay về hôm nay rồi dán mã: tab SHOPEE EX tăng ngay.
+        $man->callAction('chonNgay', ['ngay' => $homNay]);
+        $spxTruoc = $this->soTrenTab($man->html(), 'SHOPEE EX');
+        $man->callAction('danMa', ['khoi' => "SPXVN06322441461C\nSPXVN06623140971C"]);
+        $this->assertSame($spxTruoc + 2, $this->soTrenTab($man->html(), 'SHOPEE EX'));
+    }
+
+    /** Số trong badge của tab có nhãn `$nhan`. */
+    private function soTrenTab(string $html, string $nhan): int
+    {
+        $mau = '/<span class="fi-tabs-item-label">\s*'.preg_quote(e($nhan), '/').'\s*<\/span>\s*<span\s+class="fi-badge[^"]*"[^>]*>\s*'
+            .'<span class="fi-badge-label-ctn">\s*<span class="fi-badge-label">\s*(\d+)/u';
+
+        $this->assertMatchesRegularExpression($mau, $html, "Không thấy số trên tab {$nhan}");
+        preg_match($mau, $html, $khop);
+
+        return (int) $khop[1];
+    }
 }
