@@ -145,7 +145,7 @@ class BaoCaoTuanExporter
                 DanhMuc::tenDonVi($d['don_vi']),
                 (string) ($d['kenh'] ?? '—'),
                 (string) ($d['phien'] ?? '—'),
-                VanDonKho::NGUON[$d['nguon'] ?? 'skill'] ?? 'Skill gửi',
+                VanDonKho::NGUON[$d['nguon'] ?? 'skill'] ?? 'Bot in đơn gửi',
                 (string) ($d['them_luc'] ?? ''),
                 (string) ($d['nguoi'] ?? ''),
                 VanDonKho::TRANG_THAI[$d['trang_thai'] ?? VanDonKho::DA_IN][0] ?? 'Đã in',
@@ -153,7 +153,7 @@ class BaoCaoTuanExporter
         }
 
         // 2. Mã hoả tốc / ngoài sàn khai tay trong ngày hôm nay (27/11) nếu có.
-        if ($tu <= DongHo::HOM_NAY && DongHo::HOM_NAY <= $den) {
+        if ($tu <= DongHo::HOM_NAY && $den >= DongHo::HOM_NAY) {
             foreach (VanDon::danhSach() as $ma => $d) {
                 if (isset($daCo[$ma])) {
                     continue;

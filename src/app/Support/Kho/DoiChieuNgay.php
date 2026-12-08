@@ -26,14 +26,14 @@ class DoiChieuNgay
     public const KET_QUA = [
         self::KHOP => ['Khớp', 'success'],
         self::LECH => ['Lệch số lượng', 'danger'],
-        self::SKILL_THIEU => ['Skill gửi thiếu', 'danger'],
+        self::SKILL_THIEU => ['Bot in đơn gửi thiếu', 'danger'],
         self::KHONG_CO_EXCEL => ['Không có trong Excel', 'danger'],
         self::CHO_FILE => ['Chờ file Excel', 'gray'],
     ];
 
     public const LY_DO = [
-        'doc_sai' => 'Skill đọc sai số lượng',
-        'bo_sot' => 'Skill bỏ sót phiếu',
+        'doc_sai' => 'Bot in đơn đọc sai số lượng',
+        'bo_sot' => 'Bot in đơn bỏ sót phiếu',
         'excel_thieu' => 'File Excel lọc thiếu phiếu',
         'phieu_huy' => 'Phiếu bị huỷ',
         'khac' => 'Khác',
@@ -179,7 +179,7 @@ class DoiChieuNgay
         $con = 0;
         [$ma, $ten, $mau] = match (true) {
             self::daKhoa($ngay) => ['da_chot', 'Đã chốt', 'success'],
-            self::phienSkill($ngay)->isEmpty() => ['khong_co_du_lieu', 'Chưa có dữ liệu skill', 'gray'],
+            self::phienSkill($ngay)->isEmpty() => ['khong_co_du_lieu', 'Chưa có dữ liệu bot in đơn', 'gray'],
             self::file($ngay) === null => ['cho_file', 'Chờ file Excel', 'warning'],
             default => ($con = self::soPhieuChuaXuLy($ngay)) > 0
                 ? ['con_lech', "{$con} phiếu cần lý do", 'danger']
@@ -324,7 +324,7 @@ class DoiChieuNgay
         return match (true) {
             ! Quyen::co('doi_chieu') => 'Bạn không có quyền nạp file.',
             self::daKhoa($ngay) => self::thongBaoKhoa($ngay),
-            self::phienSkill($ngay)->isEmpty() => 'Ngày này skill chưa gửi dữ liệu.',
+            self::phienSkill($ngay)->isEmpty() => 'Ngày này bot in đơn chưa gửi dữ liệu.',
             default => null,
         };
     }
@@ -400,7 +400,7 @@ class DoiChieuNgay
             ! Quyen::co('sua_theo_excel') => 'Chỉ Admin được sửa phiếu theo file Excel.',
             self::daKhoa($ngay) => self::thongBaoKhoa($ngay),
             $r === null || ! in_array($r['ket_qua'], [self::LECH, self::SKILL_THIEU], true) => 'Phiếu này không sửa theo file Excel được.',
-            ! in_array($r['ly_do']['loai'] ?? null, self::LY_DO_SUA_DUOC, true) => 'Ghi lý do "Skill đọc sai số lượng" hoặc "Skill bỏ sót phiếu" trước.',
+            ! in_array($r['ly_do']['loai'] ?? null, self::LY_DO_SUA_DUOC, true) => 'Ghi lý do "Bot in đơn đọc sai số lượng" hoặc "Bot in đơn bỏ sót phiếu" trước.',
             default => null,
         };
     }
@@ -450,7 +450,7 @@ class DoiChieuNgay
         return match (true) {
             ! Quyen::co('chot_ngay') => 'Chỉ Admin được chốt ngày.',
             self::daKhoa($ngay) => 'Ngày này đã chốt.',
-            self::phienSkill($ngay)->isEmpty() => 'Ngày này skill chưa gửi dữ liệu.',
+            self::phienSkill($ngay)->isEmpty() => 'Ngày này bot in đơn chưa gửi dữ liệu.',
             self::file($ngay) === null => 'Nạp file Excel và so sánh trước.',
             ($con = self::soPhieuChuaXuLy($ngay)) > 0 => "Còn {$con} phiếu không khớp chưa có lý do.",
             self::phienSkill($ngay)->contains('trang_thai', PhienIn::CHO_XAC_NHAN) => 'Còn phiên chưa xác nhận phiếu xuất.',

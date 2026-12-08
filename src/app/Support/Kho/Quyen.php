@@ -10,7 +10,7 @@ class Quyen
     /** khóa => [nhóm, chức năng, Admin được, Nhân viên được, nhãn riêng Admin, nhãn riêng Nhân viên] */
     public const BANG = [
         'xem_don' => ['Đơn hàng', 'Xem phiên in, vận đơn, thống kê ngày', true, true],
-        'nhan_phien' => ['Đơn hàng', 'Nhận phiên từ skill, lập từ file', true, true],
+        'nhan_phien' => ['Đơn hàng', 'Nhận phiên từ bot in đơn, lập từ file', true, true],
         'xac_nhan_xuat' => ['Đơn hàng', 'Xác nhận phiếu xuất, thêm hàng bổ sung', true, true],
         'huy_xac_nhan' => ['Đơn hàng', 'Huỷ xác nhận phiếu xuất', true, false],
         'dan_ma' => ['Đơn hàng', 'Dán mã, đánh dấu mã huỷ hoặc in lỗi', true, true],

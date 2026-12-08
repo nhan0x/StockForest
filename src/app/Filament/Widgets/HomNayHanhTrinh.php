@@ -33,9 +33,9 @@ class HomNayHanhTrinh extends Widget
 
         $buoc = [
             [
-                'khoa' => 'nhan', 'ten' => 'Nhận đơn từ skill', 'xong' => $daNhan,
+                'khoa' => 'nhan', 'ten' => 'Nhận đơn từ bot in đơn', 'xong' => $daNhan,
                 'ghi_chu' => $daNhan ? $phieu->count().' phiếu · '.$phieu->sum('so_don').' đơn' : 'Chưa có phiên nào',
-                'tieu_de' => 'Chờ skill in đơn gửi phiên mới', 'mo_ta' => 'Skill in đơn sẽ gửi phiếu và mã vận đơn vào đây.',
+                'tieu_de' => 'Chờ bot in đơn gửi phiên mới', 'mo_ta' => 'Bot in đơn sẽ gửi phiếu và mã vận đơn vào đây.',
                 'nut' => 'Mở Phiên in đơn', 'url' => url('/admin/phien-in-don'),
             ],
             [
@@ -52,7 +52,7 @@ class HomNayHanhTrinh extends Widget
                     default => "Còn {$chuaXuLy} sản phẩm lệch",
                 },
                 'tieu_de' => $daNap ? "Còn {$chuaXuLy} sản phẩm lệch cần ghi lý do" : 'Đối chiếu với file Excel của Salework',
-                'mo_ta' => $daNap ? 'Mở từng phiếu lệch và chọn lý do.' : 'Cuối ngày, xuất file từ Salework rồi tải lên để so với số liệu skill đã ghi.',
+                'mo_ta' => $daNap ? 'Mở từng phiếu lệch và chọn lý do.' : 'Cuối ngày, xuất file từ Salework rồi tải lên để so với số liệu bot in đơn đã ghi.',
                 'nut' => $daNap ? 'Ghi lý do phiếu lệch' : 'Tải file Excel',
                 'url' => url('/admin/doi-chieu-salework'),
             ],

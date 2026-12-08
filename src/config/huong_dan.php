@@ -3,15 +3,15 @@
 /** Hướng dẫn rất ngắn của từng màn hình, khoá theo đường dẫn sau /admin/. Mặc định ẩn, bấm "Hướng dẫn" để mở. */
 return [
     'phien-in-don' => [
-        'muc_dich' => 'Kiểm phiếu skill gửi, thêm hàng ngoài file rồi xác nhận.',
+        'muc_dich' => 'Kiểm phiếu bot in đơn gửi, thêm hàng ngoài file rồi xác nhận.',
         'cac_buoc' => ['Xem số đơn, số hàng', 'Thêm hàng ngoài file nếu có', 'Xác nhận phiếu xuất'],
     ],
     'van-don' => [
         'muc_dich' => 'Mã vận đơn theo hãng.',
-        'cac_buoc' => ['Mã skill gửi tự có', 'Dán thêm mã nếu cần', 'Mã trùng hoặc sai sẽ bị báo'],
+        'cac_buoc' => ['Mã bot in đơn gửi tự có', 'Dán thêm mã nếu cần', 'Mã trùng hoặc sai sẽ bị báo'],
     ],
     'doi-chieu-salework' => [
-        'muc_dich' => 'So số skill ghi với file Excel Salework.',
+        'muc_dich' => 'So số bot in đơn ghi với file Excel Salework.',
         'cac_buoc' => ['Tải file Excel', 'So sánh', 'Ghi lý do phiếu lệch', 'Admin chốt ngày'],
     ],
     'hang-hoan' => [

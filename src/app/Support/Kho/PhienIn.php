@@ -25,7 +25,7 @@ class PhienIn
         self::THONG_KE => ['Chỉ thống kê', 'gray'],
     ];
 
-    public const NGUON = ['skill' => 'Skill gửi', 'file' => 'Từ file'];
+    public const NGUON = ['skill' => 'Bot in đơn gửi', 'file' => 'Từ file'];
 
     public const KENH = ['Shopee', 'TikTok'];
 
@@ -510,7 +510,7 @@ class PhienIn
         $phien = KhoTam::lay('phien')[$maPhien] ?? null;
 
         if ($phien !== null && $phien['trang_thai'] !== self::CHO_XAC_NHAN) {
-            throw new LoiNghiepVu("Phiên {$maPhien} đã xác nhận. Skill phải gửi phiên mới.");
+            throw new LoiNghiepVu("Phiên {$maPhien} đã xác nhận. Bot in đơn phải gửi phiên mới.");
         }
 
         if (empty($goi['phieu'])) {
@@ -579,7 +579,7 @@ class PhienIn
         KhoTam::dat('phien', $tatCaPhien);
         KhoTam::dat('phieu', $phieuCo + $phieuMoi);
         VanDonKho::themMa(array_values($vanDon));
-        NhatKy::ghi('Phiên in đơn', "Phiên {$maPhien}", "Skill gửi {$kenh}", null, count($phieuMoi)." phiếu · {$soDon} đơn · ".count($vanDon).' mã', '', $luc);
+        NhatKy::ghi('Phiên in đơn', "Phiên {$maPhien}", "Bot in đơn gửi {$kenh}", null, count($phieuMoi)." phiếu · {$soDon} đơn · ".count($vanDon).' mã', '', $luc);
 
         return ['ma_phien' => $maPhien] + array_diff_key($lanGui, ['luc' => true]);
     }
