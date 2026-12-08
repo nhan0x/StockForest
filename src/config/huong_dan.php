@@ -18,6 +18,15 @@ return [
         'muc_dich' => 'Kiện bom, huỷ, khách trả.',
         'cac_buoc' => ['Quét bàn giao', 'Quét kiện về, kiểm hàng', 'Tạo và xử lý hồ sơ trả hàng'],
     ],
+    'nhap-xuat-ton' => [
+        'muc_dich' => 'Thay các tab **Nhập**, **XUẤT**, **Master** của sheet QUẢN KHO.',
+        'cac_buoc' => [
+            '**Nhập**: ghi hàng mới về và hàng bom · huỷ · hoàn',
+            '**Xuất**: tự lấy từ tab Thống kê của Phiên in đơn, chỉ ghi tay hàng gửi kho Shopee, mẫu, hỏng',
+            '**Tồn kho**: Số ban đầu − Xuất + Nhập',
+        ],
+        'meo' => 'Admin đặt **số ban đầu** một lần (tồn đầu ngày, trước khi xuất), sau đó tồn tự cộng trừ.',
+    ],
     'san-pham' => [
         'muc_dich' => 'Sản phẩm, combo, quà tặng.',
         'cac_buoc' => ['Sửa là đổi mọi nơi', 'Tắt thay vì xoá'],
