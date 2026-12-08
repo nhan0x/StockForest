@@ -40,6 +40,7 @@ rsync -az --delete \
   --exclude 'src/vendor' --exclude 'src/node_modules' \
   --exclude 'src/.env' --exclude 'src/storage/logs/*' --exclude 'src/storage/framework/*/*' \
   --exclude 'src/tests' --exclude 'e2e' --exclude 'docs' \
+  --exclude 'src/public/css/filament' --exclude 'src/public/js/filament' --exclude 'src/public/fonts/filament' \
   ./ "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/"
 
 # .env trên VPS là bản đang chạy (mật khẩu, APP_KEY, token bot). Chỉ chép lên khi VPS chưa có, hoặc khi UPDATE_ENV=1.
@@ -59,6 +60,9 @@ fi
 
 echo "==> Build & khởi động (4 container, giới hạn RAM)"
 $SSH "cd ${VPS_DIR} && docker compose -f compose.yaml -f compose.prod.yaml up -d --build --remove-orphans && docker image prune -f"
+
+echo "==> Chép CSS/JS Filament từ image ra src/public (nginx phục vụ thư mục này, các file không có trong git)"
+$SSH "cd ${VPS_DIR} && bash scripts/chep-tai-nguyen-filament.sh stockforest-app:current"
 
 echo "==> Trạng thái"
 $SSH "cd ${VPS_DIR} && docker compose -f compose.yaml -f compose.prod.yaml ps && docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'"

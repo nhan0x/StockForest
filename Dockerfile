@@ -51,13 +51,20 @@ WORKDIR /var/www/html
 COPY --from=vendor /app/vendor ./vendor
 COPY src/ .
 
-RUN mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache \
+RUN mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache public/css public/js public/fonts \
+    && chown -R www-data:www-data storage bootstrap/cache public/css public/js public/fonts \
     && chmod -R 775 storage bootstrap/cache
 
 USER www-data
 
 RUN php artisan package:discover --ansi || true
+
+# CSS/JS/font của Filament không có trong git (src/.gitignore) và composer chạy --no-scripts, nên phải xuất ở đây.
+# nginx phục vụ thư mục src/public trên VPS: bước deploy chép chúng ra bằng scripts/chep-tai-nguyen-filament.sh.
+RUN php artisan filament:assets --no-interaction \
+    && test -f public/js/filament/filament/app.js \
+    && test -f public/css/filament/filament/app.css \
+    && test -f public/fonts/filament/filament/inter/index.css
 
 EXPOSE 9000
 

@@ -1,7 +1,7 @@
 /* StockForest Design System — Senior UI/UX Elevation
    Sử dụng biến màu Filament (--primary-*, --gray-*) để đồng bộ tuyệt đối ở cả Light & Dark Mode. */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+/* Font Plus Jakarta Sans nạp bằng thẻ <link> trong AdminPanelProvider (không @import để không chặn hiện trang). */
 
 :root {
     --sf-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

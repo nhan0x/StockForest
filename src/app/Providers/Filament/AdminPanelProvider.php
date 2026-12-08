@@ -46,7 +46,11 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/stockforest.css')).'?v='.@filemtime(public_path('css/stockforest.css')).'">')
+            // Font nạp bằng thẻ link song song với CSS (trước đây @import trong CSS bắt trình duyệt tải lần lượt, chậm hiện trang).
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="preconnect" href="https://fonts.googleapis.com">'
+                .'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+                .'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">'
+                .'<link rel="stylesheet" href="'.e(asset('css/stockforest.css')).'?v='.@filemtime(public_path('css/stockforest.css')).'">')
             ->renderHook(PanelsRenderHook::TOPBAR_END, fn (): string => view('stockforest.topbar')->render())
             ->renderHook(PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE, fn (): string => view('stockforest.trang-huong-dan')->render())
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('stockforest.huong-dan-chung')->render())

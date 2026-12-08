@@ -28,6 +28,8 @@ Web chỉ gián đoạn ở bước cuối, thường dưới 1 phút. Nên depl
 
 Nếu bản mới không trả lời `/health/ready` sau 120 giây, workflow tự quay về image cũ, web vẫn chạy bản cũ, và lần chạy báo ✗ đỏ kèm log.
 
+CSS/JS/font của Filament (`src/public/{css,js,fonts}/filament`) không nằm trong git. Image tự sinh chúng lúc build; bước triển khai chạy `scripts/chep-tai-nguyen-filament.sh` để chép từ image ra thư mục `src/public` mà nginx phục vụ. CI cũng kiểm tra mọi file CSS/JS trên trang đăng nhập phải trả về 200.
+
 ### Quay lại bản trước
 
 Mở danh sách lần chạy Deploy, chọn lần **cũ** đã thành công (✓), bấm **Re-run all jobs**. Lần chạy lại dùng đúng commit của lần đó.
@@ -106,6 +108,7 @@ Sau khi deploy thử thành công, có thể xoá khoá riêng trên máy (GitHu
 | `Host key verification failed` | Dấu vân tay máy chủ sai hoặc VPS cài lại | Làm lại bước 6 |
 | Thiếu `/opt/stockforest/.env` | VPS chưa từng deploy | Deploy lần đầu bằng script dự phòng |
 | Bản mới không trả lời `/health/ready` | App mới không lên; đã tự quay về bản cũ | Xem log trong bước "Khởi động bản mới và kiểm tra" |
+| Web hiện chữ trơn, không có màu/khung, load chậm | CSS/JS Filament trả 404 | Chạy Deploy lại; bước triển khai sẽ chép lại tài nguyên từ image |
 
 ## Dự phòng: deploy từ máy Mac
 
