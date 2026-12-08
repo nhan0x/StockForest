@@ -196,7 +196,8 @@ class NhapXuatTonTest extends TestCase
     {
         $this->get('/admin/nhap-xuat-ton')->assertOk()->assertSee('Nhập · Xuất · Tồn kho');
         $this->get('/admin/nhap-xuat-ton?tab=xuat')->assertOk()->assertSee('Xuất khác (ghi tay)');
-        $this->get('/admin/nhap-xuat-ton?tab=ton')->assertOk()->assertSee('Tồn hiện tại');
+        $this->get('/admin/nhap-xuat-ton?tab=ton')->assertOk()->assertSee('Tồn hiện tại')
+            ->assertDontSee('chưa có số ban đầu', escape: false);
 
         $this->actingAs($this->nhanVien)->get('/admin/nhap-xuat-ton')->assertOk();
     }

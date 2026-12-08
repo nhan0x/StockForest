@@ -183,10 +183,7 @@ class NhapXuatKho extends Page implements HasTable
                         ->badge(fn (): ?string => ($so = $this->dongXuat()->sum('tong')) > 0 ? '−'.self::so($so) : null)
                         ->badgeColor('gray'),
                     'ton' => Tab::make('Tồn kho (Master)')
-                        ->icon(Heroicon::OutlinedCircleStack)
-                        ->badge(fn (): ?string => ($thieu = $this->dongTon()->whereNull('tu_ngay')->count()) > 0
-                            ? "{$thieu} chưa có số ban đầu" : null)
-                        ->badgeColor('warning'),
+                        ->icon(Heroicon::OutlinedCircleStack),
                 ]),
             EmbeddedTable::make(),
             View::make('filament.nhap-xuat-ton.xuat-khac')
@@ -316,12 +313,10 @@ class NhapXuatKho extends Page implements HasTable
             ->heading(fn (): string => ($this->laHomNay() ? 'Tồn hiện tại' : 'Tồn cuối ngày').' · '.Carbon::parse($this->ngayIso())->format('d/m/Y'))
             ->description(function (): string {
                 $dong = $this->dongTon();
-                $thieu = $dong->whereNull('tu_ngay')->count();
                 $sauNgay = $dong->where('co_ban_dau', false)->whereNotNull('tu_ngay')->count();
                 $am = $dong->filter(fn (array $r): bool => ($r['ton'] ?? 0) < 0)->count();
 
                 return 'Tồn = Số ban đầu − Xuất + Nhập. Xuất gồm đơn theo Phiên in đơn, quà · ngoài file và xuất khác.'
-                    .($thieu > 0 ? " · {$thieu} sản phẩm chưa có số ban đầu" : '')
                     .($sauNgay > 0 ? " · {$sauNgay} sản phẩm có số ban đầu tính từ sau ngày này, xem ngày cũ ở sheet hoặc mục Sheet QUẢN KHO cũ" : '')
                     .($am > 0 ? " · {$am} sản phẩm tồn âm, cần kiểm lại" : '');
             })
