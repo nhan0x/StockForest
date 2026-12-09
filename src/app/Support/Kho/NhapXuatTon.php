@@ -291,6 +291,18 @@ class NhapXuatTon
             $ketQua[$khoa]['ngoai_file'] += $so;
         }
 
+        // Các cột nhập tay cả ngày của bảng Thống kê (Thiếu, Tiktok, NS, HT) cũng nằm trong TỔNG của sheet nên tính vào xuất.
+        foreach (PhienInDon::cotPhuNgay($ngay) as $khoa => $cot) {
+            $so = array_sum($cot);
+
+            if ($so <= 0) {
+                continue;
+            }
+
+            $ketQua[$khoa] ??= ['shopee' => 0, 'tiktok' => 0, 'thong_ke' => 0, 'ngoai_file' => 0];
+            $ketQua[$khoa]['ngoai_file'] += $so;
+        }
+
         return $ketQua;
     }
 

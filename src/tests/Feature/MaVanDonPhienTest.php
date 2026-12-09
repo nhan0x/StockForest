@@ -67,14 +67,14 @@ class MaVanDonPhienTest extends TestCase
         $this->assertSame('Xịt 40ml ×1', $ds[1]['qua']);
     }
 
-    public function test_hien_danh_sach_don_nghi_thieu_qua_va_danh_dau_don_da_bo_sung(): void
+    public function test_khong_con_loc_hay_hien_don_nghi_thieu_qua(): void
     {
+        // Phiên cũ còn lưu dữ liệu nghi thiếu quà từ trước: web không đọc, không hiện, không gắn cờ nữa
         Livewire::test(PhienInDon::class)
-            ->assertSee('1 đơn nghi thiếu quà')
-            ->assertSee('1 đã bổ sung')
-            ->assertSee('DON-0001')
-            ->assertSee('DON-0002')
-            ->assertSee('Copy 1 mã đơn');
+            ->assertDontSee('đơn nghi thiếu quà')
+            ->assertDontSee('Cần kiểm tra quà')
+            ->assertDontSee('Copy 1 mã đơn')
+            ->assertSee('Xem mã vận đơn của Phiên 1');
     }
 
     public function test_nut_o_day_the_phien_mo_popup_dung_phien(): void
@@ -89,11 +89,10 @@ class MaVanDonPhienTest extends TestCase
     {
         $html = view('filament.phien-in-don.ma-van-don-phien', [
             'soPhien' => 1,
-            'canhBao' => [['ten_qua' => 'Xịt 40ml', 'hien_co' => 3, 'du_kien' => 6]],
             'maVanDon' => PhienInDon::maVanDonPhien(1),
         ])->render();
 
-        foreach (['Còn thiếu quà', 'Xịt 40ml (file 3 / dự kiến 6)', 'SPXVN0001', 'Chưa gắn', 'SPXVN0002', 'Xịt 40ml ×1', '2 mã · 1 đã gắn quà bổ sung · 1 chưa gắn'] as $chuoi) {
+        foreach (['SPXVN0001', 'Chưa gắn', 'SPXVN0002', 'Xịt 40ml ×1', '2 mã · 1 đã gắn quà bổ sung · 1 chưa gắn'] as $chuoi) {
             $this->assertStringContainsString($chuoi, $html);
         }
         $this->assertStringNotContainsString('SPXVN0003', $html);
@@ -103,7 +102,6 @@ class MaVanDonPhienTest extends TestCase
     {
         $html = view('filament.phien-in-don.ma-van-don-phien', [
             'soPhien' => 1,
-            'canhBao' => [],
             'maVanDon' => [
                 ['ma' => 'SPXVN0001', 'kenh' => 'Shopee', 'don_vi' => 'SHOPEE EX', 'qua' => null],
                 ['ma' => 'SPXVN0002', 'kenh' => 'Shopee', 'don_vi' => 'SHOPEE EX', 'qua' => null],

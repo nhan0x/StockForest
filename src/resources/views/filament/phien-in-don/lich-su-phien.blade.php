@@ -7,7 +7,6 @@
     $lichSu = PhienInDon::lichSuPhien($ngay);
     $daChotNgay = ! $chiXem && PhienInDon::daChotNgay();
     $soPhienHienTai = PhienInDon::soPhienHienTai($ngay);
-    $soChoKiemQua = PhienInDon::soPhienChoKiemQua($ngay);
     $sanPham = DuLieuMau::sanPham();
     // Số phiên thật sự có hàng: các phiên đã nộp, cộng phiên đang mở nếu đã có sản phẩm.
     $soPhienCoHang = count($lichSu) + (array_sum(array_map('array_sum', PhienInDon::theoSanPhamPhienHienTai($ngay))) > 0 ? 1 : 0);
@@ -393,11 +392,6 @@
                 </span>
             </div>
             <div class="lsp-head-badges">
-                @if ($soChoKiemQua > 0)
-                    <span class="lsp-badge lsp-badge-warn">
-                        {{ $soChoKiemQua }} phiên cần kiểm quà
-                    </span>
-                @endif
                 <span class="lsp-badge {{ count($lichSu) > 0 ? 'lsp-badge-ok' : '' }}">
                     {{ count($lichSu) }} phiên đã nộp
                 </span>
@@ -414,7 +408,7 @@
                     @if ($chiXem)
                         <p>Ngày này không có phiên nào được nộp vào lịch sử.</p>
                     @else
-                    <p>Nhấn <strong>Nộp phiên {{ $soPhienHienTai }}</strong> ở bảng bên trái để lưu vào lịch sử và tự động chuyển sang <strong>Phiên {{ $soPhienHienTai + 1 }}</strong>.</p>
+                    <p>Nhấn <strong>Nộp phiên {{ $soPhienHienTai }}</strong> ở góc trên bên phải trang để lưu vào lịch sử và tự động chuyển sang <strong>Phiên {{ $soPhienHienTai + 1 }}</strong>.</p>
                     @endif
                 </div>
             @else
@@ -484,30 +478,16 @@
                         $ttQua = $ktQua['trang_thai'] ?? 'binh_thuong';
                         $boSung = $ktQua['bo_sung'] ?? [];
                         $tongBoSung = (int) collect($boSung)->sum('so_luong');
-                        $canhBaoPhien = $ktQua['canh_bao'] ?? [];
-                        $quaGoiY = $canhBaoPhien[0]['qua'] ?? '';
-                        $maDaBoSung = collect($boSung)->pluck('ma_van_don')->filter()->map(fn ($m): string => strtoupper(trim((string) $m)))->all();
-                        $donNghiThieu = collect($ktQua['don_nghi_thieu'] ?? [])
-                            ->map(fn (array $d): array => $d + ['da_bo_sung' => in_array(strtoupper((string) $d['ma_van_don']), $maDaBoSung, true)])
-                            ->sortBy(fn (array $d): int => $d['da_bo_sung'] ? 1 : 0)
-                            ->values();
-                        $donChuaXuLy = $donNghiThieu->where('da_bo_sung', false);
-                        $canKiemQua = $ttQua === 'cho_kiem_tra' && $donNghiThieu->isNotEmpty();
-                        $chuoiCopy = $donChuaXuLy->map(fn (array $d): string => $d['ma_don'] ?: $d['ma_van_don'])->implode("\n");
                     @endphp
-                    <details class="lsp-item {{ $canKiemQua ? 'lsp-item--warn' : '' }}" @if ($canKiemQua) open @endif>
+                    <details class="lsp-item">
                         <summary class="lsp-summary">
                             <span class="lsp-step-num">P{{ $item['so_phien'] }}</span>
                             <div class="lsp-info">
                                 <div class="lsp-info-top">
                                     <span class="lsp-name">Phiên {{ $item['so_phien'] }} · {{ $item['ma_phien'] }}</span>
                                     <span class="lsp-src">{{ $item['nguon'] ?? 'Ghi thủ công' }}</span>
-                                    @if ($canKiemQua)
-                                        <span class="lsp-badge lsp-badge-warn">Cần kiểm tra quà</span>
-                                    @elseif ($ttQua === 'da_bo_sung' && $tongBoSung > 0)
+                                    @if ($ttQua === 'da_bo_sung' && $tongBoSung > 0)
                                         <span class="lsp-badge lsp-badge-ok">Đã bổ sung quà (+{{ $tongBoSung }})</span>
-                                    @elseif ($ttQua === 'khong_thieu')
-                                        <span class="lsp-badge lsp-badge-ok">Đã kiểm · không thiếu</span>
                                     @endif
                                 </div>
                                 <div class="lsp-meta">
@@ -519,88 +499,8 @@
                                 <span class="lsp-qty-sub">sản phẩm</span>
                             </div>
                         </summary>
-                        @if ($dongSp->isNotEmpty() || $canKiemQua || ! empty($boSung))
+                        @if ($dongSp->isNotEmpty() || ! empty($boSung))
                             <div class="lsp-detail">
-                                @if ($canKiemQua)
-                                    <div class="lsp-qua-bar">
-                                        <div>
-                                            <strong>Cần kiểm tra quà Phiên {{ $item['so_phien'] }}:</strong>
-                                            có {{ $donChuaXuLy->count() }}/{{ $donNghiThieu->count() }} đơn thoả quy tắc quà tặng nhưng thiếu quà trong file.
-                                            @if (! empty($ktQua['ghi_chu']))
-                                                <br><span>Ghi chú: {{ $ktQua['ghi_chu'] }}</span>
-                                            @endif
-                                        </div>
-
-                                        @if ($donNghiThieu->isNotEmpty())
-                                            <div class="lsp-don-head" x-data="{ daCopy: false }">
-                                                <strong>
-                                                    {{ $donChuaXuLy->count() }} đơn nghi thiếu quà
-                                                    @if ($donNghiThieu->count() > $donChuaXuLy->count())
-                                                        <span style="font-weight:500">· {{ $donNghiThieu->count() - $donChuaXuLy->count() }} đã bổ sung</span>
-                                                    @endif
-                                                </strong>
-                                                @if ($donChuaXuLy->isNotEmpty())
-                                                    <button
-                                                        type="button"
-                                                        class="lsp-btn lsp-btn-ghost"
-                                                        x-on:click="navigator.clipboard.writeText(@js($chuoiCopy)); daCopy = true; setTimeout(() => daCopy = false, 1800)"
-                                                        x-text="daCopy ? 'Đã copy ✓' : 'Copy {{ $donChuaXuLy->count() }} mã đơn'"
-                                                    >Copy {{ $donChuaXuLy->count() }} mã đơn</button>
-                                                @endif
-                                            </div>
-                                            <div class="lsp-don-list">
-                                                <table class="lsp-don-table">
-                                                    <thead>
-                                                        <tr>
-                                                            <th>Mã đơn</th>
-                                                            <th>Mã vận đơn</th>
-                                                            <th>Kênh</th>
-                                                            <th>Sản phẩm trong đơn</th>
-                                                            <th>Thiếu</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach ($donNghiThieu as $d)
-                                                            <tr class="{{ $d['da_bo_sung'] ? 'done' : '' }}">
-                                                                <td class="mono">{{ $d['ma_don'] ?? '—' }}</td>
-                                                                <td class="mono">{{ $d['ma_van_don'] }}</td>
-                                                                <td>{{ $d['kenh'] }}</td>
-                                                                <td>{{ $d['san_pham'] }}</td>
-                                                                <td class="thieu">{{ $d['da_bo_sung'] ? 'Đã bổ sung' : $d['thieu'] }}</td>
-                                                            </tr>
-                                                        @endforeach
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                            <div class="lsp-don-note">
-                                                Tra từng mã trên Salework để xác minh. Đơn thật sự thiếu: bấm <strong>Bổ sung quà</strong> và nhập mã vận đơn của đơn đó — dòng sẽ tự chuyển sang "Đã bổ sung".
-                                            </div>
-                                        @else
-                                            <div class="lsp-don-note">
-                                                Phiên này bot chưa gửi sản phẩm theo từng đơn nên chưa lọc được mã đơn thiếu quà — bấm <strong>Xem mã vận đơn của Phiên {{ $item['so_phien'] }}</strong> bên dưới để xem toàn bộ mã.
-                                            </div>
-                                        @endif
-                                        @if (! $daChotNgay && ! $chiXem)
-                                            <div class="lsp-qua-actions">
-                                                <button
-                                                    type="button"
-                                                    class="lsp-btn lsp-btn-primary"
-                                                    wire:click="mountAction('boSungQuaPhien', { soPhien: {{ $item['so_phien'] }}, qua: '{{ $quaGoiY }}' })"
-                                                >
-                                                    + Bổ sung quà cho Phiên {{ $item['so_phien'] }}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    class="lsp-btn lsp-btn-ghost"
-                                                    wire:click="xacNhanKhongThieuQua({{ $item['so_phien'] }})"
-                                                >
-                                                    Xác nhận không thiếu quà
-                                                </button>
-                                            </div>
-                                        @endif
-                                    </div>
-                                @endif
-
                                 @if ($dongSp->isNotEmpty())
                                     <table class="lsp-table">
                                         <thead>
@@ -638,12 +538,12 @@
                                     </div>
                                 @endif
 
-                                @if (! $canKiemQua && ! $daChotNgay && ! $chiXem)
+                                @if (! $daChotNgay && ! $chiXem)
                                     <div class="lsp-qua-actions" style="margin-top:.55rem">
                                         <button
                                             type="button"
                                             class="lsp-btn lsp-btn-ghost"
-                                            wire:click="mountAction('boSungQuaPhien', { soPhien: {{ $item['so_phien'] }}, qua: '{{ $quaGoiY }}' })"
+                                            wire:click="mountAction('boSungQuaPhien', { soPhien: {{ $item['so_phien'] }} })"
                                         >
                                             + Bổ sung quà cho Phiên {{ $item['so_phien'] }}
                                         </button>

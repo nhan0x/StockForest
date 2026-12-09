@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\Kho\HoanHang;
 use App\Support\VaiTro;
-use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -41,7 +40,7 @@ class OperationsDbPersistenceTest extends TestCase
             ->call('capNhatSoLuong', 'u50', 'Shopee', '19');
 
         Livewire::test(PhienInDon::class)
-            ->callAction(TestAction::make('nopPhien')->table())
+            ->callAction('nopPhien')
             ->assertHasNoActionErrors();
 
         session()->flush();
