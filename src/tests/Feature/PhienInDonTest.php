@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\Kho\NhapXuatTon;
 use App\Support\VaiTro;
-use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
@@ -33,6 +32,7 @@ class PhienInDonTest extends TestCase
         ]);
         $this->actingAs($this->admin);
         (new CatalogDemoSeeder)->run();
+        config()->set('sf.security.skill_api_token', 'test-bot-secret-token');
     }
 
     protected function tearDown(): void
@@ -41,18 +41,52 @@ class PhienInDonTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_da_xoa_nut_nhap_tay_khi_skill_loi(): void
+    /**
+     * Giả lập bot in đơn gửi một phiên, đúng luồng thật: số nhân viên đang ghi tay ở phiên đang mở được gộp vào,
+     * phiên được nộp và bảng tự sang cặp cột kế tiếp.
+     *
+     * @param  list<array{0: string, 1: string, 2: int}>  $lines  [kênh, mã sản phẩm, số lượng]
+     */
+    private function botNopPhien(array $lines = [['Shopee', 'x40', 1]], ?string $ngay = null): void
+    {
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/sessions', [
+                'business_date' => $ngay ?? now('Asia/Ho_Chi_Minh')->toDateString(),
+                'total_orders' => 1,
+                'lines' => array_map(
+                    fn (array $l): array => ['channel' => $l[0], 'product_key' => $l[1], 'units' => $l[2]],
+                    $lines,
+                ),
+            ])
+            ->assertCreated();
+    }
+
+    public function test_trang_chi_con_bang_thong_ke_note_thieu_qua_va_nut_tao_bang_ngay_moi(): void
     {
         $this->actingAs($this->admin)
             ->get('/admin/phien-in-don')
             ->assertOk()
+            ->assertSee('THỐNG KÊ NGÀY')
+            ->assertSee('Note thiếu quà')
+            ->assertSee('Tạo bảng thống kê ngày mới')
             ->assertDontSee('Nhập tay khi skill lỗi')
-            ->assertSee('Lịch sử phiên trong ngày')
-            ->assertSee('Nộp phiên 1');
+            ->assertDontSee('Lịch sử phiên trong ngày')
+            ->assertDontSee('Nộp phiên')
+            ->assertDontSee('Xác nhận phiếu xuất')
+            ->assertDontSee('Thêm quà · hàng ngoài file');
 
         Livewire::test(PhienInDon::class)
+            ->assertActionExists('taoBangNgayMoi')
             ->assertActionDoesNotExist('nhapTay')
-            ->assertActionExists('nopPhien');
+            ->assertActionDoesNotExist('nopPhien')
+            ->assertActionDoesNotExist('xacNhan')
+            ->assertActionDoesNotExist('themNgoaiFile')
+            ->assertActionDoesNotExist('boSungQuaPhien')
+            ->assertActionDoesNotExist('xemMaVanDon');
+
+        foreach (['nopPhienHienTai', 'phieuXuat', 'ngoaiFilePending', 'quaBoSungTrongNgay', 'tomTatSkill', 'maVanDonPhien', 'daNhapTay'] as $ham) {
+            $this->assertFalse(method_exists(PhienInDon::class, $ham), "{$ham} đã được gỡ khỏi trang Phiên in đơn");
+        }
     }
 
     public function test_nhap_thu_cong_truc_tiep_cap_nhat_phien_va_thong_ke(): void
@@ -69,43 +103,34 @@ class PhienInDonTest extends TestCase
         $this->assertSame(36, collect(PhienInDon::thongTinPhieuPhienHienTai())->sum('so_sp'));
     }
 
-    public function test_nop_phien_luu_lich_su_va_tang_dan_phien_1_2_3(): void
+    public function test_bot_nop_phien_gop_so_nhap_tay_va_bang_tu_sang_cap_cot_ke_tiep(): void
     {
+        // Phiên 1: nhân viên ghi tay, rồi bot gửi phiên (gộp số ghi tay) -> chuyển sang Phiên 2
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '10')
             ->call('capNhatSoLuong', 'x40', 'Shopee', '10');
 
-        // Nộp Phiên 1 -> chuyển sang Phiên 2
-        Livewire::test(PhienInDon::class)
-            ->assertSee('Nộp phiên 1')
-            ->assertSee('THỐNG KÊ NGÀY')
-            ->callAction('nopPhien')
-            ->assertHasNoActionErrors()
-            ->assertSee('Phiên 2')
-            ->assertSee('1 phiên đã nộp');
+        $this->botNopPhien([['TikTok', 'u30', 4]]);
 
         $this->assertSame(2, PhienInDon::soPhienHienTai());
         $this->assertCount(1, PhienInDon::lichSuPhien());
         $this->assertSame(1, PhienInDon::lichSuPhien()[0]['so_phien']);
-        $this->assertSame(20, PhienInDon::lichSuPhien()[0]['so_sp']);
+        $this->assertSame(24, PhienInDon::lichSuPhien()[0]['so_sp']);
 
-        // Nhập tay số liệu cho Phiên 2 và nộp -> chuyển sang Phiên 3
+        // Phiên 2 tương tự -> chuyển sang Phiên 3
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '5')
             ->call('capNhatSoLuong', 'u30', 'TikTok', '3');
 
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien')
-            ->assertHasNoActionErrors()
-            ->assertSee('Phiên 3')
-            ->assertSee('2 phiên đã nộp');
+        $this->botNopPhien([['Shopee', 'x40', 1]]);
 
         $this->assertSame(3, PhienInDon::soPhienHienTai());
         $this->assertCount(2, PhienInDon::lichSuPhien());
-        $this->assertSame(8, PhienInDon::lichSuPhien()[1]['so_sp']);
+        $this->assertSame(9, PhienInDon::lichSuPhien()[1]['so_sp']);
 
         // Bảng giống sheet: 6 cặp cột phiên, chỉ cặp của phiên đang mở (Phiên 3) có ô nhập; phiên đã nộp chỉ hiện số.
-        Livewire::test(PhienInDonThongKeNgay::class)
+        Livewire::test(PhienInDon::class)
+            ->assertSee('THỐNG KÊ NGÀY')
             ->assertSee('Phiên 3')
             ->assertSeeHtml('data-cot="p3-Shopee"')
             ->assertDontSeeHtml('data-cot="p1-Shopee"')
@@ -120,15 +145,21 @@ class PhienInDonTest extends TestCase
         $this->assertSame(15, $u50['tong']);
     }
 
-    public function test_het_ngay_chot_va_qua_ngay_moi_reset_ve_phien_1(): void
+    public function test_tao_bang_ngay_moi_lam_trong_bang_ve_phien_1_va_giu_note_thieu_qua(): void
     {
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '5')
-            ->call('capNhatSoLuong', 'x40', 'Shopee', '5');
+            ->call('capNhatSoLuong', 'x40', 'Shopee', '5')
+            ->call('capNhatCotPhu', 'u50', 'ns', '2');
+        $this->botNopPhien([['TikTok', 'u30', 1]]);
+        Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'u30', 'Shopee', '7');
+        PhienInDon::themGhiChuThieuQua('862829142656', 'Đơn không hiện quà');
 
-        Livewire::test(PhienInDon::class)->callAction('nopPhien');
         $this->assertSame(2, PhienInDon::soPhienHienTai());
+        $this->assertCount(1, PhienInDon::lichSuPhien());
+        $this->assertNotSame([], PhienInDon::cotPhuNgay());
 
+        // Chốt ngày xong thì bảng khoá; nút tạo bảng ngày mới vẫn dùng được để bắt đầu lại.
         OpsReconciliation::query()->create([
             'business_date' => DoiChieuSalework::ngayHienTai(),
             'file_name' => 'salework.xlsx',
@@ -141,14 +172,26 @@ class PhienInDonTest extends TestCase
 
         Livewire::test(PhienInDon::class)
             ->assertSee('Đã chốt ngày hôm nay')
-            ->assertActionDisabled('nopPhien')
-            ->assertActionVisible('quaNgayMoi')
-            ->callAction('quaNgayMoi')
-            ->assertSee('0 phiên đã nộp');
+            ->assertActionVisible('taoBangNgayMoi')
+            ->callAction('taoBangNgayMoi')
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        // Thanh tiêu đề của bảng mang ngày hôm nay, các ô đều trống.
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->assertSee('THỐNG KÊ NGÀY '.now('Asia/Ho_Chi_Minh')->format('d/m'))
+            ->assertSee('Phiên 1');
 
         $this->assertSame(1, PhienInDon::soPhienHienTai());
         $this->assertCount(0, PhienInDon::lichSuPhien());
+        $this->assertSame([], PhienInDon::cotPhuNgay());
+        $this->assertSame(0, array_sum(array_column(PhienInDon::bangThongKe()['dong'], 'tong')));
+        $this->assertSame([], PhienInDon::thongTinPhieuPhienHienTai());
         $this->assertFalse(PhienInDon::daChotNgay());
+        $this->assertCount(1, PhienInDon::ghiChuThieuQua(), 'Note thiếu quà được giữ lại');
+
+        // Chưa chốt ngày thì nút vẫn có để làm trống bảng khi cần.
+        Livewire::test(PhienInDon::class)->assertActionVisible('taoBangNgayMoi');
     }
 
     public function test_tu_dong_reset_ve_phien_1_khi_sang_ngay_moi_tren_lich(): void
@@ -159,8 +202,7 @@ class PhienInDonTest extends TestCase
             ->call('capNhatSoLuong', 'u50', 'Shopee', '4')
             ->call('capNhatSoLuong', 'x40', 'Shopee', '4');
 
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien');
+        $this->botNopPhien();
 
         $this->assertSame(2, PhienInDon::soPhienHienTai());
         $this->assertCount(1, PhienInDon::lichSuPhien());
@@ -172,7 +214,7 @@ class PhienInDonTest extends TestCase
         $this->assertCount(0, PhienInDon::lichSuPhien());
     }
 
-    public function test_khong_con_nhan_biet_thieu_qua_nhung_van_bo_sung_qua_cho_phien_da_nop(): void
+    public function test_khong_con_nhan_biet_thieu_qua_va_khong_con_bo_sung_qua_cho_phien(): void
     {
         // Nhập tay tổng cả phiên: hệ thống không tự suy đoán thiếu quà, không gắn cờ "Cần kiểm tra quà"
         Livewire::test(PhienInDonThongKeNgay::class)
@@ -181,26 +223,15 @@ class PhienInDonTest extends TestCase
             ->call('capNhatSoLuong', 'g330', 'TikTok', '9')
             ->call('capNhatSoLuong', 'x40', 'TikTok', '10');
 
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien')
-            ->assertHasNoActionErrors()
-            ->assertDontSee('Cần kiểm tra quà');
+        $this->botNopPhien();
+
+        Livewire::test(PhienInDon::class)->assertDontSee('Cần kiểm tra quà');
 
         $this->assertFalse(method_exists(PhienInDon::class, 'canhBaoQuaPhienHienTai'));
         $this->assertFalse(method_exists(PhienInDon::class, 'soPhienChoKiemQua'));
         $this->assertFalse(method_exists(PhienInDon::class, 'tinhCanhBaoQua'));
         $this->assertArrayNotHasKey('canh_bao', PhienInDon::lichSuPhien()[0]['kiem_tra_qua']);
-
-        // Nhân viên vẫn có thể bổ sung quà thủ công cho phiên đã nộp nếu cần
-        Livewire::test(PhienInDon::class)
-            ->callAction(
-                TestAction::make('boSungQuaPhien')->arguments(['soPhien' => 1, 'qua' => 'x40']),
-                ['san_pham' => 'x40', 'so_luong' => 2, 'ly_do' => 'Quà không hiện', 'ghi_chu' => '2 đơn Shopee không hiện quà'],
-            )
-            ->assertHasNoActionErrors()
-            ->assertSee('Đã bổ sung quà (+2)');
-
-        $this->assertCount(1, PhienInDon::quaBoSungTrongNgay());
+        $this->assertSame('du_qua', PhienInDon::lichSuPhien()[0]['kiem_tra_qua']['trang_thai']);
     }
 
     public function test_bang_thong_ke_giong_sheet_co_du_cot_va_tong_cong_ca_cot_nhap_tay(): void
@@ -231,7 +262,7 @@ class PhienInDonTest extends TestCase
     {
         for ($i = 1; $i <= 6; $i++) {
             Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'u50', 'Shopee', (string) $i);
-            Livewire::test(PhienInDon::class)->callAction('nopPhien');
+            $this->botNopPhien();
         }
 
         $bang = PhienInDon::bangThongKe();
@@ -279,9 +310,8 @@ class PhienInDonTest extends TestCase
         $this->assertSame('862829142656', $ds[0]['ma']);
         $this->assertSame(1, $ds[0]['phien']);
 
-        // Không đụng đến thống kê, quà bổ sung hay xuất kho
+        // Không đụng đến thống kê hay xuất kho
         $this->assertSame([], PhienInDon::cotPhuNgay());
-        $this->assertSame([], PhienInDon::quaBoSungTrongNgay());
         $this->assertSame(0, array_sum(array_column(PhienInDon::bangThongKe()['dong'], 'tong')));
         $this->assertCount(0, NhapXuatTon::bangXuat(now('Asia/Ho_Chi_Minh')->toDateString()));
 
@@ -297,15 +327,13 @@ class PhienInDonTest extends TestCase
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '10')
             ->call('capNhatSoLuong', 'x40', 'Shopee', '10');
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien');
+        $this->botNopPhien([['TikTok', 'g100', 1]]);
 
         // Phiên 2: Ủ 50ml = 7 TikTok, Xịt 40ml = 7 TikTok
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'TikTok', '7')
             ->call('capNhatSoLuong', 'x40', 'TikTok', '7');
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien');
+        $this->botNopPhien([['TikTok', 'g100', 1]]);
 
         // Phiên 3 (đang mở): Ủ 50ml = 3 Shopee
         Livewire::test(PhienInDonThongKeNgay::class)
@@ -317,13 +345,10 @@ class PhienInDonTest extends TestCase
         $this->assertSame(20, $caNgay['u50']['tong']);
         $this->assertSame(17, $caNgay['x40']['tong']);
 
-        Livewire::test(PhienInDon::class)
-            ->assertSee('Tổng sản phẩm · 3 phiên')
-            ->assertSee('37');
-
         $dong = collect(PhienInDon::bangThongKe()['dong'])->keyBy('khoa');
         $this->assertSame(20, $dong['u50']['tong']);
         $this->assertSame(17, $dong['x40']['tong']);
+        $this->assertSame(2, $dong['g100']['tong']);
     }
 
     public function test_chon_ngay_cu_xem_lai_thong_ke_o_che_do_chi_xem(): void
@@ -331,13 +356,12 @@ class PhienInDonTest extends TestCase
         $homNay = now();
         $homQua = $homNay->copy()->subDay();
 
-        // Hôm qua: nộp 1 phiên có Ủ 50ml = 6 Shopee, Xịt 40ml = 4 TikTok.
+        // Hôm qua: có 1 phiên với Ủ 50ml = 6 Shopee, Xịt 40ml = 4 TikTok.
         $this->travelTo($homQua->copy()->setTime(10, 0));
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '6')
             ->call('capNhatSoLuong', 'x40', 'TikTok', '4');
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien');
+        $this->botNopPhien([['TikTok', 'g100', 1]], $homQua->toDateString());
 
         // Hôm nay: phiên đang mở có Ủ 50ml = 2 Shopee.
         $this->travelTo($homNay->copy()->setTime(9, 0));
@@ -355,18 +379,14 @@ class PhienInDonTest extends TestCase
             ->assertSet('ngayXem', $ngayCu)
             ->assertSee('Phiên in đơn · '.$homQua->format('d/m'))
             ->assertSee('Chỉ xem')
-            ->assertSee('Tổng sản phẩm · 1 phiên')
-            ->assertSee('Ngày này chưa xác nhận phiếu xuất')
-            ->assertDontSee('Bổ sung quà cho Phiên')
-            ->assertActionHidden('xacNhan')
-            ->assertActionHidden('themNgoaiFile')
+            ->assertActionHidden('taoBangNgayMoi')
             ->assertSee('THỐNG KÊ NGÀY '.$homQua->format('d/m'))
             ->assertSee('Ngày cũ · chỉ xem')
             // Chọn lại hôm nay thì quay về chế độ làm việc bình thường.
             ->set('ngayXem', '')
             ->assertSet('ngayXem', null)
             ->assertDontSee('Chỉ xem')
-            ->assertActionVisible('themNgoaiFile');
+            ->assertActionVisible('taoBangNgayMoi');
 
         // Bảng thống kê của ngày cũ: có số liệu hôm đó, không có ô nhập, gọi ghi số cũng không đổi gì.
         Livewire::test(PhienInDonThongKeNgay::class, ['ngay' => $ngayCu])

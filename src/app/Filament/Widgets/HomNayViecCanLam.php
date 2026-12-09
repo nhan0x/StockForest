@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Filament\Pages\PhienInDon;
 use App\Support\VaiTro;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -24,7 +23,6 @@ class HomNayViecCanLam extends TableWidget
      */
     protected static function viec(): array
     {
-        $daXacNhan = PhienInDon::phieuXuat() !== null;
         $daNap = DoiChieuSalework::daNap() !== null;
         $chuaXuLy = $daNap ? DoiChieuSalework::soPhieuChuaXuLy() : 0;
         $daChotNgay = DoiChieuSalework::daChot();
@@ -53,24 +51,10 @@ class HomNayViecCanLam extends TableWidget
                     },
                     '/admin/doi-chieu-salework',
                 ),
-                'phien_in' => $dong(
-                    'Phiếu xuất Phiên 1',
-                    $daXacNhan ? 'Phiếu xuất đã được xác nhận' : 'Chưa xác nhận phiếu xuất',
-                    'Phiên in đơn',
-                    $daXacNhan ? 'Đã xong' : 'Đang chờ',
-                    '/admin/phien-in-don',
-                ),
             ];
         }
 
         return [
-            'phien_in' => $dong(
-                'Xác nhận phiếu xuất',
-                $daXacNhan ? 'Phiếu xuất đã được xác nhận' : 'Thêm hàng ngoài file (nếu có) rồi xác nhận',
-                'Phiên in đơn',
-                $daXacNhan ? 'Đã xong' : 'Cần xử lý',
-                '/admin/phien-in-don',
-            ),
             'doi_chieu' => $dong(
                 'Đối chiếu cuối ngày',
                 match (true) {

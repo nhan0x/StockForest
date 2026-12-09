@@ -39,9 +39,15 @@ class OperationsDbPersistenceTest extends TestCase
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatSoLuong', 'u50', 'Shopee', '19');
 
-        Livewire::test(PhienInDon::class)
-            ->callAction('nopPhien')
-            ->assertHasNoActionErrors();
+        // Bot in đơn gửi phiên: số nhập tay được gộp vào, phiên được nộp và chuyển sang Phiên 2.
+        config()->set('sf.security.skill_api_token', 'test-bot-secret-token');
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/sessions', [
+                'business_date' => now('Asia/Ho_Chi_Minh')->toDateString(),
+                'total_orders' => 1,
+                'lines' => [['channel' => 'TikTok', 'product_key' => 'x40', 'units' => 1]],
+            ])
+            ->assertCreated();
 
         session()->flush();
         $this->actingAs($this->admin);
@@ -49,6 +55,7 @@ class OperationsDbPersistenceTest extends TestCase
         $this->assertSame(2, PhienInDon::soPhienHienTai());
         $this->assertCount(1, PhienInDon::lichSuPhien());
         $this->assertSame(19, PhienInDon::lichSuPhien()[0]['theo_san_pham']['u50']['Shopee']);
+        $this->assertSame(1, PhienInDon::lichSuPhien()[0]['theo_san_pham']['x40']['TikTok']);
         $this->assertDatabaseHas('ops_print_day_states', [
             'business_date' => now()->toDateString(),
             'current_session_no' => 2,

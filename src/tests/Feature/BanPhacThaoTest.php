@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Filament\Pages\PhienInDon;
 use App\Filament\Pages\VanDon;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
 use App\Models\OpsReconciliation;
@@ -75,7 +74,7 @@ class BanPhacThaoTest extends TestCase
         $this->assertNull(DoiChieuSalework::daNap());
     }
 
-    public function test_doi_chieu_tong_xuat_chi_co_so_sau_khi_xac_nhan_phieu_xuat(): void
+    public function test_doi_chieu_tong_xuat_co_so_ngay_va_cong_cot_nhap_tay_cua_bang_thong_ke(): void
     {
         $this->dangNhap(VaiTro::NHAN_VIEN);
 
@@ -94,60 +93,33 @@ class BanPhacThaoTest extends TestCase
             'is_closed' => false,
         ]);
 
-        $this->assertSame(['Chưa xác nhận'], DoiChieuSalework::theoSanPham()->pluck('tong_xuat')->unique()->values()->all());
-
-        Livewire::test(PhienInDon::class)
-            ->callAction('xacNhan')
-            ->assertHasNoActionErrors();
-
+        // Không còn bước xác nhận phiếu xuất: tổng xuất có số ngay.
         $this->assertSame(13, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
+
+        // Cột Thiếu / Tiktok / NS / HT nhập tay là hàng ngoài file, cộng vào tổng xuất của sản phẩm đó.
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatCotPhu', 'u50', 'ns', '2')
+            ->call('capNhatCotPhu', 'u50', 'ht', '1');
+
+        $u50 = DoiChieuSalework::theoSanPham()->get('u50');
+        $this->assertSame(3, $u50['ngoai_file']);
+        $this->assertSame(11, $u50['tong_xuat']);
+        $this->assertSame(16, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
 
         // Nhân viên không thấy nút chốt ngày.
         Livewire::test(DoiChieuSalework::class)->assertActionHidden('chotNgay');
     }
 
-    public function test_ma_hoa_toc_va_ngoai_san_khai_tay_hien_o_van_don(): void
+    public function test_van_don_khong_con_ma_hoa_toc_ngoai_san_khai_tay_tu_phieu_xuat(): void
     {
         $this->dangNhap(VaiTro::NHAN_VIEN);
-        $dong = fn (string $lyDo, ?string $ma): array => ['san_pham' => 'u30', 'so_luong' => 1, 'ly_do' => $lyDo, 'ma_van_don' => $ma];
 
-        Livewire::test(VanDon::class)->set('donVi', 'hoa-toc')->assertSee('Chưa có mã vận đơn nào')->assertSee('Hàng ngoài file');
+        Livewire::test(VanDon::class)
+            ->set('donVi', 'hoa-toc')
+            ->assertSee('Chưa có mã vận đơn nào')
+            ->assertDontSee('Hàng ngoài file')
+            ->assertDontSee('Xác nhận phiếu xuất');
 
-        Livewire::test(PhienInDon::class)
-            ->callAction('xacNhan', ['ngoai_file' => [
-                $dong('Đơn hỏa tốc', ' hoatoc01 '),
-                $dong('Đơn hỏa tốc', 'HOATOC01'),
-                $dong('Đơn ngoài sàn', 'NGOAISAN01'),
-                $dong('Đơn ngoài sàn', null),
-                $dong('Quà không hiện', 'SPXVN0000001M'),
-                $dong('Bù hàng', 'BUHANG01'),
-            ]])
-            ->assertHasNoActionErrors();
-
-        $ds = collect(VanDon::danhSach());
-        // Chỉ hai dòng hoả tốc / ngoài sàn có mã sinh mã vận đơn; quà và bù hàng dùng lại mã của đơn.
-        $this->assertSame(['HOATOC01', 'NGOAISAN01'], $ds->keys()->sort()->values()->all());
-        $this->assertSame(['HOATOC01'], $ds->where('don_vi', 'Giao hàng nhanh · Hoả tốc')->pluck('ma')->all());
-        $this->assertSame(['NGOAISAN01'], $ds->where('don_vi', 'Đơn ngoài sàn')->pluck('ma')->all());
-        $this->assertSame(['HOATOC01'], VanDon::phanTich('hoatoc01')['trung']);
-
-        Livewire::test(VanDon::class)->set('donVi', 'hoa-toc')->assertSee('HOATOC01')->assertDontSee('NGOAISAN01');
-        Livewire::test(VanDon::class)->set('donVi', 'ngoai-san')->assertSee('NGOAISAN01')->assertDontSee('HOATOC01');
-    }
-
-    public function test_ma_khai_tay_sai_thi_khong_cho_xac_nhan(): void
-    {
-        $this->dangNhap(VaiTro::NHAN_VIEN);
-        $dong = fn (string $lyDo, string $ma): array => ['san_pham' => 'u30', 'so_luong' => 1, 'ly_do' => $lyDo, 'ma_van_don' => $ma];
-        $truongHop = [
-            'trùng mã của phiên' => [$dong('Đơn hỏa tốc', 'spxvn0000001m')],
-            'hai mã một ô' => [$dong('Đơn ngoài sàn', 'AA01, AA02')],
-            'vừa hoả tốc vừa ngoài sàn' => [$dong('Đơn hỏa tốc', 'AA01'), $dong('Đơn ngoài sàn', 'aa01')],
-        ];
-
-        foreach ($truongHop as $ten => $cacDong) {
-            Livewire::test(PhienInDon::class)->callAction('xacNhan', ['ngoai_file' => $cacDong])->assertHasActionErrors();
-            $this->assertNull(PhienInDon::phieuXuat(), $ten);
-        }
+        $this->assertFalse(method_exists(VanDon::class, 'loiMaKhaiTay'));
     }
 }

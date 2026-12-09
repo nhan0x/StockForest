@@ -2,7 +2,6 @@
 
 namespace App\Filament\Pages;
 
-use App\Support\DuLieuMau;
 use App\Support\Kho\DanhMuc;
 use App\Support\Kho\DongHo;
 use App\Support\Kho\VanDonKho;
@@ -106,9 +105,6 @@ class VanDon extends Page implements HasTable
         'ngoai-san' => 'Đơn ngoài sàn',
     ];
 
-    /** Lý do ở "Hàng ngoài file" => tab nhận mã. Lý do khác (quà, bù hàng) không sinh dòng mới. */
-    private const TAB_THEO_LY_DO = ['Đơn hỏa tốc' => 'hoa-toc', 'Đơn ngoài sàn' => 'ngoai-san'];
-
     /** Định dạng mã vận đơn thực tế (SPX Express gồm cả đơn ngoài sàn, J&T, BEST, GHN) và mã mẫu test. */
     private const DINH_DANG = [
         '/^SPXVN[A-Z0-9]{7,15}$/',
@@ -130,36 +126,10 @@ class VanDon extends Page implements HasTable
         return Str::upper(trim((string) $ma));
     }
 
-    /** Mã vận đơn thực tế hôm nay (từ Sheet/DB) cộng mã hoả tốc & ngoài sàn khai tay khi xác nhận phiếu xuất. */
+    /** Mã vận đơn thực tế hôm nay (từ Sheet/DB). */
     public static function danhSach(): array
     {
-        $homNayIso = now('Asia/Ho_Chi_Minh')->toDateString();
-        $ds = self::locTheoMoc($homNayIso);
-        $phieu = PhienInDon::phieuXuat();
-
-        foreach ($phieu['ngoai_file'] ?? [] as $dong) {
-            $tab = self::TAB_THEO_LY_DO[$dong['ly_do']] ?? null;
-            $ma = self::chuanHoaMa($dong['ma_van_don'] ?? null);
-
-            // Một đơn nhiều sản phẩm được khai nhiều dòng cùng mã: chỉ lấy một lần.
-            if ($tab === null || $ma === '' || isset($ds[$ma])) {
-                continue;
-            }
-
-            $donViTheoMa = DanhMuc::donViTheoMa($ma);
-            $laSpx = $donViTheoMa === 'spx';
-
-            $ds[$ma] = [
-                'ma' => $ma,
-                'don_vi' => $laSpx ? self::DON_VI['spx'] : self::DON_VI[$tab],
-                'kenh' => $laSpx ? 'Shopee' : ($tab === 'ngoai-san' ? 'Ngoài sàn' : '—'),
-                'phien' => 'Phiên 1',
-                'gio_them' => $phieu['luc'],
-                'trang_thai' => 'Khai tay',
-            ];
-        }
-
-        return $ds;
+        return self::locTheoMoc(now('Asia/Ho_Chi_Minh')->toDateString());
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -213,7 +183,7 @@ class VanDon extends Page implements HasTable
 
         $ds = self::locTheoMoc($moc);
 
-        // Gộp thêm mã hoả tốc / ngoài sàn khai tay hôm nay nếu đang xem 7 ngày hoặc toàn bộ.
+        // Gộp thêm mã của hôm nay nếu đang xem 7 ngày hoặc toàn bộ.
         if (in_array($moc, ['7-ngay', 'tat-ca'], true)) {
             foreach (self::danhSach() as $ma => $d) {
                 if (! isset($ds[$ma])) {
@@ -223,40 +193,6 @@ class VanDon extends Page implements HasTable
         }
 
         return $ds;
-    }
-
-    /**
-     * Kiểm mã nhập ở một dòng "Hàng ngoài file", để không có mã nào bị bỏ qua mà người nhập không biết.
-     *
-     * @param  array<array{ly_do?: ?string, ma_van_don?: ?string}>  $cacDong
-     */
-    public static function loiMaKhaiTay(string $ma, ?string $lyDo, array $cacDong): ?string
-    {
-        $tab = self::TAB_THEO_LY_DO[$lyDo] ?? null;
-        $ma = self::chuanHoaMa($ma);
-
-        // Quà hoặc bù hàng đi kèm đơn có sẵn thì được dùng lại mã của đơn đó.
-        if ($tab === null || $ma === '') {
-            return null;
-        }
-
-        if (preg_match('/[\s,;]/u', $ma) === 1) {
-            return 'Mỗi dòng chỉ nhập một mã vận đơn, không có dấu cách.';
-        }
-
-        if (isset(DuLieuMau::vanDon()[$ma])) {
-            return 'Mã này đã có trong danh sách vận đơn của phiên.';
-        }
-
-        foreach ($cacDong as $dong) {
-            $tabKhac = self::TAB_THEO_LY_DO[$dong['ly_do'] ?? null] ?? null;
-
-            if ($tabKhac !== null && $tabKhac !== $tab && self::chuanHoaMa($dong['ma_van_don'] ?? null) === $ma) {
-                return 'Một mã không thể vừa là đơn hoả tốc vừa là đơn ngoài sàn.';
-            }
-        }
-
-        return null;
     }
 
     /** @var array<string, Collection> Số mã theo đơn vị cho từng mốc ngày, chỉ giữ trong một request. */
@@ -325,10 +261,7 @@ class VanDon extends Page implements HasTable
             ->defaultPaginationPageOption(25)
             ->emptyStateHeading(fn (): string => blank($this->getTableSearch())
                 ? 'Chưa có mã vận đơn nào'
-                : 'Không có mã vận đơn nào khớp')
-            ->emptyStateDescription(fn (): ?string => blank($this->getTableSearch()) && in_array($this->donVi, self::TAB_THEO_LY_DO, true)
-                ? 'Khai ở Phiên in đơn → Xác nhận phiếu xuất → Hàng ngoài file'
-                : null);
+                : 'Không có mã vận đơn nào khớp');
     }
 
     /**
