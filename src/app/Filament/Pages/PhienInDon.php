@@ -11,6 +11,7 @@ use App\Support\VaiTro;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn as CotNhap;
 use Filament\Forms\Components\Select;
@@ -21,8 +22,8 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
@@ -30,15 +31,20 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
-class PhienInDon extends Page
+class PhienInDon extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPrinter;
 
     protected static string|UnitEnum|null $navigationGroup = 'Làm việc hằng ngày';
@@ -52,11 +58,6 @@ class PhienInDon extends Page
     /** Ngày đang xem (Y-m-d) lấy từ ô chọn ngày, lưu trên URL `?ngay=`. Trống hoặc không hợp lệ là hôm nay. */
     #[Url(as: 'ngay')]
     public ?string $ngayXem = null;
-
-    /** Ô nhập của bảng note thiếu quà: mã vận đơn / mã đơn (tuỳ chọn) và nội dung note. */
-    public string $ghiChuMa = '';
-
-    public string $ghiChuNoiDung = '';
 
     public function getTitle(): string
     {
@@ -92,6 +93,8 @@ class PhienInDon extends Page
         if ($this->ngayXemIso() === null) {
             $this->ngayXem = null;
         }
+
+        $this->resetTable();
     }
 
     /**
@@ -127,7 +130,7 @@ class PhienInDon extends Page
     #[On('phien-in-don-updated')]
     public function lamMoiPhien(): void
     {
-        // Chỉ cần render lại trang để các khối cùng trang lấy số liệu mới.
+        $this->resetTable();
     }
 
     public function getSubheading(): string
@@ -267,160 +270,134 @@ class PhienInDon extends Page
         return is_array($ds) ? $ds : [];
     }
 
-    /** Các cột nhập tay cả ngày của bảng THỐNG KÊ, đúng thứ tự và tiêu đề trong sheet ĐƠN HÀNG (sau các cặp phiên). */
-    public const COT_PHU = [
-        'thieu' => 'Thiếu',
-        'tiktok' => 'Tiktok',
-        'ns' => 'NS',
-        'ht' => 'HT',
-    ];
+    /**
+     * Đối chiếu số lượng sản phẩm của một phiên với bảng "Quà tặng đang áp dụng".
+     * Trả về danh sách sản phẩm quà nghi ngờ bị thiếu (số trong file + đã bổ sung < mức dự kiến theo quy tắc).
+     *
+     * @param  array<string, array{Shopee: int, TikTok: int}>  $theoSp
+     * @param  list<array<string, mixed>>  $ngoaiFile
+     * @return list<array{qua: string, ten_qua: string, du_kien: int, hien_co: int, thieu: int, tu_sp: list<string>}>
+     */
+    public static function tinhCanhBaoQua(array $theoSp, array $ngoaiFile = []): array
+    {
+        $soSp = [];
+        foreach ($theoSp as $khoa => $kenh) {
+            $soSp[$khoa] = (int) ($kenh['Shopee'] ?? 0) + (int) ($kenh['TikTok'] ?? 0);
+        }
 
-    /** Số cặp cột phiên (Shopee | Tiktok) tối thiểu của bảng THỐNG KÊ, như sheet: B/C đến L/M. */
-    public const SO_CAP_PHIEN_TOI_THIEU = 6;
+        $quaDaBoSung = [];
+        foreach ($ngoaiFile as $item) {
+            if (($item['ly_do'] ?? '') === 'Quà không hiện') {
+                $khoa = (string) ($item['san_pham'] ?? '');
+                $quaDaBoSung[$khoa] = ($quaDaBoSung[$khoa] ?? 0) + (int) ($item['so_luong'] ?? 0);
+            }
+        }
+
+        $nhomTheoQua = [];
+        foreach (DuLieuMau::chuongTrinhQua() as $rule) {
+            $slChinh = $soSp[$rule['chinh']] ?? 0;
+            $slMua = max(1, (int) ($rule['so_luong_mua'] ?? 1));
+            $soLan = intdiv($slChinh, $slMua);
+            if ($soLan <= 0) {
+                continue;
+            }
+            $dsQua = $rule['qua_tang'] ?? [['san_pham' => $rule['qua'], 'so_luong' => $rule['so_luong']]];
+            foreach ($dsQua as $itemQua) {
+                $qua = (string) $itemQua['san_pham'];
+                $slQua = max(1, (int) $itemQua['so_luong']);
+                $nhomTheoQua[$qua]['du_kien'] = ($nhomTheoQua[$qua]['du_kien'] ?? 0) + ($soLan * $slQua);
+                $nhomTheoQua[$qua]['tu_sp'][] = $slMua > 1
+                    ? DuLieuMau::ten($rule['chinh'])." ({$slChinh}, mua {$slMua} tặng {$slQua})"
+                    : DuLieuMau::ten($rule['chinh'])." ({$slChinh})";
+            }
+        }
+
+        $canhBao = [];
+        foreach ($nhomTheoQua as $qua => $info) {
+            $hienCo = ($soSp[$qua] ?? 0) + ($quaDaBoSung[$qua] ?? 0);
+            if ($hienCo < $info['du_kien']) {
+                $canhBao[] = [
+                    'qua' => $qua,
+                    'ten_qua' => DuLieuMau::ten($qua),
+                    'du_kien' => $info['du_kien'],
+                    'hien_co' => $hienCo,
+                    'thieu' => $info['du_kien'] - $hienCo,
+                    'tu_sp' => $info['tu_sp'],
+                ];
+            }
+        }
+
+        return $canhBao;
+    }
 
     /**
-     * Số ở các cột nhập tay cả ngày (Thiếu, Tiktok, NS, HT) theo sản phẩm, chỉ gồm ô đã có số.
+     * Lọc ra từng đơn nghi thiếu quà: áp quy tắc quà lên sản phẩm của chính đơn đó (bot gửi kèm theo mã vận đơn).
+     * Đơn không có danh sách sản phẩm thì bỏ qua (không đủ dữ liệu để kết luận).
      *
-     * @return array<string, array<string, int>> san_pham => cot => số lượng
+     * @param  list<array<string, mixed>>  $dsDon  Mỗi phần tử: code, carrier, channel?, order_code?, items?: list<{product_key, units}>
+     * @return list<array{ma_van_don: string, ma_don: ?string, kenh: string, san_pham: string, thieu: string}>
      */
-    public static function cotPhuNgay(?string $ngay = null): array
+    public static function donNghiThieuQua(array $dsDon): array
     {
-        $luu = self::trangThaiNgay($ngay)->sheet_extra_columns;
         $ketQua = [];
-
-        foreach (is_array($luu) ? $luu : [] as $khoa => $cot) {
-            foreach (array_keys(self::COT_PHU) as $tenCot) {
-                $so = (int) ($cot[$tenCot] ?? 0);
-
-                if ($so > 0) {
-                    $ketQua[(string) $khoa][$tenCot] = $so;
-                }
+        foreach ($dsDon as $don) {
+            $items = $don['items'] ?? [];
+            if (! is_array($items) || $items === []) {
+                continue;
             }
+
+            $theoSp = [];
+            foreach ($items as $it) {
+                $pk = (string) ($it['product_key'] ?? '');
+                $sl = (int) ($it['units'] ?? 0);
+                if ($pk === '' || $sl <= 0) {
+                    continue;
+                }
+                $theoSp[$pk]['Shopee'] = ($theoSp[$pk]['Shopee'] ?? 0) + $sl;
+                $theoSp[$pk]['TikTok'] = 0;
+            }
+
+            $canhBao = self::tinhCanhBaoQua($theoSp);
+            if ($canhBao === []) {
+                continue;
+            }
+
+            $maDon = trim((string) ($don['order_code'] ?? ''));
+            $ketQua[] = [
+                'ma_van_don' => VanDon::chuanHoaMa((string) ($don['code'] ?? '')),
+                'ma_don' => $maDon !== '' ? $maDon : null,
+                'kenh' => (string) ($don['channel'] ?? match ((string) ($don['carrier'] ?? '')) {
+                    'spx', 'hoa-toc' => 'Shopee',
+                    'ngoai-san' => 'Ngoài sàn',
+                    default => 'TikTok',
+                }),
+                'san_pham' => collect($theoSp)
+                    ->map(fn (array $so, string $pk): string => DuLieuMau::ten($pk).' ×'.$so['Shopee'])
+                    ->implode(', '),
+                'thieu' => collect($canhBao)
+                    ->map(fn (array $c): string => $c['ten_qua'].' ×'.$c['thieu'])
+                    ->implode(', '),
+            ];
         }
 
         return $ketQua;
     }
 
-    /** Ghi số cho 1 ô ở cột nhập tay cả ngày của hôm nay. Số 0 là xoá ô. */
-    public static function capNhatCotPhuThuCong(string $sanPham, string $cot, int $soLuong): void
+    /** @return list<array{qua: string, ten_qua: string, du_kien: int, hien_co: int, thieu: int, tu_sp: list<string>}> */
+    public static function canhBaoQuaPhienHienTai(): array
     {
-        self::kiemTraQuaNgayMoi();
-
-        if (! isset(DuLieuMau::sanPham()[$sanPham]) || ! array_key_exists($cot, self::COT_PHU)) {
-            return;
-        }
-
-        $state = self::trangThaiNgay();
-        $luu = is_array($state->sheet_extra_columns) ? $state->sheet_extra_columns : [];
-        $soLuong = max(0, min(100000, $soLuong));
-
-        if ($soLuong === 0) {
-            unset($luu[$sanPham][$cot]);
-
-            if (($luu[$sanPham] ?? []) === []) {
-                unset($luu[$sanPham]);
-            }
-        } else {
-            $luu[$sanPham][$cot] = $soLuong;
-        }
-
-        $state->update(['sheet_extra_columns' => $luu]);
+        // Không tính cảnh báo thiếu quà theo tổng cả phiên vì không biết từng đơn mua gì
+        // (tránh cộng dồn đơn mua lẻ hoặc lẫn hàng khách tự mua vào quà tặng).
+        return [];
     }
 
-    /**
-     * Dữ liệu bảng "THỐNG KÊ NGÀY dd/mm" giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG: mỗi phiên một cặp cột
-     * (Shopee | Tiktok), rồi Thiếu, Tiktok, NS, HT và TỔNG = cộng tất cả các cột đó.
-     *
-     * @return array{so_cap: int, phien_hien_tai: int, dong: list<array{khoa: string, ten: string, cap: array<int, array{shopee: int, tiktok: int}>, phu: array<string, int>, tong: int}>}
-     */
-    public static function bangThongKe(?string $ngay = null): array
+    /** Số phiên đã nộp đang gắn cờ "Cần kiểm tra quà" (chỉ tính phiên có đơn cụ thể nghi thiếu quà theo rule). */
+    public static function soPhienChoKiemQua(?string $ngay = null): int
     {
-        $phienHienTai = self::soPhienHienTai($ngay);
-
-        $daNop = [];
-        foreach (self::lichSuPhien($ngay) as $phien) {
-            $daNop[(int) ($phien['so_phien'] ?? 0)] = is_array($phien['theo_san_pham'] ?? null) ? $phien['theo_san_pham'] : [];
-        }
-
-        $dangMo = self::theoSanPhamPhienHienTai($ngay);
-        $cotPhu = self::cotPhuNgay($ngay);
-        $soCap = max(self::SO_CAP_PHIEN_TOI_THIEU, $phienHienTai, $daNop === [] ? 0 : max(array_keys($daNop)));
-
-        // Sản phẩm trong danh mục theo đúng thứ tự hàng của sheet; sản phẩm đã tắt nhưng còn số liệu trong ngày vẫn hiện thêm ở cuối.
-        $khoaSanPham = array_keys(DuLieuMau::sanPham());
-        $khoaCoSo = array_merge(array_keys($cotPhu), ...array_map('array_keys', array_values($daNop)));
-        foreach (array_unique($khoaCoSo) as $khoa) {
-            if (! in_array($khoa, $khoaSanPham, true)) {
-                $khoaSanPham[] = (string) $khoa;
-            }
-        }
-
-        $dong = [];
-        foreach ($khoaSanPham as $khoa) {
-            $cap = [];
-            $tong = 0;
-
-            for ($i = 1; $i <= $soCap; $i++) {
-                $nguon = $daNop[$i][$khoa] ?? ($i === $phienHienTai ? ($dangMo[$khoa] ?? []) : []);
-                $cap[$i] = ['shopee' => (int) ($nguon['Shopee'] ?? 0), 'tiktok' => (int) ($nguon['TikTok'] ?? 0)];
-                $tong += $cap[$i]['shopee'] + $cap[$i]['tiktok'];
-            }
-
-            $phu = [];
-            foreach (array_keys(self::COT_PHU) as $tenCot) {
-                $phu[$tenCot] = (int) ($cotPhu[$khoa][$tenCot] ?? 0);
-                $tong += $phu[$tenCot];
-            }
-
-            $dong[] = ['khoa' => $khoa, 'ten' => DuLieuMau::ten($khoa), 'cap' => $cap, 'phu' => $phu, 'tong' => $tong];
-        }
-
-        return ['so_cap' => $soCap, 'phien_hien_tai' => $phienHienTai, 'dong' => $dong];
-    }
-
-    /**
-     * Bảng note thiếu quà do nhân viên ghi khi kiểm đơn. Chỉ là ghi chú, không trừ tồn kho.
-     *
-     * @return list<array{id: string, ma: ?string, noi_dung: string, nguoi: string, luc: string, phien: int}>
-     */
-    public static function ghiChuThieuQua(?string $ngay = null): array
-    {
-        $ds = self::trangThaiNgay($ngay)->gift_shortage_notes;
-
-        return is_array($ds) ? array_values($ds) : [];
-    }
-
-    public static function themGhiChuThieuQua(?string $ma, string $noiDung): void
-    {
-        $noiDung = trim($noiDung);
-
-        if ($noiDung === '') {
-            return;
-        }
-
-        $state = self::trangThaiNgay();
-        $ds = is_array($state->gift_shortage_notes) ? $state->gift_shortage_notes : [];
-        $ds[] = [
-            'id' => (string) Str::uuid(),
-            'ma' => trim((string) $ma) !== '' ? trim((string) $ma) : null,
-            'noi_dung' => $noiDung,
-            'nguoi' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
-            'luc' => now('Asia/Ho_Chi_Minh')->format('H:i'),
-            'phien' => max(1, (int) $state->current_session_no),
-        ];
-
-        $state->update(['gift_shortage_notes' => $ds]);
-    }
-
-    public static function xoaGhiChuThieuQua(string $id): void
-    {
-        $state = self::trangThaiNgay();
-        $ds = collect(is_array($state->gift_shortage_notes) ? $state->gift_shortage_notes : [])
-            ->reject(fn (array $r): bool => ($r['id'] ?? null) === $id)
-            ->values()
-            ->all();
-
-        $state->update(['gift_shortage_notes' => $ds]);
+        return collect(self::lichSuPhien($ngay))
+            ->filter(fn (array $p): bool => ($p['kiem_tra_qua']['trang_thai'] ?? null) === 'cho_kiem_tra'
+                && ! empty($p['kiem_tra_qua']['don_nghi_thieu'] ?? []))
+            ->count();
     }
 
     /** Toàn bộ dòng quà bổ sung vào các phiên đã nộp trong ngày. @return list<array<string, mixed>> */
@@ -683,7 +660,7 @@ class PhienInDon extends Page
     }
 
     /** Nộp phiên hiện tại vào lịch sử phiên và chuyển sang phiên tiếp theo. */
-    public function nopPhienHienTai(): void
+    public function nopPhienHienTai(?string $xuLyQua = null, ?string $ghiChuQua = null): void
     {
         self::kiemTraQuaNgayMoi();
 
@@ -715,6 +692,9 @@ class PhienInDon extends Page
         $soDon = (int) collect($phieu)->sum('so_don');
         $theoSp = self::theoSanPhamPhienHienTai();
         $pending = self::ngoaiFilePending();
+        $canhBao = [];
+
+        $trangThaiQua = empty($pending) ? 'binh_thuong' : 'da_bo_sung';
 
         $state = self::trangThaiNgay();
         $daResetNgayMoi = (bool) $state->is_new_day_reset;
@@ -739,7 +719,9 @@ class PhienInDon extends Page
             'dong_phieu' => $dongPhieu,
             'theo_san_pham' => $theoSp,
             'kiem_tra_qua' => [
-                'trang_thai' => empty($pending) ? 'binh_thuong' : 'da_bo_sung',
+                'trang_thai' => $trangThaiQua,
+                'canh_bao' => $canhBao,
+                'ghi_chu' => trim((string) $ghiChuQua),
                 'bo_sung' => $pending,
             ],
         ];
@@ -752,47 +734,59 @@ class PhienInDon extends Page
             'pending_extra_items' => [],
         ]);
 
+        $this->resetTable();
         $this->dispatch('phien-in-don-updated');
 
-        Notification::make()
-            ->title("Đã nộp Phiên {$soPhien} ({$maPhien}) · Chuyển sang Phiên {$phienTiepTheo}")
+        $thongBao = Notification::make()
+            ->title("Đã nộp Phiên {$soPhien} ({$maPhien}) · Chuyển sang Phiên {$phienTiepTheo}");
+
+        if ($trangThaiQua === 'cho_kiem_tra') {
+            $thongBao
+                ->body("{$soSanPham} sản phẩm đã lưu · Phiên {$soPhien} đang gắn cờ \"Cần kiểm tra quà\" trong Lịch sử phiên.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $thongBao
             ->body("{$soSanPham} sản phẩm đã được lưu vào Lịch sử phiên.")
             ->success()
             ->send();
     }
 
-    /** Thêm 1 dòng vào bảng note thiếu quà (nhân viên ghi khi kiểm đơn). */
-    public function themGhiChu(): void
+    /** Đánh dấu một phiên đã nộp là đã kiểm tra và không thiếu quà. */
+    public function xacNhanKhongThieuQua(int $soPhien): void
     {
-        if ($this->dangXemNgayCu()) {
+        if ($this->dangXemNgayCu() || self::daChotNgay()) {
             return;
         }
 
-        $this->validate([
-            'ghiChuMa' => ['nullable', 'string', 'max:60'],
-            'ghiChuNoiDung' => ['required', 'string', 'max:300'],
-        ], [
-            'ghiChuNoiDung.required' => 'Nhập nội dung note thiếu quà.',
-            'ghiChuNoiDung.max' => 'Nội dung tối đa 300 ký tự.',
-        ]);
-
-        self::themGhiChuThieuQua($this->ghiChuMa, $this->ghiChuNoiDung);
-        $this->reset('ghiChuMa', 'ghiChuNoiDung');
-    }
-
-    public function xoaGhiChu(string $id): void
-    {
-        if ($this->dangXemNgayCu()) {
-            return;
+        $lichSu = self::lichSuPhien();
+        foreach ($lichSu as $i => $item) {
+            if (($item['so_phien'] ?? null) === $soPhien) {
+                $lichSu[$i]['kiem_tra_qua']['trang_thai'] = 'khong_thieu';
+                $lichSu[$i]['kiem_tra_qua']['canh_bao'] = [];
+                $lichSu[$i]['kiem_tra_qua']['xac_nhan_luc'] = now()->format('H:i');
+                $lichSu[$i]['kiem_tra_qua']['xac_nhan_boi'] = VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1';
+                break;
+            }
         }
 
-        self::xoaGhiChuThieuQua($id);
+        self::trangThaiNgay()->update(['submitted_sessions' => $lichSu]);
+        $this->dispatch('phien-in-don-updated');
+
+        Notification::make()
+            ->title("Phiên {$soPhien} · Đã xác nhận không thiếu quà")
+            ->success()
+            ->send();
     }
 
     /** Chuyển qua ngày mới và reset bộ đếm phiên về Phiên 1. */
     public function quaNgayMoi(): void
     {
         self::resetSangNgayMoi();
+        $this->resetTable();
         $this->dispatch('phien-in-don-updated');
 
         Notification::make()
@@ -871,6 +865,17 @@ class PhienInDon extends Page
         ];
     }
 
+    protected function getFooterWidgets(): array
+    {
+        // Bảng nhập số lượng chỉ dành cho phiên đang mở của hôm nay; ngày cũ xem tổng ở Lịch sử phiên.
+        return $this->dangXemNgayCu() ? [] : [PhienInDonThongKeNgay::class];
+    }
+
+    public function getFooterWidgetsColumns(): int|array
+    {
+        return 1;
+    }
+
     public function content(Schema $schema): Schema
     {
         $ngay = fn (): ?string => $this->ngayXemIso();
@@ -879,6 +884,7 @@ class PhienInDon extends Page
         return $schema->components([
             View::make('filament.phien-in-don.chon-ngay')
                 ->viewData(fn (): array => ['dsNgay' => self::danhSachNgayXem(), 'chiXem' => $this->dangXemNgayCu()]),
+            View::make('filament.phien-in-don.tong-quan')->viewData($duLieuView),
             Callout::make('Đã chốt ngày hôm nay')
                 ->description('Hết ngày đã chốt. Khi qua ngày mới, hệ thống tự động reset về Phiên 1 — hoặc bạn có thể nhấn "Qua ngày mới" để bắt đầu lại ngay.')
                 ->info()
@@ -900,10 +906,8 @@ class PhienInDon extends Page
                 })
                 ->success()
                 ->visible(fn (): bool => self::phieuXuat($ngay()) !== null),
-            // Bảng THỐNG KÊ NGÀY giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG; khoá theo ngày để đổi ngày là dựng lại bảng.
-            Livewire::make(PhienInDonThongKeNgay::class, fn (): array => ['ngay' => $this->ngayXemIso()])
-                ->key(fn (): string => 'thong-ke-'.($this->ngayXemIso() ?? 'hom-nay')),
-            View::make('filament.phien-in-don.note-thieu-qua')->viewData($duLieuView),
+            View::make('filament.phien-in-don.bang-qua')
+                ->visible(fn (): bool => ! $this->dangXemNgayCu()),
             Section::make('Hàng ngoài file đã xác nhận')
                 ->schema([
                     RepeatableEntry::make('ngoai_file')
@@ -924,8 +928,101 @@ class PhienInDon extends Page
                         ]),
                 ])
                 ->visible(fn (): bool => ! empty(self::phieuXuat($ngay())['ngoai_file'] ?? [])),
-            View::make('filament.phien-in-don.lich-su-phien')->viewData($duLieuView),
+            Grid::make(['default' => 1, 'xl' => 12])
+                ->schema([
+                    EmbeddedTable::make()
+                        ->columnSpan(['xl' => 7])
+                        ->visible(fn (): bool => ! $this->dangXemNgayCu()),
+                    View::make('filament.phien-in-don.lich-su-phien')
+                        ->viewData($duLieuView)
+                        ->columnSpan(fn (): array => $this->dangXemNgayCu() ? ['xl' => 12] : ['xl' => 5]),
+                ]),
         ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading(fn (): string => 'Phiên '.self::soPhienHienTai().' · '.self::maPhienHienTai())
+            ->description(function (): string {
+                $phieu = collect(self::thongTinPhieuPhienHienTai());
+                $soDon = $phieu->sum('so_don');
+                $soSanPham = $phieu->sum('so_sp');
+
+                if ($soSanPham === 0) {
+                    return 'Chưa có dữ liệu · Nhấp chuột trực tiếp vào bảng Thống kê bên dưới để ghi thủ công';
+                }
+
+                $nguon = self::daNhapTay() ? 'Ghi thủ công' : 'Bot in đơn gửi';
+
+                return "{$nguon} · {$soDon} đơn · {$soSanPham} sản phẩm";
+            })
+            ->records(fn (): array => collect(self::thongTinPhieuPhienHienTai())
+                ->map(fn (array $r): array => $r + [
+                    'nhan_luc' => $r['gio'],
+                ])
+                ->all())
+            ->columns([
+                TextColumn::make('ma')->label('Mã phiếu')->weight('medium')->copyable(),
+                TextColumn::make('kenh')->label('Kênh')->badge()
+                    ->color(fn (string $state): string => $state === 'Shopee' ? 'warning' : 'gray'),
+                TextColumn::make('so_don')->label('Số đơn')->numeric()->alignEnd(),
+                TextColumn::make('so_sp')->label('Sản phẩm')->numeric()->alignEnd(),
+                TextColumn::make('nhan_luc')->label('Nhận lúc'),
+            ])
+            ->headerActions([
+                Action::make('nopPhien')
+                    ->label(fn (): string => 'Nộp phiên '.self::soPhienHienTai())
+                    ->icon(Heroicon::OutlinedPaperAirplane)
+                    ->color('primary')
+                    ->disabled(fn (): bool => self::daChotNgay())
+                    ->tooltip(fn (): ?string => self::daChotNgay() ? 'Ngày đã chốt · Chuyển qua ngày mới để bắt đầu lại từ Phiên 1' : 'Nộp phiên hiện tại vào lịch sử và chuyển sang phiên tiếp theo')
+                    ->modalHeading(fn (): string => 'Nộp phiên '.self::soPhienHienTai().' · Đang có dấu hiệu thiếu quà')
+                    ->modalDescription(function (): ?string {
+                        $cb = self::canhBaoQuaPhienHienTai();
+                        if ($cb === []) {
+                            return null;
+                        }
+                        $dong = array_map(
+                            fn (array $r): string => "{$r['ten_qua']} (trong file {$r['hien_co']} / dự kiến {$r['du_kien']})",
+                            $cb,
+                        );
+
+                        return 'Phát hiện chênh lệch quà tặng: '.implode('; ', $dong).'. Chọn cách xử lý trước khi nộp phiên:';
+                    })
+                    ->modalSubmitActionLabel(fn (): string => 'Xác nhận nộp phiên '.self::soPhienHienTai())
+                    ->schema(fn (): array => self::canhBaoQuaPhienHienTai() === [] ? [] : [
+                        Radio::make('xu_ly_qua')
+                            ->label('Trạng thái kiểm tra quà')
+                            ->options([
+                                'cho_kiem_tra' => 'Chưa kịp kiểm — Nộp phiên & gắn cờ "Cần kiểm tra quà" để xử lý sau',
+                                'khong_thieu' => 'Đã kiểm tra — Không thiếu quà (đơn không đủ điều kiện tặng)',
+                            ])
+                            ->default('cho_kiem_tra')
+                            ->required(),
+                        TextInput::make('ghi_chu_qua')
+                            ->label('Ghi chú (tuỳ chọn)')
+                            ->placeholder('VD: Đang hỏi CSKH kiểm lại đơn Shopee...')
+                            ->maxLength(160),
+                    ])
+                    ->action(fn (array $data) => $this->nopPhienHienTai(
+                        $data['xu_ly_qua'] ?? null,
+                        $data['ghi_chu_qua'] ?? null,
+                    )),
+                Action::make('quaNgayMoi')
+                    ->label('Qua ngày mới')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->color('gray')
+                    ->visible(fn (): bool => self::daChotNgay())
+                    ->requiresConfirmation()
+                    ->modalHeading('Bắt đầu ngày mới?')
+                    ->modalDescription('Bộ đếm sẽ reset về Phiên 1 và làm trống lịch sử phiên của ngày cũ.')
+                    ->modalSubmitActionLabel('Reset về Phiên 1')
+                    ->action(fn () => $this->quaNgayMoi()),
+            ])
+            ->emptyStateHeading(fn (): string => 'Phiên '.self::soPhienHienTai().' chưa có sản phẩm nào')
+            ->emptyStateDescription('Nhấp chuột trực tiếp vào ô Shopee hoặc TikTok ở bảng Thống kê bên dưới để ghi thủ công.')
+            ->paginated(false);
     }
 
     public function themNgoaiFileAction(): Action
@@ -1058,9 +1155,12 @@ class PhienInDon extends Page
             ->modalContent(function (array $arguments): \Illuminate\Contracts\View\View {
                 $soPhien = (int) ($arguments['soPhien'] ?? 0);
                 $ngay = $this->ngayXemIso();
+                $phien = collect(self::lichSuPhien($ngay))->firstWhere('so_phien', $soPhien) ?? [];
 
                 return view('filament.phien-in-don.ma-van-don-phien', [
                     'soPhien' => $soPhien,
+                    'canhBao' => [],
+                    'donNghiThieu' => $phien['kiem_tra_qua']['don_nghi_thieu'] ?? [],
                     'maVanDon' => self::maVanDonPhien($soPhien, $ngay),
                 ]);
             })
@@ -1074,7 +1174,7 @@ class PhienInDon extends Page
         return Action::make('boSungQuaPhien')
             ->label('Bổ sung quà cho phiên')
             ->modalHeading(fn (array $arguments): string => 'Bổ sung quà · Phiên '.($arguments['soPhien'] ?? ''))
-            ->modalDescription('Ghi nhận sản phẩm quà không hiện trong file cho phiên đã nộp. Tự động cập nhật vào tổng ngày.')
+            ->modalDescription('Ghi nhận sản phẩm quà không hiện trong file cho phiên đã nộp. Tự động cập nhật vào tổng ngày và tắt cờ cảnh báo.')
             ->modalSubmitActionLabel('Lưu quà bổ sung')
             ->fillForm(fn (array $arguments): array => [
                 'san_pham' => $arguments['qua'] ?? null,
@@ -1129,6 +1229,7 @@ class PhienInDon extends Page
                         $boSung[] = $dongMoi;
                         $lichSu[$i]['kiem_tra_qua']['bo_sung'] = $boSung;
                         $lichSu[$i]['kiem_tra_qua']['trang_thai'] = 'da_bo_sung';
+                        $lichSu[$i]['kiem_tra_qua']['canh_bao'] = [];
                         break;
                     }
                 }
@@ -1162,24 +1263,6 @@ class PhienInDon extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('nopPhien')
-                ->label(fn (): string => 'Nộp phiên '.self::soPhienHienTai())
-                ->icon(Heroicon::OutlinedPaperAirplane)
-                ->color('primary')
-                ->visible(fn (): bool => ! $this->dangXemNgayCu())
-                ->disabled(fn (): bool => self::daChotNgay())
-                ->tooltip(fn (): ?string => self::daChotNgay() ? 'Ngày đã chốt · Chuyển qua ngày mới để bắt đầu lại từ Phiên 1' : 'Nộp phiên hiện tại vào lịch sử và chuyển sang phiên tiếp theo (cặp cột kế tiếp của bảng)')
-                ->action(fn () => $this->nopPhienHienTai()),
-            Action::make('quaNgayMoi')
-                ->label('Qua ngày mới')
-                ->icon(Heroicon::OutlinedArrowPath)
-                ->color('gray')
-                ->visible(fn (): bool => ! $this->dangXemNgayCu() && self::daChotNgay())
-                ->requiresConfirmation()
-                ->modalHeading('Bắt đầu ngày mới?')
-                ->modalDescription('Bộ đếm sẽ reset về Phiên 1 và làm trống lịch sử phiên của ngày cũ.')
-                ->modalSubmitActionLabel('Reset về Phiên 1')
-                ->action(fn () => $this->quaNgayMoi()),
             Action::make('xacNhan')
                 ->label('Xác nhận phiếu xuất')
                 ->icon(Heroicon::OutlinedCheckCircle)
@@ -1256,6 +1339,8 @@ class PhienInDon extends Page
                         ],
                         'pending_extra_items' => [],
                     ]);
+
+                    $this->resetTable();
 
                     $soMaMoi = count(VanDon::danhSach()) - count(DuLieuMau::vanDon());
 

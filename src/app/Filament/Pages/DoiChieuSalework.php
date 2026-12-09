@@ -372,6 +372,7 @@ class DoiChieuSalework extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         $n = fn (): string => $this->ngayChon();
+        $iso = fn (): string => self::ngayIso($this->ngayChon());
         $daSo = fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap($n()) !== null;
 
         return $schema->components([
@@ -399,6 +400,16 @@ class DoiChieuSalework extends Page implements HasTable
             Callout::make('Chưa có file để so')
                 ->info()
                 ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && self::daNap($n()) === null),
+
+            Callout::make(fn (): string => 'Còn '.PhienInDon::soPhienChoKiemQua($iso()).' phiên đang gắn cờ "Cần kiểm tra quà"')
+                ->description('Mở lại Phiên in đơn để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
+                ->warning()
+                ->actions([
+                    Action::make('moPhienInDon')
+                        ->label('Mở Phiên in đơn')
+                        ->url(url('/admin/phien-in-don')),
+                ])
+                ->visible(fn (): bool => $this->dangXemNgayCoDuLieu() && ! self::daChot($n()) && PhienInDon::soPhienChoKiemQua($iso()) > 0),
 
             Callout::make(fn (): string => count(self::chuaGhep($n())).' mã sản phẩm trong file chưa ghép, không được đưa vào so sánh')
                 ->description(fn (): string => self::moTaChuaGhep(self::chuaGhep($n())).'. Ghép mã Salework cho sản phẩm rồi so lại file, hoặc bỏ qua nếu đó là hàng không theo dõi.')
@@ -650,6 +661,16 @@ class DoiChieuSalework extends Page implements HasTable
                     $ngay = $this->ngayChon();
 
                     if (self::daNap($ngay) === null) {
+                        return;
+                    }
+
+                    if (($choQua = PhienInDon::soPhienChoKiemQua(self::ngayIso($ngay))) > 0) {
+                        Notification::make()
+                            ->title("Chưa chốt được: còn {$choQua} phiên đang gắn cờ \"Cần kiểm tra quà\"")
+                            ->body('Mở Phiên in đơn → Lịch sử phiên để bổ sung quà hoặc xác nhận không thiếu trước khi chốt ngày.')
+                            ->warning()
+                            ->send();
+
                         return;
                     }
 

@@ -16,8 +16,6 @@ final class OpsPrintDayState extends Model
         'draft_manual_entries' => 'array',
         'pending_extra_items' => 'array',
         'submitted_sessions' => 'array',
-        'sheet_extra_columns' => 'array',
-        'gift_shortage_notes' => 'array',
         'confirmed_export_slip' => 'array',
     ];
 }

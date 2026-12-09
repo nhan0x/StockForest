@@ -2,6 +2,7 @@
 
 namespace App\Modules\Fulfillment\Presentation\Http\Controllers;
 
+use App\Filament\Pages\PhienInDon;
 use App\Models\OpsPrintDayState;
 use App\Modules\Catalog\Infrastructure\Persistence\Combo\ComboRecord;
 use App\Modules\Fulfillment\Application\PrintSession\SubmitPrintSessionCommand;
@@ -80,8 +81,11 @@ final class SkillSessionController
             'tracking_codes.*.code' => ['required_with:tracking_codes', 'string', 'max:40'],
             'tracking_codes.*.carrier' => ['required_with:tracking_codes', 'in:spx,jt,best,ghn,hoa-toc,ngoai-san'],
             'tracking_codes.*.channel' => ['sometimes', 'in:Shopee,TikTok,Ngoài sàn'],
-            // Tùy chọn: mã đơn của từng mã vận đơn (hiện ở màn Vận đơn)
+            // Tùy chọn: mã đơn + sản phẩm của từng đơn để web lọc ra đơn nghi thiếu quà
             'tracking_codes.*.order_code' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'tracking_codes.*.items' => ['sometimes', 'array', 'max:50'],
+            'tracking_codes.*.items.*.product_key' => ['required_with:tracking_codes.*.items', 'string', 'regex:/^[a-z][a-z0-9_]{0,23}$/'],
+            'tracking_codes.*.items.*.units' => ['required_with:tracking_codes.*.items', 'integer', 'min:1', 'max:10000'],
         ]);
 
         $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
@@ -125,6 +129,7 @@ final class SkillSessionController
                 lines: $validated['lines'],
                 totalOrders: (int) ($validated['total_orders'] ?? 0),
                 actorName: $actorName,
+                donNghiThieu: PhienInDon::donNghiThieuQua($validated['tracking_codes'] ?? []),
             );
 
             // Lưu mã vận đơn (nếu bot gửi kèm) vào ops_warehouse_states để hiện ngay trên màn Vận đơn
@@ -142,6 +147,8 @@ final class SkillSessionController
                 'ops_session_code' => $opsSync['session_code'],
                 'ops_total_units' => $opsSync['total_units'],
                 'ops_merged_manual_units' => $opsSync['merged_manual_units'],
+                'gift_warnings' => $opsSync['gift_warnings'],
+                'gift_missing_orders' => $opsSync['gift_missing_orders'],
                 'tracking_added' => $trackingStats['added'],
                 'tracking_skipped' => $trackingStats['skipped'],
             ];
@@ -242,12 +249,13 @@ final class SkillSessionController
 
     /**
      * @param  list<array{channel: string, product_key: string, units: int, slip_code?: ?string}>  $lines
-     * @return array{session_no: int, session_code: string, total_units: int, merged_manual_units: int}
+     * @param  list<array<string, mixed>>  $donNghiThieu
+     * @return array{session_no: int, session_code: string, total_units: int, merged_manual_units: int, gift_warnings: list<array<string, mixed>>, gift_missing_orders: list<array<string, mixed>>}
      */
-    private function syncToPrintDayState(string $businessDate, array $lines, int $totalOrders, string $actorName): array
+    private function syncToPrintDayState(string $businessDate, array $lines, int $totalOrders, string $actorName, array $donNghiThieu = []): array
     {
         if (! Schema::hasTable('ops_print_day_states')) {
-            return ['session_no' => 1, 'session_code' => '', 'total_units' => 0, 'merged_manual_units' => 0];
+            return ['session_no' => 1, 'session_code' => '', 'total_units' => 0, 'merged_manual_units' => 0, 'gift_warnings' => [], 'gift_missing_orders' => $donNghiThieu];
         }
 
         $state = OpsPrintDayState::query()->firstOrCreate(
@@ -316,9 +324,16 @@ final class SkillSessionController
         }
 
         $soSp = array_sum(array_map('array_sum', $dongPhieu));
+        // Chỉ cảnh báo khi lọc được từng đơn cụ thể thoả rule quà tặng (từ tracking_codes.*.items),
+        // không tính gộp tổng SP cả phiên để tránh báo ảo hoặc lẫn hàng khách mua.
+        $canhBao = [];
 
         $nguon = $mergedManualUnits > 0 ? 'Bot Telegram + Ghi tay' : 'Bot Telegram';
-        $trangThaiQua = $pendingExtra !== [] ? 'da_bo_sung' : 'du_qua';
+        $trangThaiQua = match (true) {
+            $donNghiThieu !== [] => 'cho_kiem_tra',
+            $pendingExtra !== [] => 'da_bo_sung',
+            default => 'du_qua',
+        };
 
         $lichSu = is_array($state->submitted_sessions) ? $state->submitted_sessions : [];
         $lichSu[] = [
@@ -334,6 +349,9 @@ final class SkillSessionController
             'theo_san_pham' => $theoSp,
             'kiem_tra_qua' => [
                 'trang_thai' => $trangThaiQua,
+                'canh_bao' => $canhBao,
+                'don_nghi_thieu' => $donNghiThieu,
+                'ghi_chu' => '',
                 'bo_sung' => $pendingExtra,
             ],
         ];
@@ -350,6 +368,8 @@ final class SkillSessionController
             'session_code' => $maPhien,
             'total_units' => $soSp,
             'merged_manual_units' => $mergedManualUnits,
+            'gift_warnings' => $canhBao,
+            'gift_missing_orders' => $donNghiThieu,
         ];
     }
 

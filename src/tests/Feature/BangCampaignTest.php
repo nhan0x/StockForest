@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\PhienInDon;
 use App\Filament\Widgets\BangCampaign;
 use App\Models\User;
 use App\Modules\Catalog\Infrastructure\Persistence\GiftRule\GiftRuleRecord;
@@ -129,5 +130,56 @@ class BangCampaignTest extends TestCase
             ['san_pham' => 'g100', 'so_luong' => 2],
             ['san_pham' => 'x100', 'so_luong' => 2],
         ], $du5['danh_sach_qua']);
+    }
+
+    public function test_tinh_canh_bao_qua_nhieu_san_pham(): void
+    {
+        GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+            'gift_items' => [
+                ['san_pham' => 'g100', 'so_luong' => 1],
+                ['san_pham' => 'x100', 'so_luong' => 1],
+            ],
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        // Mua 4 Ủ 50ml -> dự kiến 2 Gội FH 100ml + 2 Xả FH 100ml. Trong file có 2 Gội, 1 Xả -> chỉ cảnh báo Xả thiếu 1
+        $cb = PhienInDon::tinhCanhBaoQua([
+            'u50' => ['Shopee' => 4, 'TikTok' => 0],
+            'g100' => ['Shopee' => 2, 'TikTok' => 0],
+            'x100' => ['Shopee' => 1, 'TikTok' => 0],
+        ]);
+
+        $this->assertCount(1, $cb);
+        $this->assertSame('x100', $cb[0]['qua']);
+        $this->assertSame(2, $cb[0]['du_kien']);
+        $this->assertSame(1, $cb[0]['hien_co']);
+        $this->assertSame(1, $cb[0]['thieu']);
+    }
+
+    public function test_phien_in_don_hien_thi_nhieu_qua_tang(): void
+    {
+        GiftRuleRecord::query()->create([
+            'campaign_period' => '01–05/12',
+            'main_product_key' => 'u50',
+            'min_buy_qty' => 2,
+            'gift_items' => [
+                ['san_pham' => 'g100', 'so_luong' => 1],
+                ['san_pham' => 'x100', 'so_luong' => 1],
+            ],
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get('/admin/phien-in-don')
+            ->assertOk()
+            ->assertSee('Ủ 50ml')
+            ->assertSee('×2')
+            ->assertSee('Gội FH 100ml')
+            ->assertSee('Xả FH 100ml');
     }
 }
