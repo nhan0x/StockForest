@@ -296,7 +296,7 @@ class NhapXuatKho extends Page implements HasTable
                 TextColumn::make('thong_ke')->label('Theo thống kê')->alignEnd()->formatStateUsing($so)
                     ->tooltip('Tổng cả ngày ở tab Thống kê của Phiên in đơn (Shopee + TikTok)'),
                 TextColumn::make('ngoai_file')->label('Quà · ngoài file')->alignEnd()->formatStateUsing($so)
-                    ->tooltip('Quà không hiện, bù hàng, đơn hoả tốc, đơn ngoài sàn đã thêm ở Phiên in đơn'),
+                    ->tooltip('Quà không hiện, bù hàng, đơn hoả tốc, đơn ngoài sàn đã thêm ở Phiên in đơn, cộng các cột Thiếu / Tiktok / NS / HT của bảng Thống kê'),
                 TextColumn::make('xuat_khac')->label('Xuất khác')->alignEnd()->formatStateUsing($so)
                     ->tooltip('Ghi tay bên dưới: gửi kho Shopee, mẫu, hỏng...'),
                 TextColumn::make('tong')->label('Tổng xuất')->alignEnd()->weight(FontWeight::Bold)

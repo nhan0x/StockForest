@@ -62,14 +62,14 @@ class SkillBotApiIntegrationTest extends TestCase
         $res->assertJsonPath('data.tracking_added', 2);
         $res->assertJsonPath('data.tracking_skipped', 0);
 
-        // Kiểm tra hiện ngay ở Phiên in đơn (không gửi items từng đơn -> không báo thiếu quà ảo theo tổng phiên)
+        // Kiểm tra hiện ngay ở Phiên in đơn
         $lichSu = PhienInDon::lichSuPhien();
         $this->assertCount(1, $lichSu);
         $this->assertSame(20, $lichSu[0]['so_sp']);
         $this->assertSame(4, $lichSu[0]['theo_san_pham']['u50']['Shopee']);
         $this->assertSame(6, $lichSu[0]['theo_san_pham']['u30']['TikTok']);
         $this->assertSame('du_qua', $lichSu[0]['kiem_tra_qua']['trang_thai']);
-        $this->assertSame([], $lichSu[0]['kiem_tra_qua']['canh_bao']);
+        $this->assertArrayNotHasKey('canh_bao', $lichSu[0]['kiem_tra_qua']);
 
         // Kiểm tra hiện ngay ở Vận đơn
         $vanDon = VanDon::danhSachTheoNgay($today);
@@ -86,55 +86,14 @@ class SkillBotApiIntegrationTest extends TestCase
         $this->assertCount(1, PhienInDon::lichSuPhien());
     }
 
-    public function test_bot_gui_san_pham_tung_don_thi_web_loc_ra_don_nghi_thieu_qua(): void
-    {
-        $today = now('Asia/Ho_Chi_Minh')->toDateString();
-
-        $res = $this->withToken('test-bot-secret-token')
-            ->postJson('/api/v1/skill/sessions', [
-                'business_date' => $today,
-                'total_orders' => 3,
-                'lines' => [
-                    ['channel' => 'Shopee', 'product_key' => 'u50', 'units' => 2],
-                    ['channel' => 'Shopee', 'product_key' => 'x40', 'units' => 1],
-                    ['channel' => 'TikTok', 'product_key' => 'u30', 'units' => 1],
-                ],
-                'tracking_codes' => [
-                    // Đơn thiếu quà: mua Ủ 50ml nhưng không có Xịt 40ml
-                    ['code' => 'spxvn000000001c', 'carrier' => 'spx', 'order_code' => '251207ABC001',
-                        'items' => [['product_key' => 'u50', 'units' => 1]]],
-                    // Đơn đủ quà
-                    ['code' => 'SPXVN000000002C', 'carrier' => 'spx', 'order_code' => '251207ABC002',
-                        'items' => [['product_key' => 'u50', 'units' => 1], ['product_key' => 'x40', 'units' => 1]]],
-                    // Đơn không gửi sản phẩm → bỏ qua, không kết luận
-                    ['code' => '862800000003', 'carrier' => 'jt'],
-                ],
-            ])
-            ->assertCreated();
-
-        $res->assertJsonCount(1, 'data.gift_missing_orders');
-        $res->assertJsonPath('data.gift_missing_orders.0.ma_don', '251207ABC001');
-
-        $phien = PhienInDon::lichSuPhien()[0];
-        $this->assertSame('cho_kiem_tra', $phien['kiem_tra_qua']['trang_thai']);
-        $don = $phien['kiem_tra_qua']['don_nghi_thieu'];
-        $this->assertCount(1, $don);
-        $this->assertSame('SPXVN000000001C', $don[0]['ma_van_don']);
-        $this->assertSame('Shopee', $don[0]['kenh']);
-        $this->assertStringContainsString('×1', $don[0]['thieu']);
-    }
-
-    public function test_rule_mua_2_u50_tang_goi_xa_100ml_bo_qua_don_mua_le_va_don_chi_mua_goi_xa(): void
+    public function test_bot_gui_san_pham_tung_don_thi_web_khong_loc_va_khong_gan_co_thieu_qua(): void
     {
         GiftRuleRecord::query()->delete();
         GiftRuleRecord::query()->create([
             'campaign_period' => '07/12',
             'main_product_key' => 'u50',
-            'min_buy_qty' => 2,
-            'gift_items' => [
-                ['san_pham' => 'g100', 'so_luong' => 1],
-                ['san_pham' => 'x100', 'so_luong' => 1],
-            ],
+            'min_buy_qty' => 1,
+            'gift_items' => [['san_pham' => 'x40', 'so_luong' => 1]],
             'sort_order' => 1,
             'is_active' => true,
         ]);
@@ -144,33 +103,28 @@ class SkillBotApiIntegrationTest extends TestCase
         $res = $this->withToken('test-bot-secret-token')
             ->postJson('/api/v1/skill/sessions', [
                 'business_date' => $today,
-                'total_orders' => 4,
+                'total_orders' => 2,
                 'lines' => [
-                    ['channel' => 'Shopee', 'product_key' => 'u50', 'units' => 5],
-                    ['channel' => 'Shopee', 'product_key' => 'g100', 'units' => 2],
-                    ['channel' => 'Shopee', 'product_key' => 'x100', 'units' => 2],
+                    ['channel' => 'Shopee', 'product_key' => 'u50', 'units' => 2],
+                    ['channel' => 'Shopee', 'product_key' => 'x40', 'units' => 1],
                 ],
                 'tracking_codes' => [
-                    // Đơn chỉ mua Cặp Gội Xả 100ml (không mua Ủ 50ml) -> KHÔNG thuộc rule, bỏ qua
-                    ['code' => 'SPXVN06242748936C', 'carrier' => 'spx', 'order_code' => '26120782SNVQ6J',
-                        'items' => [['product_key' => 'g100', 'units' => 1], ['product_key' => 'x100', 'units' => 1]]],
-                    // Đơn mua lẻ 1 Ủ 50ml -> chưa đủ 2 Ủ 50ml, bỏ qua
-                    ['code' => 'SPXVN000000010C', 'carrier' => 'spx', 'order_code' => 'DON-1-U50',
+                    // Đơn mua Ủ 50ml nhưng không có Xịt 40ml: trước đây bị lọc là nghi thiếu quà, nay bỏ qua
+                    ['code' => 'spxvn000000001c', 'carrier' => 'spx', 'order_code' => '251207ABC001',
                         'items' => [['product_key' => 'u50', 'units' => 1]]],
-                    // Đơn mua 2 Ủ 50ml ĐỦ quà -> bỏ qua
-                    ['code' => 'SPXVN000000011C', 'carrier' => 'spx', 'order_code' => 'DON-2-U50-OK',
-                        'items' => [['product_key' => 'u50', 'units' => 2], ['product_key' => 'g100', 'units' => 1], ['product_key' => 'x100', 'units' => 1]]],
-                    // Đơn mua 2 Ủ 50ml THIẾU quà -> phải bị lọc ra
-                    ['code' => 'SPXVN000000012C', 'carrier' => 'spx', 'order_code' => 'DON-2-U50-THIEU',
-                        'items' => [['product_key' => 'u50', 'units' => 2]]],
+                    ['code' => 'SPXVN000000002C', 'carrier' => 'spx', 'order_code' => '251207ABC002',
+                        'items' => [['product_key' => 'u50', 'units' => 1], ['product_key' => 'x40', 'units' => 1]]],
                 ],
             ])
             ->assertCreated();
 
-        $res->assertJsonCount(1, 'data.gift_missing_orders');
-        $res->assertJsonPath('data.gift_missing_orders.0.ma_don', 'DON-2-U50-THIEU');
-        $res->assertJsonPath('data.gift_missing_orders.0.ma_van_don', 'SPXVN000000012C');
-        $res->assertJsonPath('data.gift_warnings', []);
+        $res->assertJsonMissingPath('data.gift_missing_orders');
+        $res->assertJsonMissingPath('data.gift_warnings');
+        $res->assertJsonPath('data.tracking_added', 2);
+
+        $phien = PhienInDon::lichSuPhien()[0];
+        $this->assertSame('du_qua', $phien['kiem_tra_qua']['trang_thai']);
+        $this->assertArrayNotHasKey('don_nghi_thieu', $phien['kiem_tra_qua']);
     }
 
     public function test_bot_gui_van_don_hoa_toc(): void
