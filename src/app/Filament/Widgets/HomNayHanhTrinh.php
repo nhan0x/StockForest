@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Filament\Pages\PhienInDon;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use Filament\Widgets\Widget;
@@ -25,7 +24,6 @@ class HomNayHanhTrinh extends Widget
         $laAdmin = VaiTro::laAdmin();
         $phieu = collect(DuLieuMau::phieuSalework());
         $daNhan = $phieu->isNotEmpty();
-        $daXacNhan = PhienInDon::phieuXuat() !== null;
         $daNap = DoiChieuSalework::daNap() !== null;
         $chuaXuLy = $daNap ? DoiChieuSalework::soPhieuChuaXuLy() : 0;
         $daDoiChieu = $daNap && $chuaXuLy === 0;
@@ -37,12 +35,6 @@ class HomNayHanhTrinh extends Widget
                 'ghi_chu' => $daNhan ? $phieu->count().' phiếu · '.$phieu->sum('so_don').' đơn' : 'Chưa có phiên nào',
                 'tieu_de' => 'Chờ bot in đơn gửi phiên mới', 'mo_ta' => 'Bot in đơn sẽ gửi phiếu và mã vận đơn vào đây.',
                 'nut' => 'Mở Phiên in đơn', 'url' => url('/admin/phien-in-don'),
-            ],
-            [
-                'khoa' => 'xuat', 'ten' => 'Xác nhận phiếu xuất', 'xong' => $daXacNhan,
-                'ghi_chu' => $daXacNhan ? 'Đã xác nhận' : 'Chờ xác nhận',
-                'tieu_de' => 'Xác nhận phiếu xuất phiên in', 'mo_ta' => 'Kiểm số lượng, thêm quà hoặc hàng ngoài file nếu có, rồi bấm xác nhận.',
-                'nut' => 'Xác nhận phiếu xuất', 'url' => url('/admin/phien-in-don'),
             ],
             [
                 'khoa' => 'doi_chieu', 'ten' => 'Đối chiếu Salework', 'xong' => $daDoiChieu || $daChotNgay,

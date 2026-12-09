@@ -3,8 +3,8 @@
 /** Hướng dẫn rất ngắn của từng màn hình, khoá theo đường dẫn sau /admin/. Mặc định ẩn, bấm "Hướng dẫn" để mở. */
 return [
     'phien-in-don' => [
-        'muc_dich' => 'Kiểm phiếu bot in đơn gửi, thêm hàng ngoài file rồi xác nhận.',
-        'cac_buoc' => ['Xem số đơn, số hàng', 'Thêm hàng ngoài file nếu có', 'Xác nhận phiếu xuất'],
+        'muc_dich' => 'Bảng THỐNG KÊ NGÀY giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG. Bot in đơn gửi phiên thì số tự vào bảng.',
+        'cac_buoc' => ['Xem số từng phiên trong bảng', 'Gõ số vào ô cặp cột đang mở, hoặc cột Thiếu, Tiktok, NS, HT', 'Ghi đơn thiếu quà vào bảng Note thiếu quà', 'Sang ngày mới: bấm **Tạo bảng thống kê ngày mới** để làm trống bảng'],
     ],
     'van-don' => [
         'muc_dich' => 'Mã vận đơn theo hãng.',

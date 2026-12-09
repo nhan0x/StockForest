@@ -1,7 +1,7 @@
 @php
     $laAdmin = \App\Support\VaiTro::laAdmin();
     $buoc = [
-        ['Phiên in đơn', 'Kiểm phiếu, xác nhận xuất', '/admin/phien-in-don'],
+        ['Phiên in đơn', 'Bảng thống kê ngày, note thiếu quà', '/admin/phien-in-don'],
         ['Vận đơn, hàng hoàn', 'Mã, bàn giao, kiện về', '/admin/van-don'],
         ['Đối chiếu Salework', 'Tải Excel, ghi lý do'.($laAdmin ? ', chốt ngày' : ''), '/admin/doi-chieu-salework'],
     ];

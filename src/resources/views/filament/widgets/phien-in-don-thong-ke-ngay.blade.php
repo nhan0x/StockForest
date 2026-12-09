@@ -217,7 +217,7 @@
                     <span class="ts-chip-now"></span>tô xanh
                     · gõ số vào ô, <strong>Enter</strong> / <strong>↓</strong> xuống dòng, <strong>Tab</strong> sang ô kế
                     · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày
-                    · bấm <strong>Nộp phiên {{ $phienMo }}</strong> để sang cặp cột kế tiếp
+                    · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>
             @endif
         </div>

@@ -241,27 +241,25 @@ class DoiChieuSalework extends Page implements HasTable
         return $a === $b;
     }
 
-    /** Hàng ngoài file đã khai khi xác nhận phiếu xuất, gộp theo tên sản phẩm. */
+    /** Hàng ngoài file của ngày: cộng các cột Thiếu, Tiktok, NS, HT nhập tay trong bảng THỐNG KÊ, theo mã sản phẩm. */
     private static function ngoaiFile(?string $ngay = null): Collection
     {
-        return collect(PhienInDon::phieuXuat($ngay === null ? null : self::ngayIso($ngay))['ngoai_file'] ?? [])
-            ->groupBy('san_pham')
-            ->map(fn (Collection $nhom): int => $nhom->sum('so_luong'));
+        return collect(PhienInDon::cotPhuNgay($ngay === null ? null : self::ngayIso($ngay)))
+            ->map(fn (array $cot): int => array_sum($cot));
     }
 
-    /** So theo sản phẩm (gộp cả ngày), kèm số theo kênh và lý do đã ghi. Tổng xuất chỉ có số sau khi phiếu xuất được xác nhận. */
+    /** So theo sản phẩm (gộp cả ngày), kèm số theo kênh và lý do đã ghi. */
     public static function theoSanPham(?string $ngay = null): Collection
     {
         $phieu = self::phieu($ngay);
         $ngoaiFile = self::ngoaiFile($ngay);
-        $daXacNhan = self::daXacNhanXuat($ngay);
         $lyDo = self::daNap($ngay)['ly_do'] ?? [];
 
         return collect(DuLieuMau::sanPham())
-            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $daXacNhan, $lyDo): array {
+            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $lyDo): array {
                 $skill = $phieu->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0);
                 $excel = $phieu->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0);
-                $them = $ngoaiFile[$sp['ten']] ?? 0;
+                $them = $ngoaiFile[$khoa] ?? 0;
 
                 $theoKenh = $phieu
                     ->groupBy('kenh')
@@ -282,16 +280,11 @@ class DoiChieuSalework extends Page implements HasTable
                     'chenh' => $skill - $excel,
                     'theo_kenh' => $theoKenh,
                     'ngoai_file' => $them,
-                    'tong_xuat' => $daXacNhan ? (string) ($skill + $them) : 'Chưa xác nhận',
+                    'tong_xuat' => $skill + $them,
                     'ly_do' => $lyDo[$khoa] ?? null,
                 ];
             })
             ->filter(fn (array $r): bool => $r['skill'] > 0 || $r['excel'] > 0 || $r['ngoai_file'] > 0);
-    }
-
-    private static function daXacNhanXuat(?string $ngay = null): bool
-    {
-        return PhienInDon::phieuXuat($ngay === null ? null : self::ngayIso($ngay)) !== null;
     }
 
     /** Chỉ hiện dòng đáng chú ý: có chênh, hoặc có hàng ngoài file. */
@@ -448,10 +441,8 @@ class DoiChieuSalework extends Page implements HasTable
                 TextColumn::make('chenh')->label('Chênh')->badge()->alignEnd()
                     ->formatStateUsing(fn (int $state): string => self::dauSo($state))
                     ->color(fn (int $state): string => $state === 0 ? 'gray' : 'danger'),
-                TextColumn::make('ngoai_file')->label('Ngoài file')->alignEnd()
-                    ->visible(fn (): bool => self::daXacNhanXuat($this->ngayChon())),
-                TextColumn::make('tong_xuat')->label('Tổng xuất')->alignEnd()
-                    ->visible(fn (): bool => self::daXacNhanXuat($this->ngayChon())),
+                TextColumn::make('ngoai_file')->label('Ngoài file')->alignEnd(),
+                TextColumn::make('tong_xuat')->label('Tổng xuất')->alignEnd(),
                 TextColumn::make('ly_do')->label('Lý do')->wrap()
                     ->placeholder(fn (array $record): string => self::canLyDoSanPham($record) ? 'Chưa ghi' : '—')
                     ->color(fn (array $record): ?string => self::canLyDoSanPham($record) && $record['ly_do'] === null ? 'danger' : null),

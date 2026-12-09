@@ -207,7 +207,7 @@ class BaoCaoTuanExporter
             }
         }
 
-        // Ngày 27/11 từ PhienInDon (phiên đã nộp + phiên hiện tại + quà bổ sung/ngoài file)
+        // Ngày 27/11 từ PhienInDon (phiên đã nộp + phiên hiện tại + các cột Thiếu/Tiktok/NS/HT của bảng thống kê)
         $xuat27 = [];
         foreach (PhienInDon::lichSuPhien() as $item) {
             foreach ($item['theo_san_pham'] ?? [] as $sp => $so) {
@@ -221,11 +221,8 @@ class BaoCaoTuanExporter
         }
 
         $boSung27 = [];
-        foreach (array_merge(PhienInDon::quaBoSungTrongNgay(), PhienInDon::ngoaiFilePending()) as $nf) {
-            $khoa = (string) ($nf['san_pham'] ?? '');
-            if ($khoa !== '') {
-                $boSung27[$khoa] = ($boSung27[$khoa] ?? 0) + (int) ($nf['so_luong'] ?? 0);
-            }
+        foreach (PhienInDon::cotPhuNgay() as $khoa => $cot) {
+            $boSung27[(string) $khoa] = array_sum($cot);
         }
 
         foreach ($ngayList as $ngay) {

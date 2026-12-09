@@ -145,11 +145,11 @@ class SkillBotApiIntegrationTest extends TestCase
         $this->assertArrayHasKey('SPXVN112233445C', VanDon::danhSachTheoNgay($today));
     }
 
-    public function test_bot_gui_phien_se_gop_luon_san_pham_nhap_tay_va_ngoai_file_cua_phien_dang_mo(): void
+    public function test_bot_gui_phien_se_gop_luon_san_pham_nhap_tay_va_ngoai_file_ton_cua_phien_dang_mo(): void
     {
         $today = now('Asia/Ho_Chi_Minh')->toDateString();
 
-        // Giả lập đang ở Phiên 7 và nhân viên đã nhập tay đơn ngoài sàn vào Phiên 7 (chưa bấm nộp)
+        // Giả lập đang ở Phiên 7, còn 1 dòng ngoài file tồn từ trước khi chức năng thêm quà ngoài file được gỡ
         OpsPrintDayState::query()->updateOrCreate(
             ['business_date' => $today],
             [
@@ -206,8 +206,9 @@ class SkillBotApiIntegrationTest extends TestCase
 
         // Tự động chuyển sang Phiên 8 và xoá sạch nháp (không bị để sót hay phải bấm nộp thủ công)
         $this->assertSame(8, PhienInDon::soPhienHienTai());
-        $this->assertFalse(PhienInDon::daNhapTay());
-        $this->assertSame([], PhienInDon::ngoaiFilePending());
+        $state = OpsPrintDayState::query()->where('business_date', $today)->firstOrFail();
+        $this->assertSame([], $state->draft_manual_entries);
+        $this->assertSame([], $state->pending_extra_items);
         $this->assertSame([], PhienInDon::thongTinPhieuPhienHienTai());
     }
 }
