@@ -31,14 +31,30 @@ class PhienInDonThongKeNgay extends Widget
         // Trigger Livewire re-render when session data changes from PhienInDon.
     }
 
-    /** Ghi số vào 1 ô của cặp cột phiên đang mở (Shopee hoặc TikTok). */
-    public function capNhatSoLuong(string $sanPham, string $kenh, string|int|null $giaTri): void
+    /**
+     * Ghi số vào 1 ô Shopee / TikTok của một phiên. Phiên đang mở thì ghi vào phần nhập tay;
+     * phiên bot in đơn đã gửi thì sửa thẳng số của phiên đó (tồn kho và đối chiếu tính lại theo số mới).
+     */
+    public function capNhatSoLuong(string $sanPham, string $kenh, string|int|null $giaTri, string|int|null $phien = null): void
     {
         if ($this->khongSuaDuoc()) {
             return;
         }
 
-        PhienInDon::capNhatSoLuongThuCong($sanPham, $kenh, $this->soTuChuoi($giaTri));
+        $soPhien = (int) $phien;
+
+        if ($soPhien > 0 && $soPhien !== PhienInDon::soPhienHienTai()) {
+            if (! PhienInDon::suaSoPhienDaNop($soPhien, $sanPham, $kenh, $this->soTuChuoi($giaTri))) {
+                Notification::make()
+                    ->title("Không sửa được Phiên {$soPhien}")
+                    ->body('Phiên này chưa có số liệu do bot in đơn gửi.')
+                    ->warning()
+                    ->send();
+            }
+        } else {
+            PhienInDon::capNhatSoLuongThuCong($sanPham, $kenh, $this->soTuChuoi($giaTri));
+        }
+
         $this->dispatch('phien-in-don-updated');
     }
 
