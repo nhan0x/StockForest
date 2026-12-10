@@ -7,8 +7,6 @@ use App\Models\OpsPrintDayState;
 use App\Support\DuLieuMau;
 use App\Support\VaiTro;
 use BackedEnum;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Livewire;
@@ -16,6 +14,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -173,25 +172,6 @@ class PhienInDon extends Page
         self::trangThaiNgay();
     }
 
-    /** Làm trống bảng THỐNG KÊ của hôm nay (phiên đã nộp, ô nhập tay, cột Thiếu/Tiktok/NS/HT) và đưa về Phiên 1. Note thiếu quà được giữ lại. */
-    public static function resetSangNgayMoi(): void
-    {
-        OpsPrintDayState::query()->updateOrCreate(
-            ['business_date' => now()->toDateString()],
-            [
-                'current_session_no' => 1,
-                'is_new_day_reset' => true,
-                'draft_manual_entries' => [],
-                'pending_extra_items' => [],
-                'submitted_sessions' => [],
-                'sheet_extra_columns' => [],
-                'confirmed_export_slip' => null,
-            ],
-        );
-
-        DoiChieuSalework::moKhoaChotNgay();
-    }
-
     public static function daChotNgay(): bool
     {
         return DoiChieuSalework::daChot();
@@ -291,7 +271,9 @@ class PhienInDon extends Page
      * Dữ liệu bảng "THỐNG KÊ NGÀY dd/mm" giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG: mỗi phiên một cặp cột
      * (Shopee | Tiktok), rồi Thiếu, Tiktok, NS, HT và TỔNG = cộng tất cả các cột đó.
      *
-     * @return array{so_cap: int, phien_hien_tai: int, dong: list<array{khoa: string, ten: string, cap: array<int, array{shopee: int, tiktok: int}>, phu: array<string, int>, tong: int}>}
+     * `da_nop` là số các phiên bot in đơn đã gửi: ô của các phiên này sửa được như ô cũ trong sheet.
+     *
+     * @return array{so_cap: int, phien_hien_tai: int, da_nop: list<int>, dong: list<array{khoa: string, ten: string, cap: array<int, array{shopee: int, tiktok: int}>, phu: array<string, int>, tong: int}>}
      */
     public static function bangThongKe(?string $ngay = null): array
     {
@@ -335,7 +317,10 @@ class PhienInDon extends Page
             $dong[] = ['khoa' => $khoa, 'ten' => DuLieuMau::ten($khoa), 'cap' => $cap, 'phu' => $phu, 'tong' => $tong];
         }
 
-        return ['so_cap' => $soCap, 'phien_hien_tai' => $phienHienTai, 'dong' => $dong];
+        $soDaNop = array_keys($daNop);
+        sort($soDaNop);
+
+        return ['so_cap' => $soCap, 'phien_hien_tai' => $phienHienTai, 'da_nop' => $soDaNop, 'dong' => $dong];
     }
 
     /**
@@ -576,6 +561,100 @@ class PhienInDon extends Page
         $state->update(['draft_manual_entries' => $nhapTay]);
     }
 
+    /**
+     * Sửa số 1 ô của phiên bot in đơn đã gửi hôm nay (giống sửa ô cũ trong sheet). Cập nhật cùng lúc số theo sản phẩm
+     * (tồn kho, báo cáo tuần) và dòng phiếu của kênh đó (đối chiếu Salework). Số 0 là xoá ô. Trả về false nếu không có phiên đó.
+     */
+    public static function suaSoPhienDaNop(int $soPhien, string $sanPham, string $kenh, int $soLuong): bool
+    {
+        self::kiemTraQuaNgayMoi();
+
+        if (! in_array($kenh, ['Shopee', 'TikTok'], true)) {
+            return false;
+        }
+
+        $soLuong = max(0, min(100000, $soLuong));
+
+        // Khoá dòng của ngày: bot in đơn gửi phiên mới đúng lúc này thì chờ bot ghi xong rồi mới sửa, không làm mất phiên của bot.
+        return DB::transaction(function () use ($soPhien, $sanPham, $kenh, $soLuong): bool {
+            $state = OpsPrintDayState::query()
+                ->where('business_date', now()->toDateString())
+                ->lockForUpdate()
+                ->first();
+            $lichSu = is_array($state?->submitted_sessions) ? $state->submitted_sessions : [];
+            $viTri = collect($lichSu)->search(fn (array $p): bool => (int) ($p['so_phien'] ?? 0) === $soPhien);
+
+            if ($viTri === false) {
+                return false;
+            }
+
+            $phien = $lichSu[$viTri];
+            $theoSp = is_array($phien['theo_san_pham'] ?? null) ? $phien['theo_san_pham'] : [];
+
+            if (! isset(DuLieuMau::sanPham()[$sanPham]) && ! isset($theoSp[$sanPham])) {
+                return false;
+            }
+
+            $cu = (int) ($theoSp[$sanPham][$kenh] ?? 0);
+            if ($cu === $soLuong) {
+                return true;
+            }
+
+            $theoSp[$sanPham] = [
+                'Shopee' => (int) ($theoSp[$sanPham]['Shopee'] ?? 0),
+                'TikTok' => (int) ($theoSp[$sanPham]['TikTok'] ?? 0),
+            ];
+            $theoSp[$sanPham][$kenh] = $soLuong;
+
+            // Phiếu của kênh trong phiên: mã "<mã phiên>-SHOPEE" / "-TIKTOK" như lúc bot gửi.
+            $maPhien = (string) ($phien['ma_phien'] ?? '');
+            $ma = $maPhien.'-'.strtoupper($kenh);
+            $dongPhieu = is_array($phien['dong_phieu'] ?? null) ? $phien['dong_phieu'] : [];
+            $phieu = is_array($phien['phieu'] ?? null) ? $phien['phieu'] : [];
+
+            $dong = $dongPhieu[$ma] ?? [];
+            $moi = max(0, (int) ($dong[$sanPham] ?? 0) + $soLuong - $cu);
+            if ($moi > 0) {
+                $dong[$sanPham] = $moi;
+            } else {
+                unset($dong[$sanPham]);
+            }
+
+            if ($dong === []) {
+                unset($dongPhieu[$ma], $phieu[$ma]);
+            } else {
+                $dongPhieu[$ma] = $dong;
+                $phieu[$ma] = array_merge([
+                    'ma' => $ma,
+                    'ma_phien' => $maPhien,
+                    'kenh' => $kenh,
+                    'gio' => $phien['luc_nop'] ?? now('Asia/Ho_Chi_Minh')->format('d/m H:i'),
+                    'so_don' => (int) ($phien['so_don'] ?? 0),
+                    'phien' => "Phiên {$soPhien}",
+                    'trang_thai' => 'Đã nộp',
+                ], $phieu[$ma] ?? [], ['so_sp' => array_sum($dong)]);
+            }
+
+            $phien['theo_san_pham'] = $theoSp;
+            $phien['dong_phieu'] = $dongPhieu;
+            $phien['phieu'] = $phieu;
+            $phien['so_sp'] = array_sum(array_map('array_sum', $dongPhieu));
+            $phien['sua_tay'] = [...($phien['sua_tay'] ?? []), [
+                'san_pham' => $sanPham,
+                'kenh' => $kenh,
+                'tu' => $cu,
+                'thanh' => $soLuong,
+                'nguoi' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
+                'luc' => now('Asia/Ho_Chi_Minh')->format('d/m H:i'),
+            ]];
+            $lichSu[$viTri] = $phien;
+
+            $state->update(['submitted_sessions' => $lichSu]);
+
+            return true;
+        });
+    }
+
     /** "ddmm" của ngày làm việc trong bản ghi, dùng làm tiền tố mã phiên. */
     private static function tienToMaPhien(OpsPrintDayState $state): string
     {
@@ -650,20 +729,6 @@ class PhienInDon extends Page
         self::xoaGhiChuThieuQua($id);
     }
 
-    /** Làm trống bảng THỐNG KÊ và cập nhật ngày trên thanh tiêu đề bảng thành ngày hôm nay. */
-    public function taoBangNgayMoi(): void
-    {
-        self::resetSangNgayMoi();
-        $this->ngayXem = null;
-        $this->dispatch('phien-in-don-updated');
-
-        Notification::make()
-            ->title('Đã tạo bảng THỐNG KÊ NGÀY '.now('Asia/Ho_Chi_Minh')->format('d/m'))
-            ->body('Bảng đã được làm trống, bắt đầu lại từ Phiên 1.')
-            ->success()
-            ->send();
-    }
-
     public function content(Schema $schema): Schema
     {
         $duLieuView = fn (): array => ['ngay' => $this->ngayXemIso(), 'chiXem' => $this->dangXemNgayCu()];
@@ -672,7 +737,7 @@ class PhienInDon extends Page
             View::make('filament.phien-in-don.chon-ngay')
                 ->viewData(fn (): array => ['dsNgay' => self::danhSachNgayXem(), 'chiXem' => $this->dangXemNgayCu()]),
             Callout::make('Đã chốt ngày hôm nay')
-                ->description('Hết ngày đã chốt. Khi qua ngày mới, hệ thống tự động reset về Phiên 1 — hoặc bạn có thể nhấn "Tạo bảng thống kê ngày mới" để bắt đầu lại ngay.')
+                ->description('Hết ngày đã chốt, bảng chỉ xem. Sang ngày mới hệ thống tự mở bảng trống, bắt đầu từ Phiên 1.')
                 ->info()
                 ->visible(fn (): bool => ! $this->dangXemNgayCu() && self::daChotNgay()),
             // Bảng THỐNG KÊ NGÀY giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG; khoá theo ngày để đổi ngày là dựng lại bảng.
@@ -680,22 +745,5 @@ class PhienInDon extends Page
                 ->key(fn (): string => 'thong-ke-'.($this->ngayXemIso() ?? 'hom-nay')),
             View::make('filament.phien-in-don.note-thieu-qua')->viewData($duLieuView),
         ]);
-    }
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('taoBangNgayMoi')
-                ->label('Tạo bảng thống kê ngày mới')
-                ->icon(Heroicon::OutlinedPlus)
-                ->color('primary')
-                ->visible(fn (): bool => ! $this->dangXemNgayCu())
-                ->requiresConfirmation()
-                ->modalHeading('Tạo bảng thống kê ngày mới?')
-                ->modalDescription(fn (): string => 'Bảng THỐNG KÊ NGÀY '.now('Asia/Ho_Chi_Minh')->format('d/m')
-                    .' sẽ được làm trống và bắt đầu lại từ Phiên 1: số của các phiên đã nộp và các cột Thiếu, Tiktok, NS, HT đều bị xoá, không hoàn tác được. Note thiếu quà được giữ lại.')
-                ->modalSubmitActionLabel('Làm trống và tạo bảng mới')
-                ->action(fn () => $this->taoBangNgayMoi()),
-        ];
     }
 }

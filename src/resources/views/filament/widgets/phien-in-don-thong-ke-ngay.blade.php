@@ -3,6 +3,8 @@
     $mauNhom = ['x120' => 'kem', 'x40' => 'kem', 'g330' => 'luc', 'x330' => 'luc', 'g100' => 'lam', 'x100' => 'lam'];
     $soCap = $bang['so_cap'];
     $phienMo = $bang['phien_hien_tai'];
+    /** Cột của phiên bot in đơn đã gửi cũng sửa được, như sửa ô cũ trong sheet. */
+    $phienDaNop = $bang['da_nop'];
     $choNhap = ! $chiXemNgayCu && ! $daChotNgay;
     $soCotTieuDe = 1 + 2 * $soCap + count($cotPhu);
     $dongHienThi = fn (int $so): string => $so > 0 ? (string) $so : '';
@@ -152,6 +154,8 @@
             background: #fff;
         }
         .ts-in::placeholder { color: transparent; }
+        .ts-in.ts-in-cu { font-weight: 400; }
+        .ts-in.ts-in-cu:hover { background: rgb(26 115 232 / .08); }
     </style>
 
     <div
@@ -174,7 +178,7 @@
                 }
                 el.dataset.goc = el.value;
                 if (el.dataset.loai === 'phien') {
-                    await $wire.capNhatSoLuong(el.dataset.khoa, el.dataset.kenh, el.value);
+                    await $wire.capNhatSoLuong(el.dataset.khoa, el.dataset.kenh, el.value, el.dataset.phien);
                 } else {
                     await $wire.capNhatCotPhu(el.dataset.khoa, el.dataset.kenh, el.value);
                 }
@@ -216,6 +220,7 @@
                     <strong>Phiên {{ $phienMo }}</strong> ({{ $maPhienHienTai }}) nhập ở cặp cột
                     <span class="ts-chip-now"></span>tô xanh
                     · gõ số vào ô, <strong>Enter</strong> / <strong>↓</strong> xuống dòng, <strong>Tab</strong> sang ô kế
+                    · sửa được cả ô của các phiên trước (tồn kho tính lại theo số mới)
                     · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày
                     · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>
@@ -258,16 +263,17 @@
 
                             @foreach ($dong['cap'] as $i => $cap)
                                 @foreach (['shopee' => 'Shopee', 'tiktok' => 'TikTok'] as $khoaKenh => $kenh)
-                                    @if ($choNhap && $i === $phienMo)
-                                        <td class="ts-so ts-now">
+                                    @if ($choNhap && ($i === $phienMo || in_array($i, $phienDaNop, true)))
+                                        <td class="ts-so {{ $i === $phienMo ? 'ts-now' : '' }}">
                                             <input
                                                 type="text"
                                                 inputmode="numeric"
                                                 pattern="[0-9]*"
                                                 autocomplete="off"
-                                                class="ts-in"
+                                                class="ts-in {{ $i === $phienMo ? '' : 'ts-in-cu' }}"
                                                 aria-label="{{ $dong['ten'] }} · {{ $kenh }} · Phiên {{ $i }}"
                                                 data-loai="phien"
+                                                data-phien="{{ $i }}"
                                                 data-khoa="{{ $dong['khoa'] }}"
                                                 data-kenh="{{ $kenh }}"
                                                 data-cot="p{{ $i }}-{{ $kenh }}"
