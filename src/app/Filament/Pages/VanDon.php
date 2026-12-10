@@ -8,6 +8,7 @@ use App\Support\Kho\VanDonKho;
 use App\Support\SheetDonHangData;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -95,22 +96,14 @@ class VanDon extends Page implements HasTable
         return $ds;
     }
 
-    /** khóa tab => tên đơn vị vận chuyển hoặc loại đơn. Hai tab cuối chỉ có mã khai tay. */
-    private const DON_VI = [
-        'spx' => 'SHOPEE EX',
-        'jt' => 'J&T',
-        'best' => 'BEST',
-        'ghn' => 'GHN',
-        'hoa-toc' => 'Giao hàng nhanh · Hoả tốc',
-        'ngoai-san' => 'Đơn ngoài sàn',
-    ];
+    /** Khoá đơn vị (DanhMuc::DON_VI) có tab riêng, theo thứ tự tab. Tên tab là tên đơn vị trong danh mục. */
+    private const TAB_DON_VI = ['spx', 'jt', 'best', 'ghn', 'hoa-toc', 'ngoai-san'];
 
-    /** Định dạng mã vận đơn thực tế (SPX Express gồm cả đơn ngoài sàn, J&T, BEST, GHN) và mã mẫu test. */
-    private const DINH_DANG = [
-        '/^SPXVN[A-Z0-9]{7,15}$/',
-        '/^8[56]\d{10,12}M?$/',
-        '/^TTVN\d{8,12}M?$/',
-        '/^GHNVN[A-Z0-9]{7,15}$/',
+    /** Loại đơn khi dán mã: tự nhận đơn vị theo định dạng mã, hoặc đưa cả khối vào tab Hoả tốc / Đơn ngoài sàn. */
+    private const LOAI_DAN = [
+        'tu-nhan' => 'Đơn sàn: tự nhận theo mã (SHOPEE EX, J&T, BEST, GHN)',
+        'hoa-toc' => 'Đơn hoả tốc',
+        'ngoai-san' => 'Đơn ngoài sàn',
     ];
 
     #[Url(as: 'don-vi')]
@@ -156,6 +149,7 @@ class VanDon extends Page implements HasTable
 
             $ds[$ma] = [
                 'ma' => $ma,
+                'khoa_don_vi' => (string) ($d['don_vi'] ?? 'khac'),
                 'don_vi' => DanhMuc::tenDonVi($d['don_vi']),
                 'kenh' => (string) ($d['kenh'] ?? '—'),
                 'phien' => $d['phien'] ? (string) $d['phien'] : '—',
@@ -201,7 +195,7 @@ class VanDon extends Page implements HasTable
     /** Số mã theo đơn vị vận chuyển của mốc ngày đang chọn. */
     private function demTheoDonVi(): Collection
     {
-        return $this->demTheoNgay[$this->ngay] ??= collect(self::danhSachTheoNgay($this->ngay))->countBy('don_vi');
+        return $this->demTheoNgay[$this->ngay] ??= collect(self::danhSachTheoNgay($this->ngay))->countBy('khoa_don_vi');
     }
 
     public function content(Schema $schema): Schema
@@ -210,8 +204,8 @@ class VanDon extends Page implements HasTable
         // schema được giữ lại trong cùng request nên đổi ngày hoặc dán mã xong vẫn phải ra số mới ngay.
         $tabs = ['tat-ca' => Tab::make('Tất cả')->badge(fn (): int => $this->demTheoDonVi()->sum())];
 
-        foreach (self::DON_VI as $khoa => $ten) {
-            $tabs[$khoa] = Tab::make($ten)->badge(fn (): int => $this->demTheoDonVi()[$ten] ?? 0);
+        foreach (self::TAB_DON_VI as $khoa) {
+            $tabs[$khoa] = Tab::make(DanhMuc::tenDonVi($khoa))->badge(fn (): int => $this->demTheoDonVi()[$khoa] ?? 0);
         }
 
         return $schema->components([
@@ -227,11 +221,11 @@ class VanDon extends Page implements HasTable
     {
         return $table
             ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, int $page, int $recordsPerPage): LengthAwarePaginator {
-                $donVi = self::DON_VI[$this->donVi] ?? null;
+                $donVi = in_array($this->donVi, self::TAB_DON_VI, true) ? $this->donVi : null;
                 $tuKhoa = trim((string) $search);
 
                 $dong = collect(self::danhSachTheoNgay($this->ngay))
-                    ->when($donVi, fn (Collection $d): Collection => $d->where('don_vi', $donVi))
+                    ->when($donVi, fn (Collection $d): Collection => $d->where('khoa_don_vi', $donVi))
                     ->when($tuKhoa !== '', fn (Collection $d): Collection => $d->filter(
                         fn (array $r): bool => Str::contains($r['ma'], $tuKhoa, ignoreCase: true),
                     ))
@@ -247,9 +241,7 @@ class VanDon extends Page implements HasTable
             ->columns([
                 TextColumn::make('ma')->label('Mã vận đơn')->weight('medium')->fontFamily('mono')->copyable()->sortable(),
                 TextColumn::make('don_vi')->label('Đơn vị vận chuyển')->badge()->sortable()
-                    ->color(fn (string $state): string => match ($state) {
-                        'SHOPEE EX' => 'warning', 'J&T' => 'danger', 'BEST' => 'info', default => 'gray',
-                    }),
+                    ->color(fn (array $record): string => DanhMuc::DON_VI[$record['khoa_don_vi']]['mau'] ?? 'gray'),
                 TextColumn::make('kenh')->label('Kênh')->sortable(),
                 TextColumn::make('phien')->label('Phiên'),
                 TextColumn::make('gio_them')->label('Giờ thêm')->sortable(),
@@ -266,10 +258,11 @@ class VanDon extends Page implements HasTable
 
     /**
      * Phân loại khối mã dán vào. Mỗi mã chỉ rơi vào đúng một nhóm nên bốn nhóm cộng lại bằng tổng số mã.
+     * Đơn sàn phải đúng định dạng của một hãng; đơn hoả tốc, ngoài sàn đi nhiều hãng nên chỉ cần là một mã hợp lệ.
      *
      * @return array{tong: int, moi: array<string>, trung: array<string>, lap: array<string>, sai: array<string>}
      */
-    public static function phanTich(string $khoi): array
+    public static function phanTich(string $khoi, string $loai = 'tu-nhan'): array
     {
         $ma = preg_split('/[\s,;]+/u', trim($khoi), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $daCo = self::danhSach();
@@ -289,7 +282,7 @@ class VanDon extends Page implements HasTable
 
             $nhom = match (true) {
                 isset($daCo[$m]) => 'trung',
-                ! collect(self::DINH_DANG)->contains(fn (string $mau): bool => preg_match($mau, $m) === 1) => 'sai',
+                $loai === 'tu-nhan' ? DanhMuc::donViTheoMa($m) === null : preg_match('/\A[A-Z0-9-]{4,30}\z/', $m) !== 1 => 'sai',
                 default => 'moi',
             };
 
@@ -340,9 +333,14 @@ class VanDon extends Page implements HasTable
             Action::make('danMa')
                 ->label('Dán mã hàng loạt')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
-                ->modalDescription('Dán mã vận đơn (SPXVN..., J&T, BEST, GHN). Mã hợp lệ sẽ được lưu ngay; mã SPXVN ngoài sàn tự động vào SHOPEE EX · Shopee.')
+                ->modalDescription('Dán mã vận đơn, mỗi mã một dòng. Đơn sàn tự vào tab của hãng theo mã; đơn hoả tốc và đơn ngoài sàn thì chọn đúng loại để mã vào tab Hoả tốc / Đơn ngoài sàn.')
                 ->modalSubmitActionLabel('Lưu mã vận đơn')
                 ->schema([
+                    Radio::make('loai')
+                        ->label('Loại đơn')
+                        ->options(self::LOAI_DAN)
+                        ->default('tu-nhan')
+                        ->required(),
                     Textarea::make('khoi')
                         ->label('Mã vận đơn')
                         ->rows(10)
@@ -350,7 +348,8 @@ class VanDon extends Page implements HasTable
                         ->required(),
                 ])
                 ->action(function (array $data): void {
-                    $kq = self::phanTich($data['khoi']);
+                    $loai = array_key_exists($data['loai'] ?? null, self::LOAI_DAN) ? $data['loai'] : 'tu-nhan';
+                    $kq = self::phanTich($data['khoi'], $loai);
 
                     if ($kq['tong'] === 0) {
                         Notification::make()->title('Không tìm thấy mã nào trong nội dung dán')->warning()->send();
@@ -365,12 +364,12 @@ class VanDon extends Page implements HasTable
                     $banGhiMoi = [];
 
                     foreach ($kq['moi'] as $m) {
-                        $donVi = DanhMuc::donViTheoMa($m) ?? 'spx';
+                        $donVi = $loai === 'tu-nhan' ? (DanhMuc::donViTheoMa($m) ?? 'spx') : $loai;
                         $kenh = DanhMuc::DON_VI[$donVi]['kenh'] ?? 'Shopee';
                         $banGhiMoi[] = VanDonKho::banGhiMoi(
                             ma: $m,
                             ngay: $ngayLuu,
-                            maPhien: 'Phiên '.PhienInDon::soPhienHienTai(),
+                            maPhien: $donVi === 'hoa-toc' ? VanDonKho::PHIEN_HOA_TOC : 'Phiên '.PhienInDon::soPhienHienTai(),
                             donVi: $donVi,
                             kenh: $kenh,
                             nguon: 'dan',
@@ -387,7 +386,7 @@ class VanDon extends Page implements HasTable
                     $coLoi = $kq['trung'] !== [] || $kq['lap'] !== [] || $kq['sai'] !== [];
 
                     Notification::make()
-                        ->title('Đã lưu '.count($kq['moi'])."/{$kq['tong']} mã vận đơn")
+                        ->title('Đã lưu '.count($kq['moi'])."/{$kq['tong']} mã vận đơn".($loai === 'tu-nhan' ? '' : ' vào tab '.DanhMuc::tenDonVi($loai)))
                         ->body(implode('<br>', [
                             self::dongBaoCao('Đã lưu (mới hợp lệ)', $kq['moi']),
                             self::dongBaoCao('Trùng với danh sách', $kq['trung']),

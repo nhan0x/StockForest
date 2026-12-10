@@ -387,7 +387,7 @@ final class SkillSessionController
                 $vanDon[$ma] = [
                     'ma' => $ma,
                     'ngay' => $businessDate,
-                    'don_vi' => $carrier,
+                    'don_vi' => VanDonKho::donViMaBot($ma, $carrier, $sessionLabel),
                     'kenh' => $kenh,
                     'phien' => $sessionLabel,
                     'nguon' => 'skill',
