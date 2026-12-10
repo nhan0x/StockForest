@@ -31,6 +31,8 @@
     data-tab="{{ $tab }}"
     data-ten="{{ json_encode($tenTheoBarcode ?? [], JSON_UNESCAPED_UNICODE) }}"
     data-testid="sheet-quan-kho"
+    x-init="khoiDong()"
+    x-on:keydown.escape.window="if (toanManHinh && ! $event.target.closest('.sf-qk-bang tbody tr:not(.sf-qk-moi)')) datToan(false)"
     x-data="{
         dangGui: 0,
         tenMoi: '',
@@ -92,13 +94,53 @@
             if (roi) el.blur();
         },
         enterXuongDong(e, el) {
+            if (e.isComposing) return;
             e.preventDefault();
-            // Như Google Sheets: Alt+Enter (hoặc Shift / Cmd / Ctrl + Enter) xuống dòng trong ô, Enter là lưu.
+            // Như Google Sheets: Alt+Enter (hoặc Shift / Cmd / Ctrl + Enter) xuống dòng trong ô, Enter là lưu rồi xuống ô dưới.
             if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) {
                 document.execCommand('insertText', false, '\n');
                 return;
             }
-            el.blur();
+            this.xuong(el);
+        },
+        xuong(el, e = null) {
+            // Như Google Sheets: Enter lưu ô rồi sang ô cùng cột ở dòng dưới (Shift+Enter: dòng trên); bỏ qua dòng không sửa được.
+            if (e && e.isComposing) return;
+            const td = el.closest('td');
+            const cot = td ? [...td.classList].find((c) => /^c[A-Z]$/.test(c)) : null;
+            const len = !! (e && e.shiftKey);
+            let hang = td ? td.parentElement : null;
+            let o = null;
+            while (cot && hang && ! o) {
+                hang = len ? hang.previousElementSibling : hang.nextElementSibling;
+                if (! hang || hang.classList.contains('sf-qk-moi')) break;
+                o = hang.querySelector(`td.${cot} input.o, td.${cot} [contenteditable]`);
+            }
+            if (! o) { el.blur(); return; }
+            o.focus();
+            o.scrollIntoView({ block: 'nearest' });
+            if (o.select) o.select();
+        },
+        toanManHinh: false,
+        thuPhong: '1',
+        khoiDong() {
+            this.datToan(localStorage.getItem('sf-qk-toan-man-hinh') === '1');
+            this.datThuPhong(localStorage.getItem('sf-qk-thu-phong') || '1');
+        },
+        datToan(bat) {
+            // Bảng phủ cả cửa sổ (ẩn thanh bên, tiêu đề trang) để thấy nhiều dòng, cột hơn. Esc để thoát.
+            this.toanManHinh = bat;
+            document.body.classList.toggle('sf-qk-toan', bat);
+            localStorage.setItem('sf-qk-toan-man-hinh', bat ? '1' : '0');
+        },
+        datThuPhong(z) {
+            // Như ô Thu phóng của Google Sheets: nhỏ lại để thấy nhiều dòng hơn.
+            this.thuPhong = z;
+            document.documentElement.style.setProperty('--sf-qk-zoom', z);
+            localStorage.setItem('sf-qk-thu-phong', z);
+        },
+        destroy() {
+            document.body.classList.remove('sf-qk-toan');
         },
         vaoO(el) {
             // Bấm chuột: trình duyệt đặt con trỏ sau lúc focus, nên đưa về cuối lúc nhả chuột; vào bằng Tab thì đưa ngay.
@@ -162,6 +204,19 @@
                 {{ $hienCotAn ? 'Ẩn cột C–F' : 'Hiện cột C–F đang ẩn (Chưa nhận, Nhập tay, Nhập tự động, Xuất)' }}
             </button>
         @endif
+        <span class="sf-qk-xem" wire:ignore>
+            <label class="sf-qk-xem">
+                <span>Thu phóng</span>
+                <select class="sf-qk-nut" aria-label="Thu phóng bảng" title="Thu phóng: nhỏ lại để thấy nhiều dòng hơn"
+                    x-model="thuPhong" x-on:change="datThuPhong($el.value)" data-testid="thu-phong">
+                    @foreach (['1' => '100%', '0.9' => '90%', '0.8' => '80%', '0.75' => '75%', '0.67' => '67%', '0.5' => '50%'] as $z => $nhan)
+                        <option value="{{ $z }}">{{ $nhan }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="button" class="sf-qk-nut" x-on:click="datToan(! toanManHinh)" data-testid="nut-toan-man-hinh"
+                x-text="toanManHinh ? 'Thu nhỏ lại (Esc)' : 'Toàn màn hình'">Toàn màn hình</button>
+        </span>
         <span class="sf-qk-luu" x-show="dangGui > 0" x-cloak>Đang lưu…</span>
         <span class="sf-qk-nguon">
             @if ($lanNhap)
@@ -246,7 +301,7 @@
                                 @if ($d['sua'] && ! $tuDong && ! $suaTay)
                                     <input class="o o-ma" value="{{ $d['barcode'] }}" aria-label="Barcode dòng {{ $d['so_dong'] }}" spellcheck="false"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'barcode')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                        x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @else
                                     {{ $d['barcode'] }}
                                 @endif
@@ -256,11 +311,11 @@
                                 @if ($d['sua'] && $tuDong)
                                     <input class="o o-so" value="{{ $soChu($d['so_luong']) }}" inputmode="numeric" aria-label="Số lượng dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDongTuDong', {{ \Illuminate\Support\Js::from($d['id']) }}, 'so_luong')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                        x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @elseif ($d['sua'])
                                     <input class="o o-so" value="{{ $soChu($d['so_luong']) }}" inputmode="numeric" aria-label="Số lượng dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'so_luong')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                        x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @else
                                     {{ $soChu($d['so_luong']) }}
                                 @endif
@@ -270,7 +325,7 @@
                                 @if ($d['sua'] && ! $tuDong)
                                     <input class="o" value="{{ $d['ghi_chu'] }}" aria-label="Ghi chú dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'ghi_chu')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                        x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @elseif ($tuDong)
                                     <a href="{{ PhienInDon::getUrl(['ngay' => substr((string) $d['luc'], 0, 10)]) }}" wire:navigate>{{ $d['ghi_chu'] }}</a>
                                 @else
@@ -322,7 +377,7 @@
                                 @if ($laAdmin)
                                     <input class="o o-ma" value="{{ $m['barcode'] }}" aria-label="Barcode {{ trim($m['ten']) }}" spellcheck="false"
                                         x-on:change="sua($el, 'suaMaster', {{ $m['id'] }}, 'barcode')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                        x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @else
                                     {{ $m['barcode'] }}
                                 @endif
@@ -354,7 +409,7 @@
                                             aria-label="{{ ['nhap_tay' => 'Nhập tay', 'xuat' => 'Xuất', 'ton' => 'Tồn'][$khoa] }} {{ trim($m['ten']) }}"
                                             title="Gõ số mới rồi Enter: web ghi thêm dòng chênh lệch vào tab {{ $khoa === 'xuat' ? 'XUẤT' : 'Nhập' }}"
                                             x-on:change="sua($el, 'suaMaster', {{ $m['id'] }}, '{{ $khoa }}')"
-                                            x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                            x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                     @else
                                         <span data-testid="{{ $khoa }}-{{ $m['barcode'] }}">{{ $m[$khoa] }}</span>
                                     @endif
@@ -457,6 +512,20 @@
     font-size: .8rem;
 }
 .sf-qk-luu { color: #1a73e8; }
+.sf-qk-xem { display: inline-flex; gap: .5rem; align-items: center; }
+.sf-qk-xem select.sf-qk-nut { padding-right: 1.6rem; }
+.sf-qk-bang { zoom: var(--sf-qk-zoom, 1); }
+/* Toàn màn hình: bảng phủ cả cửa sổ như mở riêng Google Sheets. */
+body.sf-qk-toan { overflow: hidden; }
+body.sf-qk-toan .sf-qk {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: .5rem .75rem 0;
+    background: #fff;
+}
+body.sf-qk-toan .sf-qk-khung { height: auto; min-height: 0; }
 .sf-qk-nguon { margin-left: auto; font-size: .8rem; }
 .sf-qk-khung {
     height: calc(100dvh - 21.5rem);
