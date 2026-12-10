@@ -1,54 +1,38 @@
 {{-- Xem trước khi nhập sheet QUẢN KHO: chưa lưu gì. $kh là kết quả SheetQuanKho::xemTruoc(). --}}
 @php
     $so = fn (int $n): string => number_format($n, 0, ',', '.');
-    $ngay = \Illuminate\Support\Carbon::parse($kh['tu_ngay'])->format('d/m/Y');
+    $ngay = \Illuminate\Support\Carbon::parse($kh['ngay_chot'])->format('d/m/Y');
     $sp = collect($kh['san_pham']);
-    $nhan = [
-        'khop' => ['Khớp', 'success'],
-        'them_moi' => ['Sẽ thêm vào danh mục', 'info'],
-        'da_ngung' => ['Đã ngưng bán, bỏ qua', 'gray'],
-        'bo_qua' => ['Chưa có trên web, bỏ qua', 'warning'],
-    ];
-    $sePhat = $sp->whereIn('trang_thai', ['khop', 'them_moi'])->count();
+    $lech = $sp->where('khop', false)->count();
 @endphp
 <div class="sf-xts" data-testid="xem-truoc-sheet-quan-kho">
     <p>
-        <strong>Sẽ đặt số ban đầu cho {{ $sePhat }} sản phẩm</strong>, tính từ đầu ngày {{ $ngay }}.
-        Số ban đầu = tồn trên tab Master
-        @if ($kh['tu_ngay_nhap'] + $kh['tu_ngay_xuat'] > 0)
-            trừ ngược {{ $so($kh['tu_ngay_nhap']) }} dòng Nhập và {{ $so($kh['tu_ngay_xuat']) }} dòng XUẤT ghi trên sheet từ ngày {{ $ngay }}
-            (từ ngày này web tự tính: xuất theo Phiên in đơn, nhập ghi ở tab Nhập).
-        @else
-            (sheet chưa có dòng nào từ ngày {{ $ngay }}).
-        @endif
+        <strong>Sẽ chép y 4 tab</strong>: XUẤT {{ $so($kh['xuat']) }} dòng · Nhập {{ $so($kh['nhap']) }} dòng ·
+        Master {{ $kh['master'] }} dòng · Gui VN {{ $kh['gui_vn'] }} dòng (thay bản đã nhập lần trước).
+        XUẤT lấy từ sheet tới hết ngày {{ $ngay }}@if ($kh['ngay_tu_dong'] !== []), sau đó tự lấy TỔNG của Phiên in đơn các ngày
+            {{ collect($kh['ngay_tu_dong'])->map(fn ($n) => \Illuminate\Support\Carbon::parse($n)->format('d/m'))->implode(', ') }}@endif.
     </p>
 
     <div class="sf-xts-bang-wrap">
         <table class="sf-xts-bang">
             <thead>
                 <tr>
-                    <th>Tên hàng trên sheet</th>
+                    <th>Tên hàng (Master)</th>
                     <th>Barcode</th>
-                    <th class="sf-xts-so">Tồn Master</th>
-                    <th class="sf-xts-so">Từ {{ \Illuminate\Support\Carbon::parse($kh['tu_ngay'])->format('d/m') }}</th>
-                    <th class="sf-xts-so">Số ban đầu</th>
-                    <th>Trên web</th>
+                    <th class="sf-xts-so">Tồn trên sheet</th>
+                    <th class="sf-xts-so">Web tính lại</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($sp as $d)
-                    @php [$chu, $mau] = $nhan[$d['trang_thai']]; @endphp
-                    <tr @class(['sf-xts-mo' => in_array($d['trang_thai'], ['da_ngung', 'bo_qua'], true)])>
-                        <td>{{ $d['ten'] }}</td>
+                    <tr>
+                        <td>{{ trim($d['ten']) }}</td>
                         <td class="sf-xts-phu">{{ $d['barcode'] }}</td>
-                        <td class="sf-xts-so">{{ $so($d['ton_sheet']) }}</td>
-                        <td class="sf-xts-so sf-xts-phu">{{ $d['sau_ngay'] === 0 ? '—' : ($d['sau_ngay'] > 0 ? '−' : '+').$so(abs($d['sau_ngay'])) }}</td>
-                        <td class="sf-xts-so"><strong @class(['sf-xts-am' => $d['so_ban_dau'] < 0])>{{ $so($d['so_ban_dau']) }}</strong></td>
+                        <td class="sf-xts-so">{{ $d['ton_sheet'] === null ? '—' : $so($d['ton_sheet']) }}</td>
+                        <td class="sf-xts-so"><strong>{{ $so($d['ton_tinh']) }}</strong></td>
                         <td>
-                            <x-filament::badge :color="$mau" size="sm">{{ $chu }}</x-filament::badge>
-                            @if ($d['trang_thai'] === 'khop' && $d['ten_web'] !== $d['ten'])
-                                <span class="sf-xts-phu">{{ $d['ten_web'] }}</span>
-                            @endif
+                            <x-filament::badge :color="$d['khop'] ? 'success' : 'danger'" size="sm">{{ $d['khop'] ? 'Khớp' : 'Lệch' }}</x-filament::badge>
                         </td>
                     </tr>
                 @endforeach
@@ -56,26 +40,17 @@
         </table>
     </div>
 
-    <p>
-        Chép {{ $so($kh['dong_nhap']) }} dòng tab Nhập và {{ $so($kh['dong_xuat']) }} dòng tab XUẤT vào web (thay bản đã chép lần trước),
-        xem theo ngày ở tab Nhập và Xuất. Các dòng này chỉ để tra cứu, không cộng lại vào tồn.
-    </p>
-
-    @if ($kh['bo_qua'] > 0)
-        <p class="sf-xts-chu-y">{{ $kh['bo_qua'] }} dòng trên tab Nhập / XUẤT thiếu số lượng, ngày giờ hoặc barcode nên không chép.</p>
-    @endif
-
-    @if ($kh['ma_la'] !== [])
-        <p class="sf-xts-chu-y">
-            Có trên tab Nhập / XUẤT nhưng không có trên Master (chỉ chép lịch sử, không có tồn):
-            {{ collect($kh['ma_la'])->map(fn ($ten, $ma) => "{$ten} ({$ma})")->implode(', ') }}.
+    @if ($lech > 0)
+        <p class="sf-xts-loi">
+            {{ $lech }} sản phẩm có tồn web tính lại khác cột tồn trên sheet. Thường do sheet tải về chưa tính xong công thức:
+            mở lại sheet, chờ tính xong rồi tải lại file.
         </p>
     @endif
 
-    @if ($kh['web_truoc_ngay'] > 0)
-        <p class="sf-xts-loi">
-            Web đang có {{ $kh['web_truoc_ngay'] }} dòng nhập / xuất ghi trước ngày {{ $ngay }}: sau khi nhập sẽ không còn tính vào tồn
-            (số ban đầu mới đã gồm hết phần trước ngày đó theo sheet).
+    @if ($kh['web_truoc_chot'] > 0)
+        <p @class(['sf-xts-chu-y' => ! $xoaWeb, 'sf-xts-loi' => $xoaWeb])>
+            Web có {{ $kh['web_truoc_chot'] }} dòng XUẤT / Nhập gõ trên web có ngày tới hết ngày {{ $ngay }}.
+            {{ $xoaWeb ? 'Sẽ xoá các dòng này.' : 'Giữ lại: nếu sheet mới đã có các dòng đó thì bật ô xoá ở trên để không tính hai lần.' }}
         </p>
     @endif
 </div>
@@ -95,8 +70,6 @@
 .dark .sf-xts-bang td { border-color: rgb(255 255 255 / .05); }
 .sf-xts-so { text-align: right; white-space: nowrap; }
 .sf-xts-phu { color: var(--gray-500); font-size: .8rem; }
-.sf-xts-mo td { opacity: .6; }
-.sf-xts-am { color: var(--danger-600); }
 .sf-xts-chu-y { color: var(--warning-700); }
 .dark .sf-xts-chu-y { color: var(--warning-400); }
 .sf-xts-loi { color: var(--danger-600); font-weight: 600; }

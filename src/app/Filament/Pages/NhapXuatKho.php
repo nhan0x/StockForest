@@ -3,7 +3,8 @@
 namespace App\Filament\Pages;
 
 use App\Support\Kho\LoiNghiepVu;
-use App\Support\Kho\NhapXuatTon as Kho;
+use App\Support\Kho\QuanKho;
+use App\Support\Kho\Quyen;
 use App\Support\Kho\SheetQuanKho;
 use App\Support\VaiTro;
 use BackedEnum;
@@ -11,44 +12,27 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Repeater\TableColumn;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\EmbeddedTable;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Tabs;
-use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Enums\FontWeight;
-use Filament\Support\Enums\Size;
-use Filament\Support\Enums\TextSize;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Table;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Url;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
-/** Nhập · Xuất · Tồn kho: thay các tab "Nhập", "XUẤT", "Master" của sheet QUẢN KHO. */
-class NhapXuatKho extends Page implements HasTable
+/**
+ * Nhập · Xuất · Tồn kho: chép y sheet QUẢN KHO với 4 tab XUẤT, Nhập, Master, Gui VN (thanh tab ở đáy như Google Sheets).
+ * Ô sửa thẳng trên lưới như sheet; dòng cuối của XUẤT / Nhập là ô bắn barcode. Cách tính ở QuanKho.
+ */
+class NhapXuatKho extends Page
 {
-    use InteractsWithTable;
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArchiveBox;
 
     protected static string|UnitEnum|null $navigationGroup = 'Làm việc hằng ngày';
@@ -61,454 +45,274 @@ class NhapXuatKho extends Page implements HasTable
 
     protected static ?string $slug = 'nhap-xuat-ton';
 
+    /** Tab như sheet QUẢN KHO: khoá trên URL => tên tab và màu tab trên sheet. */
+    public const TAB = [
+        'xuat' => ['XUẤT', '#ff0000'],
+        'nhap' => ['Nhập', '#ffff00'],
+        'master' => ['Master', '#00ff00'],
+        'gui-vn' => ['Gui VN', '#0000ff'],
+    ];
+
+    /** Số dòng cuối hiện trên XUẤT / Nhập (như cuộn lên trên sheet để xem dòng cũ). */
+    public const SO_DONG_HIEN = 200;
+
+    public const SO_DONG_TIM = 500;
+
     #[Url]
-    public string $tab = 'nhap';
+    public string $tab = 'xuat';
 
-    /** Ngày đang xem (Y-m-d) trên URL `?ngay=`. Trống là hôm nay. */
-    #[Url(as: 'ngay')]
-    public ?string $ngay = null;
+    public int $soDongHien = self::SO_DONG_HIEN;
 
-    public function getSubheading(): string
+    /** Tìm trên tab đang mở (như Ctrl+F). */
+    public string $tim = '';
+
+    /** Master: hiện các cột C–F (Chưa nhận, Nhập tay, Nhập tự động, Xuất) đang ẩn trên sheet. */
+    public bool $hienCotAn = false;
+
+    public function mount(): void
     {
-        return match ($this->tab) {
-            'xuat' => 'Xuất theo đơn tự lấy từ tab Thống kê của Phiên in đơn · ghi thêm xuất khác (gửi kho Shopee, mẫu, hỏng) nếu có',
-            'ton' => 'Tồn = Số ban đầu − Xuất + Nhập · chọn ngày để xem tồn cuối ngày đó',
-            default => 'Ghi hàng mới về và hàng bom · huỷ · hoàn quay lại kho',
-        };
-    }
-
-    /** Kết quả tính trong một lượt vẽ trang (tab, mô tả và bảng dùng chung), xoá sau mỗi lần ghi. */
-    private array $nho = [];
-
-    private function nho(string $khoa, Closure $tinh): mixed
-    {
-        $khoa .= ':'.$this->ngayIso();
-
-        return $this->nho[$khoa] ??= $tinh();
-    }
-
-    private function dongNhap(): Collection
-    {
-        return $this->nho('nhap', fn (): Collection => Kho::phieu(Kho::NHAP, $this->ngayIso()));
-    }
-
-    private function dongXuatKhac(): Collection
-    {
-        return $this->nho('xuat_khac', fn (): Collection => Kho::phieu(Kho::XUAT, $this->ngayIso()));
-    }
-
-    private function dongXuat(): Collection
-    {
-        return $this->nho('xuat', fn (): Collection => Kho::bangXuat($this->ngayIso()));
-    }
-
-    private function dongTon(): Collection
-    {
-        return $this->nho('ton', fn (): Collection => Kho::bangTon($this->ngayIso()));
-    }
-
-    private function lamMoi(): void
-    {
-        $this->nho = [];
-        $this->resetTable();
-    }
-
-    private static function so(int $n): string
-    {
-        return number_format($n, 0, ',', '.');
-    }
-
-    /** "+1.234" / "−56"; số 0 thì chỉ "0". */
-    private static function coDau(string $dau, int $n): string
-    {
-        return $n === 0 ? '0' : $dau.self::so($n);
-    }
-
-    public function ngayIso(): string
-    {
-        return Kho::chuanNgay($this->ngay);
-    }
-
-    public function laHomNay(): bool
-    {
-        return $this->ngayIso() === Kho::homNay();
-    }
-
-    public function updatedNgay(): void
-    {
-        if (! Kho::ngayHopLe($this->ngay) || $this->ngay === Kho::homNay()) {
-            $this->ngay = null;
+        if (! isset(self::TAB[$this->tab])) {
+            $this->tab = 'xuat';
         }
-
-        $this->lamMoi();
     }
 
     public function updatedTab(): void
     {
-        if (! in_array($this->tab, ['nhap', 'xuat', 'ton'], true)) {
-            $this->tab = 'nhap';
-        }
-
-        $this->lamMoi();
+        $this->mount();
+        $this->soDongHien = self::SO_DONG_HIEN;
+        $this->tim = '';
     }
 
-    /** Lùi / tiến một ngày từ nút trên thanh ngày (không tiến quá hôm nay). */
-    public function doiNgay(int $buoc): void
+    public function updatedTim(): void
     {
-        $moi = Carbon::parse($this->ngayIso())->addDays($buoc > 0 ? 1 : -1)->toDateString();
-        $this->ngay = $moi >= Kho::homNay() ? null : $moi;
-        $this->lamMoi();
+        $this->tim = mb_substr($this->tim, 0, 100);
+    }
+
+    public function getSubheading(): string
+    {
+        $chot = QuanKho::lanNhapCuoi()?->cutoff_date;
+        $tuDong = $chot === null
+            ? 'XUẤT theo đơn tự lấy TỔNG của Phiên in đơn mỗi ngày'
+            : 'Từ '.date('d/m', strtotime($chot.' +1 day')).' XUẤT theo đơn tự lấy TỔNG của Phiên in đơn mỗi ngày';
+
+        return match ($this->tab) {
+            'nhap' => 'Như tab Nhập của sheet QUẢN KHO · bắn barcode vào dòng cuối, số lượng để trống là 1',
+            'master' => 'Như tab Master · tồn = Nhập tay + Nhập tự động (Gui VN đã check) − Xuất, cộng theo tên hàng như sheet',
+            'gui-vn' => 'Như tab Gui VN · check khi đã nhận đủ: số chuyển từ "Chưa nhận" sang "Nhập tự động" ở Master',
+            default => 'Như tab XUẤT của sheet QUẢN KHO · '.$tuDong.' · ghi thêm xuất khác ở dòng cuối',
+        };
     }
 
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            View::make('filament.nhap-xuat-ton.thanh-ngay')
-                ->viewData(fn (): array => [
-                    'ngay' => $this->ngayIso(),
-                    'homNay' => Kho::homNay(),
-                    'laHomNay' => $this->laHomNay(),
-                    'tab' => $this->tab,
-                ]),
-            Tabs::make('Nhập xuất tồn')
-                ->livewireProperty('tab')
-                ->tabPanels(false)
-                ->tabs([
-                    'nhap' => Tab::make('Nhập')
-                        ->icon(Heroicon::OutlinedArrowDownTray)
-                        ->badge(fn (): ?string => ($so = $this->dongNhap()->sum('so_luong')) > 0 ? '+'.self::so($so) : null)
-                        ->badgeColor('success'),
-                    'xuat' => Tab::make('Xuất')
-                        ->icon(Heroicon::OutlinedArrowUpTray)
-                        ->badge(fn (): ?string => ($so = $this->dongXuat()->sum('tong')) > 0 ? '−'.self::so($so) : null)
-                        ->badgeColor('gray'),
-                    'ton' => Tab::make('Tồn kho (Master)')
-                        ->icon(Heroicon::OutlinedCircleStack)
-                        ->badge(fn (): ?string => ($thieu = $this->dongTon()->whereNull('tu_ngay')->count()) > 0
-                            ? "{$thieu} chưa có số ban đầu" : null)
-                        ->badgeColor('warning'),
-                ]),
-            EmbeddedTable::make(),
-            View::make('filament.nhap-xuat-ton.xuat-khac')
-                ->viewData(fn (): array => ['dong' => $this->dongXuatKhac()])
-                ->visible(fn (): bool => $this->tab === 'xuat'),
-            View::make('filament.nhap-xuat-ton.sheet-cu')
-                ->viewData(fn (): array => [
-                    'chieu' => $this->tab,
-                    'ngay' => $this->ngayIso(),
-                    'dong' => $this->dongSheetCu(),
-                ])
-                ->visible(fn (): bool => in_array($this->tab, ['nhap', 'xuat'], true) && $this->dongSheetCu()->isNotEmpty()),
+            View::make('filament.nhap-xuat-ton.quan-kho')->viewData(fn (): array => $this->duLieuTrang()),
         ]);
     }
 
-    /** Dòng đã ghi ở sheet QUẢN KHO cũ trong ngày đang xem (tab Nhập hoặc XUẤT của sheet). */
-    private function dongSheetCu(): Collection
+    /** @return array<string, mixed> */
+    private function duLieuTrang(): array
     {
-        return $this->nho('sheet_'.$this->tab, fn (): Collection => in_array($this->tab, ['nhap', 'xuat'], true)
-            ? SheetQuanKho::lichSu($this->tab, $this->ngayIso())
-            : collect());
-    }
+        $coQuyen = Quyen::co('ghi_so');
+        $chung = [
+            'tab' => $this->tab,
+            'cacTab' => self::TAB,
+            'coQuyen' => $coQuyen,
+            'laAdmin' => VaiTro::laAdmin(),
+            'kieu' => QuanKho::kieuTab(),
+            'lanNhap' => QuanKho::lanNhapCuoi(),
+            'hienCotAn' => $this->hienCotAn,
+            'dangTim' => trim($this->tim) !== '',
+        ];
 
-    // ---------------------------------------------------------------- bảng
+        if ($this->tab === 'master') {
+            return $chung + ['master' => $this->loc(QuanKho::bangMaster(), ['barcode', 'ten', 'reset', 'kiem_ke', 'salework'])];
+        }
 
-    public function table(Table $table): Table
-    {
-        return match ($this->tab) {
-            'xuat' => $this->bangXuat($table),
-            'ton' => $this->bangTon($table),
-            default => $this->bangNhap($table),
-        };
-    }
+        $ten = QuanKho::tenTheoBarcode();
 
-    private function bangNhap(Table $table): Table
-    {
-        return $table
-            ->heading(fn (): string => 'Hàng nhập ngày '.Carbon::parse($this->ngayIso())->format('d/m/Y'))
-            ->description(function (): string {
-                $dong = $this->dongNhap();
+        if ($this->tab === 'gui-vn') {
+            $guiVn = QuanKho::guiVn()->map(fn ($g): array => [
+                'id' => (int) $g->id,
+                'barcode' => (string) $g->barcode,
+                'ten' => (string) $g->name,
+                'so_luong' => $g->quantity,
+                'ky_hieu' => (string) $g->box_note,
+                'da_check' => (bool) $g->checked,
+                'ghi_chu' => (string) $g->actual_note,
+                'kieu' => is_array($g->style) ? $g->style : [],
+            ])->all();
 
-                if ($dong->isEmpty()) {
-                    return 'Chưa ghi dòng nào.';
-                }
+            return $chung + ['guiVn' => $this->loc($guiVn, ['barcode', 'ten', 'ky_hieu', 'ghi_chu']), 'tenTheoBarcode' => $ten];
+        }
 
-                $theoLoai = $dong->groupBy('ten_loai')
-                    ->map(fn (Collection $c, string $loai): string => $loai.' '.self::so($c->sum('so_luong')))
-                    ->implode(' · ');
+        $tatCa = QuanKho::dong($this->tab === 'nhap' ? QuanKho::NHAP : QuanKho::XUAT, $ten);
+        $tong = count($tatCa);
+        $dangTim = $chung['dangTim'];
+        $dong = $dangTim
+            ? array_slice($this->loc($tatCa, ['barcode', 'ten', 'ghi_chu', 'gio', 'so_luong']), -self::SO_DONG_TIM)
+            : array_slice($tatCa, -$this->soDongHien);
 
-                return $dong->count().' dòng · '.self::so($dong->sum('so_luong')).' sản phẩm · '.$theoLoai;
-            })
-            ->records(function (array $filters, ?string $search): array {
-                $loai = $filters['loai']['value'] ?? null;
-                $tim = mb_strtolower(trim((string) $search));
+        foreach ($dong as $i => $d) {
+            $dong[$i]['gio'] = self::gio($d['luc']);
+            $dong[$i]['sua'] = $coQuyen && QuanKho::coTheSuaDong($d['nguon'], $d['nguoi']);
+        }
 
-                return $this->dongNhap()
-                    ->when(filled($loai), fn (Collection $c): Collection => $c->where('loai', $loai))
-                    ->when($tim !== '', fn (Collection $c): Collection => $c->filter(
-                        fn (array $r): bool => str_contains(mb_strtolower("{$r['ten_sp']} {$r['barcode']} {$r['ghi_chu']}"), $tim),
-                    ))
-                    ->keyBy('id')
-                    ->all();
-            })
-            ->searchable()
-            ->searchPlaceholder('Tìm sản phẩm, barcode, ghi chú')
-            ->columns([
-                TextColumn::make('gio')->label('Giờ ghi')->color('gray'),
-                TextColumn::make('ten_loai')->label('Loại')->badge()
-                    ->color(fn (array $record): string => $record['loai'] === 'hang_moi_ve' ? 'success' : 'info'),
-                TextColumn::make('ten_sp')->label('Sản phẩm')->weight(FontWeight::Medium)
-                    ->description(fn (array $record): ?string => $record['barcode']),
-                TextColumn::make('so_luong')->label('Số lượng')->alignEnd()->weight(FontWeight::Bold)->color('success')
-                    ->formatStateUsing(fn (int $state): string => '+'.self::so($state)),
-                TextColumn::make('ghi_chu')->label('Ghi chú')->placeholder('—')->wrap(),
-                TextColumn::make('nguoi')->label('Người ghi')->color('gray'),
-            ])
-            ->filters([
-                SelectFilter::make('loai')->label('Loại nhập')->native(false)->options(Kho::LOAI_NHAP),
-            ])
-            ->recordActions([$this->xoaPhieuAction()])
-            ->emptyStateHeading('Chưa có hàng nhập ngày này')
-            ->emptyStateDescription('Bấm "Ghi nhập hàng" để ghi hàng mới về hoặc hàng bom · huỷ · hoàn.')
-            ->emptyStateIcon(Heroicon::OutlinedArrowDownTray)
-            ->paginated(false);
-    }
-
-    private function bangXuat(Table $table): Table
-    {
-        $so = fn (int $state): string => $state === 0 ? '—' : self::so($state);
-
-        return $table
-            ->heading(fn (): string => 'Hàng xuất ngày '.Carbon::parse($this->ngayIso())->format('d/m/Y'))
-            ->description(function (): string {
-                $dong = $this->dongXuat();
-
-                return 'Tổng xuất '.self::so($dong->sum('tong')).' sản phẩm'
-                    .' · theo thống kê '.self::so($dong->sum('thong_ke'))
-                    .' · quà · ngoài file '.self::so($dong->sum('ngoai_file'))
-                    .' · xuất khác '.self::so($dong->sum('xuat_khac'));
-            })
-            ->records(fn (): array => $this->dongXuat()->all())
-            ->columns([
-                TextColumn::make('ten_sp')->label('Sản phẩm')->weight(FontWeight::Medium)
-                    ->description(fn (array $record): ?string => $record['barcode']),
-                TextColumn::make('shopee')->label('Shopee')->alignEnd()->formatStateUsing($so),
-                TextColumn::make('tiktok')->label('TikTok')->alignEnd()->formatStateUsing($so),
-                TextColumn::make('thong_ke')->label('Theo thống kê')->alignEnd()->formatStateUsing($so)
-                    ->tooltip('Tổng cả ngày ở tab Thống kê của Phiên in đơn (Shopee + TikTok)'),
-                TextColumn::make('ngoai_file')->label('Quà · ngoài file')->alignEnd()->formatStateUsing($so)
-                    ->tooltip('Quà không hiện, bù hàng, đơn hoả tốc, đơn ngoài sàn đã thêm ở Phiên in đơn, cộng các cột Thiếu / Tiktok / NS / HT của bảng Thống kê'),
-                TextColumn::make('xuat_khac')->label('Xuất khác')->alignEnd()->formatStateUsing($so)
-                    ->tooltip('Ghi tay bên dưới: gửi kho Shopee, mẫu, hỏng...'),
-                TextColumn::make('tong')->label('Tổng xuất')->alignEnd()->weight(FontWeight::Bold)
-                    ->formatStateUsing(fn (int $state): string => '−'.self::so($state)),
-            ])
-            ->emptyStateHeading('Chưa có hàng xuất ngày này')
-            ->emptyStateDescription('Số xuất theo đơn tự lấy từ tab Thống kê của Phiên in đơn khi có phiên.')
-            ->emptyStateIcon(Heroicon::OutlinedArrowUpTray)
-            ->paginated(false);
-    }
-
-    private function bangTon(Table $table): Table
-    {
-        $soHoacGach = fn (?int $state): string => $state === null ? '—' : self::so($state);
-
-        return $table
-            ->heading(fn (): string => ($this->laHomNay() ? 'Tồn hiện tại' : 'Tồn cuối ngày').' · '.Carbon::parse($this->ngayIso())->format('d/m/Y'))
-            ->description(function (): string {
-                $dong = $this->dongTon();
-                $thieu = $dong->whereNull('tu_ngay')->count();
-                $sauNgay = $dong->where('co_ban_dau', false)->whereNotNull('tu_ngay')->count();
-                $am = $dong->filter(fn (array $r): bool => ($r['ton'] ?? 0) < 0)->count();
-
-                return 'Tồn = Số ban đầu − Xuất + Nhập. Xuất gồm đơn theo Phiên in đơn, quà · ngoài file và xuất khác.'
-                    .($thieu > 0 ? " · {$thieu} sản phẩm chưa có số ban đầu" : '')
-                    .($sauNgay > 0 ? " · {$sauNgay} sản phẩm có số ban đầu tính từ sau ngày này, xem ngày cũ ở sheet hoặc mục Sheet QUẢN KHO cũ" : '')
-                    .($am > 0 ? " · {$am} sản phẩm tồn âm, cần kiểm lại" : '');
-            })
-            ->records(function (?string $search): array {
-                $tim = mb_strtolower(trim((string) $search));
-
-                return $this->dongTon()
-                    ->when($tim !== '', fn (Collection $c): Collection => $c->filter(
-                        fn (array $r): bool => str_contains(mb_strtolower("{$r['ten_sp']} {$r['barcode']} {$r['ma_salework']}"), $tim),
-                    ))
-                    ->all();
-            })
-            ->searchable()
-            ->searchPlaceholder('Tìm sản phẩm, barcode, mã Salework')
-            ->columns([
-                TextColumn::make('ten_sp')->label('Tên hàng')->weight(FontWeight::Medium)
-                    ->description(fn (array $record): ?string => $record['barcode']),
-                TextColumn::make('ban_dau')->label('Số ban đầu')->alignEnd()
-                    ->formatStateUsing($soHoacGach)
-                    ->placeholder('Chưa có')
-                    ->description(fn (array $record): ?string => $record['tu_ngay'] !== null ? 'từ đầu '.Kho::ngayNgan($record['tu_ngay']) : null),
-                TextColumn::make('nhap')->label('Nhập')->alignEnd()->color('success')
-                    ->formatStateUsing(fn (int $state): string => self::coDau('+', $state))
-                    ->placeholder('—'),
-                TextColumn::make('xuat')->label('Xuất')->alignEnd()
-                    ->formatStateUsing(fn (int $state): string => self::coDau('−', $state))
-                    ->placeholder('—'),
-                TextColumn::make('ton')->label(fn (): string => $this->laHomNay() ? 'Tồn hiện tại' : 'Tồn cuối ngày')
-                    ->alignEnd()->weight(FontWeight::Bold)->size(TextSize::Large)
-                    ->formatStateUsing($soHoacGach)
-                    ->placeholder('Chưa có số ban đầu')
-                    ->color(fn (array $record): string => match (true) {
-                        $record['ton'] === null => 'warning',
-                        $record['ton'] < 0 => 'danger',
-                        default => 'primary',
-                    }),
-                TextColumn::make('trong_ngay')->label(fn (): string => $this->laHomNay() ? 'Hôm nay' : 'Trong ngày')
-                    ->alignEnd()->color('gray')
-                    ->state(fn (array $record): string => self::coDau('+', $record['nhap_ngay']).' / '.self::coDau('−', $record['xuat_ngay'])),
-                TextColumn::make('ma_salework')->label('Mã Salework')->badge()->color('gray')->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->emptyStateHeading('Chưa có sản phẩm')
-            ->paginated(false);
-    }
-
-    // ---------------------------------------------------------------- thao tác
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            $this->ghiPhieuAction(Kho::NHAP),
-            $this->ghiPhieuAction(Kho::XUAT),
-            $this->nhapSheetAction(),
-            $this->datSoBanDauAction(),
+        return $chung + [
+            'dong' => $dong,
+            'tong' => $tong,
+            'conDongCu' => ! $dangTim && $tong > count($dong),
+            'tenTheoBarcode' => $ten,
         ];
     }
 
-    private function ghiPhieuAction(string $chieu): Action
+    /**
+     * Lọc dòng chứa chữ đang tìm (không phân biệt hoa thường, ngày giờ tìm theo cách hiện dd/mm/yyyy).
+     *
+     * @param  list<array<string, mixed>>  $dong
+     * @param  list<string>  $cot
+     * @return list<array<string, mixed>>
+     */
+    private function loc(array $dong, array $cot): array
     {
-        $nhap = $chieu === Kho::NHAP;
+        $tim = mb_strtolower(trim($this->tim));
 
-        return Action::make($nhap ? 'ghiNhap' : 'ghiXuatKhac')
-            ->label($nhap ? 'Ghi nhập hàng' : 'Ghi xuất khác')
-            ->icon($nhap ? Heroicon::OutlinedPlus : Heroicon::OutlinedMinus)
-            ->color($nhap ? 'primary' : 'gray')
-            ->visible(fn (): bool => $this->tab === ($nhap ? 'nhap' : 'xuat'))
-            ->modalHeading($nhap ? 'Ghi nhập hàng' : 'Ghi xuất khác')
-            ->modalDescription($nhap
-                ? 'Hàng mới về hoặc hàng bom · huỷ · hoàn đã về kho. Mỗi dòng một sản phẩm; gõ tên hoặc quét barcode vào ô sản phẩm.'
-                : 'Chỉ ghi hàng ra kho NGOÀI đơn in (đơn in đã tự tính từ Phiên in đơn): gửi kho Shopee, mẫu · KOC · live, hỏng · đổ vỡ...')
-            ->modalWidth(Width::ThreeExtraLarge)
-            ->modalSubmitActionLabel($nhap ? 'Lưu nhập' : 'Lưu xuất')
-            ->fillForm(fn (): array => [
-                'ngay' => $this->ngayIso(),
-                'loai' => $nhap ? 'hang_moi_ve' : 'gui_shopee',
-                'dong' => [['san_pham' => null, 'so_luong' => null]],
-            ])
-            ->schema([
-                Grid::make(['default' => 1, 'md' => 2])->schema([
-                    DatePicker::make('ngay')->label($nhap ? 'Ngày nhập' : 'Ngày xuất')
-                        ->required()->native(false)->displayFormat('d/m/Y')->maxDate(now())->closeOnDateSelection(),
-                    ToggleButtons::make('loai')->label($nhap ? 'Loại nhập' : 'Loại xuất')
-                        ->options(Kho::dsLoai($chieu))->required()->inline()
-                        ->colors($nhap ? ['hang_moi_ve' => 'success', 'bom_huy_hoan' => 'info'] : []),
-                ]),
-                Repeater::make('dong')
-                    ->label('Sản phẩm')
-                    ->table([
-                        TableColumn::make('Sản phẩm')->markAsRequired(),
-                        TableColumn::make('Số lượng')->markAsRequired()->width('140px'),
-                    ])
-                    ->schema([
-                        Select::make('san_pham')->label('Sản phẩm')
-                            ->options(Kho::chonSanPham())->searchable()->required()->native(false),
-                        TextInput::make('so_luong')->label('Số lượng')
-                            ->integer()->minValue(1)->maxValue(Kho::SO_TOI_DA)->required(),
-                    ])
-                    ->minItems(1)
-                    ->reorderable(false)
-                    ->addActionLabel('Thêm dòng'),
-                TextInput::make('ghi_chu')->label('Ghi chú')->maxLength(200)
-                    ->placeholder($nhap ? 'VD: lô hàng VN gửi sang, kiện hoàn J&T...' : 'VD: gửi kho Shopee đợt 2, mẫu cho KOC...')
-                    ->required(fn (Get $get): bool => ! $nhap && $get('loai') === 'khac'),
-            ])
-            ->action(function (array $data, Action $action) use ($chieu, $nhap): void {
-                try {
-                    $soDong = Kho::ghi($chieu, $data['ngay'] ?? null, $data['loai'] ?? null, $data['dong'] ?? [], $data['ghi_chu'] ?? null);
-                } catch (LoiNghiepVu $e) {
-                    Notification::make()->title($e->getMessage())->danger()->send();
-                    $action->halt();
-                }
-
-                // Ghi cho ngày khác ngày đang xem thì chuyển sang ngày đó để thấy ngay dòng vừa ghi.
-                $this->ngay = $data['ngay'] === Kho::homNay() ? null : $data['ngay'];
-                $this->lamMoi();
-
-                Notification::make()
-                    ->title(($nhap ? 'Đã lưu nhập ' : 'Đã lưu xuất ').$soDong.' dòng · ngày '.Kho::ngayNgan($data['ngay']))
-                    ->success()
-                    ->send();
-            });
-    }
-
-    /** Dòng phiếu mà nút xoá đang trỏ tới: dòng của bảng Nhập, hoặc dòng Xuất khác truyền qua `id`. */
-    private function dongCanXoa(array $arguments, mixed $record): ?array
-    {
-        if (is_array($record)) {
-            return $record;
+        if ($tim === '') {
+            return $dong;
         }
 
-        $id = (int) ($arguments['id'] ?? 0);
+        return array_values(array_filter($dong, function (array $d) use ($cot, $tim): bool {
+            foreach ($cot as $c) {
+                $chu = $c === 'gio' ? self::gio($d['luc'] ?? null) : (string) ($d[$c] ?? '');
 
-        return $this->dongXuatKhac()->firstWhere('id', $id) ?? $this->dongNhap()->firstWhere('id', $id);
-    }
-
-    /** Xoá một dòng phiếu (bảng Nhập và danh sách Xuất khác dùng chung). */
-    public function xoaPhieuAction(): Action
-    {
-        return Action::make('xoaPhieu')
-            ->label('Xoá')
-            ->icon(Heroicon::OutlinedTrash)
-            ->color('danger')
-            ->size(Size::Small)
-            ->link()
-            ->visible(fn (array $arguments, mixed $record = null): bool => ($d = $this->dongCanXoa($arguments, $record)) !== null && Kho::coTheXoa($d))
-            ->requiresConfirmation()
-            ->modalHeading(function (array $arguments, mixed $record = null): string {
-                $d = $this->dongCanXoa($arguments, $record);
-
-                return $d === null ? 'Xoá dòng' : "Xoá dòng {$d['ten_loai']}: {$d['ten_sp']} ×{$d['so_luong']}?";
-            })
-            ->modalDescription('Dòng bị xoá không còn tính vào tồn. Lịch sử sửa vẫn giữ người xoá và lý do.')
-            ->modalSubmitActionLabel('Xoá')
-            ->schema([
-                TextInput::make('ly_do')->label('Lý do xoá')->required()->maxLength(150)->placeholder('VD: ghi nhầm số lượng'),
-            ])
-            ->action(function (array $data, array $arguments, mixed $record = null): void {
-                $d = $this->dongCanXoa($arguments, $record);
-
-                try {
-                    Kho::xoa((int) ($d['id'] ?? 0), $data['ly_do'] ?? null);
-                } catch (LoiNghiepVu $e) {
-                    Notification::make()->title($e->getMessage())->danger()->send();
-
-                    return;
+                if (str_contains(mb_strtolower($chu), $tim)) {
+                    return true;
                 }
+            }
 
-                $this->lamMoi();
-                Notification::make()->title('Đã xoá dòng')->warning()->send();
-            });
+            return false;
+        }));
     }
 
-    /** Đưa sheet QUẢN KHO vào web: số ban đầu từ tab Master, lịch sử tab Nhập / XUẤT, sản phẩm còn thiếu. */
+    /** 'Y-m-d H:i:s' thành dd/mm/yyyy HH:mm:ss như ô ngày giờ của sheet. */
+    public static function gio(?string $luc): string
+    {
+        if ($luc === null || preg_match('/\A(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2})\z/', $luc, $m) !== 1) {
+            return '';
+        }
+
+        return "{$m[3]}/{$m[2]}/{$m[1]} {$m[4]}";
+    }
+
+    public function hienThem(): void
+    {
+        $this->soDongHien += 500;
+    }
+
+    // ---------------------------------------------------------------- sửa ô (gọi từ lưới)
+
+    /**
+     * Thêm dòng XUẤT / Nhập ở tab đang mở.
+     *
+     * @return array{loi: bool} loi để trình duyệt kêu bíp và giữ chữ vừa gõ
+     */
+    public function themDong(string $barcode, string $soLuong = '', string $ghiChu = ''): array
+    {
+        return $this->lam(function () use ($barcode, $soLuong, $ghiChu): void {
+            QuanKho::themDong($this->tab === 'nhap' ? QuanKho::NHAP : QuanKho::XUAT, $barcode, $soLuong, $ghiChu);
+            $this->tim = '';
+        });
+    }
+
+    /** @return array{loi: bool} */
+    public function suaDong(int $id, string $cot, string $giaTri): array
+    {
+        return $this->lam(fn () => QuanKho::suaDong($id, $cot, $giaTri));
+    }
+
+    /** @return array{loi: bool} */
+    public function xoaDong(int $id): array
+    {
+        return $this->lam(fn () => QuanKho::xoaDong($id), 'Đã xoá dòng');
+    }
+
+    /** @return array{loi: bool} */
+    public function suaMaster(int $id, string $cot, string $giaTri): array
+    {
+        return $this->lam(fn () => QuanKho::suaMaster($id, $cot, $giaTri));
+    }
+
+    /** @return array{loi: bool} */
+    public function themMaster(string $barcode, string $ten): array
+    {
+        return $this->lam(fn () => QuanKho::themMaster($barcode, $ten));
+    }
+
+    /** @return array{loi: bool} */
+    public function xoaMaster(int $id): array
+    {
+        return $this->lam(fn () => QuanKho::xoaMaster($id), 'Đã xoá dòng Master');
+    }
+
+    /** @return array{loi: bool} */
+    public function themGuiVn(string $barcode, string $ten, string $soLuong, string $kyHieu = ''): array
+    {
+        return $this->lam(fn () => QuanKho::themGuiVn($barcode, $ten, $soLuong, $kyHieu));
+    }
+
+    /** @return array{loi: bool} */
+    public function suaGuiVn(int $id, string $cot, string|bool $giaTri): array
+    {
+        return $this->lam(fn () => QuanKho::suaGuiVn($id, $cot, $giaTri));
+    }
+
+    /** @return array{loi: bool} */
+    public function xoaGuiVn(int $id): array
+    {
+        return $this->lam(fn () => QuanKho::xoaGuiVn($id), 'Đã xoá dòng Gui VN');
+    }
+
+    /** @return array{loi: bool} */
+    private function lam(Closure $viec, ?string $xong = null): array
+    {
+        try {
+            $viec();
+        } catch (LoiNghiepVu $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return ['loi' => true];
+        } catch (ModelNotFoundException) {
+            Notification::make()->title('Dòng này không còn, có người vừa xoá. Trang đã tải lại.')->warning()->send();
+
+            return ['loi' => true];
+        }
+
+        if ($xong !== null) {
+            Notification::make()->title($xong)->success()->send();
+        }
+
+        return ['loi' => false];
+    }
+
+    // ---------------------------------------------------------------- nhập sheet
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->nhapSheetAction()];
+    }
+
     private function nhapSheetAction(): Action
     {
         return Action::make('nhapSheet')
             ->label('Nhập từ sheet QUẢN KHO')
             ->icon(Heroicon::OutlinedArrowUpTray)
             ->color('gray')
-            ->visible(fn (): bool => $this->tab === 'ton' && VaiTro::laAdmin())
+            ->visible(fn (): bool => VaiTro::laAdmin())
             ->modalHeading('Nhập từ sheet QUẢN KHO')
             ->modalDescription('Trên Google Sheets mở file QUẢN KHO, bấm Tệp → Tải xuống → Microsoft Excel (.xlsx), rồi chọn file đó ở đây. '
-                .'Tồn ở tab Master thành số ban đầu; tab Nhập, XUẤT được chép vào web để tra cứu theo ngày. Nhập lại lần nữa thì thay bằng bản mới.')
+                .'Cả 4 tab XUẤT, Nhập, Master, Gui VN được chép y vào web (cả màu). Nhập lại bản mới thì thay bản cũ; dòng gõ trên web giữ nguyên.')
             ->modalWidth(Width::FiveExtraLarge)
             ->modalSubmitActionLabel('Nhập vào web')
-            ->fillForm(fn (): array => ['tu_ngay' => Kho::homNay(), 'them_san_pham' => true])
             ->schema([
                 FileUpload::make('file')->label('File .xlsx của sheet QUẢN KHO')
                     ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
@@ -518,26 +322,26 @@ class NhapXuatKho extends Page implements HasTable
                         'mimetypes' => 'File này không phải Excel .xlsx. Trên Google Sheets chọn Tải xuống → Microsoft Excel (.xlsx).',
                         'max' => 'File quá lớn (tối đa 20 MB).',
                     ]),
-                Grid::make(['default' => 1, 'md' => 2])->schema([
-                    DatePicker::make('tu_ngay')->label('Số ban đầu tính từ đầu ngày')
-                        ->helperText('Thường là hôm nay, nếu sheet chưa ghi gì của hôm nay. Dòng trên sheet từ ngày này trở đi được trừ ngược ra.')
-                        ->required()->native(false)->displayFormat('d/m/Y')->maxDate(now())->closeOnDateSelection()->live(),
-                    Toggle::make('them_san_pham')->label('Thêm vào danh mục sản phẩm có trên Master mà web chưa có')
-                        ->helperText('Khớp theo barcode. Sản phẩm đã ngưng bán trong danh mục thì bỏ qua.')
-                        ->live(),
-                ]),
-                Text::make(fn (Get $get): HtmlString => $this->xemTruocSheet($get('file'), $get('tu_ngay'), (bool) $get('them_san_pham')))
+                DatePicker::make('ngay_chot')->label('Ngày cuối lấy XUẤT từ sheet')
+                    ->helperText('Để trống là ngày cuối sheet còn ghi XUẤT. Từ ngày sau đó, tab XUẤT tự lấy TỔNG của Phiên in đơn.')
+                    ->native(false)->displayFormat('d/m/Y')->maxDate(now())->closeOnDateSelection()->live(),
+                Toggle::make('xoa_web')->label('Xoá dòng XUẤT / Nhập gõ trên web có ngày tới hết ngày chốt')
+                    ->helperText('Bật khi sheet mới đã có các dòng đó (thủ kho ghi cả hai nơi), để không bị tính hai lần.')
+                    ->live(),
+                Text::make(fn (Get $get): HtmlString => $this->xemTruocSheet($get('file'), $get('ngay_chot'), (bool) $get('xoa_web')))
                     ->visible(fn (Get $get): bool => self::tepTam($get('file')) !== null),
             ])
             ->action(function (array $data, Action $action): void {
                 $tep = self::tepTam($data['file'] ?? null);
 
                 try {
+                    $duLieu = SheetQuanKho::doc((string) $tep?->getRealPath());
                     $kq = SheetQuanKho::nhap(
-                        SheetQuanKho::doc((string) $tep?->getRealPath()),
-                        $data['tu_ngay'] ?? null,
-                        (bool) ($data['them_san_pham'] ?? false),
+                        $duLieu,
+                        ($data['ngay_chot'] ?? null) ?: SheetQuanKho::ngayChotMacDinh($duLieu),
+                        (string) $tep?->getClientOriginalName(),
                         VaiTro::ten(),
+                        (bool) ($data['xoa_web'] ?? false),
                     );
                 } catch (LoiNghiepVu $e) {
                     Notification::make()->title($e->getMessage())->danger()->send();
@@ -546,15 +350,12 @@ class NhapXuatKho extends Page implements HasTable
                     $tep?->delete();
                 }
 
-                $this->ngay = $kq['tu_ngay'] === Kho::homNay() ? null : $kq['tu_ngay'];
-                $this->lamMoi();
-
                 Notification::make()
-                    ->title('Đã nhập sheet QUẢN KHO: số ban đầu cho '.$kq['da_dat'].' sản phẩm')
+                    ->title('Đã nhập sheet QUẢN KHO')
                     ->body(new HtmlString(implode('<br>', array_filter([
-                        'Tính từ đầu ngày '.Kho::ngayNgan($kq['tu_ngay']).'.',
-                        $kq['da_them'] > 0 ? 'Đã thêm '.$kq['da_them'].' sản phẩm vào danh mục.' : null,
-                        'Đã chép '.self::so($kq['dong_nhap']).' dòng Nhập và '.self::so($kq['dong_xuat']).' dòng XUẤT để tra cứu theo ngày.',
+                        "XUẤT {$kq['xuat']} dòng · Nhập {$kq['nhap']} dòng · Master {$kq['master']} dòng · Gui VN {$kq['gui_vn']} dòng.",
+                        'XUẤT theo đơn từ '.date('d/m', strtotime($kq['ngay_chot'].' +1 day')).' tự lấy từ Phiên in đơn.',
+                        $kq['da_xoa_web'] > 0 ? "Đã xoá {$kq['da_xoa_web']} dòng gõ trên web tới ngày chốt." : null,
                     ]))))
                     ->success()->persistent()->send();
             });
@@ -568,69 +369,21 @@ class NhapXuatKho extends Page implements HasTable
         return $tep instanceof TemporaryUploadedFile ? $tep : null;
     }
 
-    /** Xem trước khi nhập: đọc file vừa chọn, tính số ban đầu, chưa lưu gì. */
-    private function xemTruocSheet(mixed $file, ?string $tuNgay, bool $themSanPham): HtmlString
+    /** Đọc file đã đọc trong lượt vẽ này thì dùng lại (ô xem trước vẽ lại mỗi lần đổi ngày chốt). */
+    private array $daDoc = [];
+
+    /** Xem trước khi nhập: đọc file vừa chọn, so tồn sheet với tồn web tính lại, chưa lưu gì. */
+    private function xemTruocSheet(mixed $file, ?string $ngayChot, bool $xoaWeb): HtmlString
     {
         $tep = self::tepTam($file);
 
         try {
-            $duLieu = $this->nho('sheet_doc:'.$tep?->getFilename(), fn (): array => SheetQuanKho::doc((string) $tep?->getRealPath()));
-            $kh = SheetQuanKho::xemTruoc($duLieu, $tuNgay, $themSanPham);
+            $duLieu = $this->daDoc[$tep?->getFilename()] ??= SheetQuanKho::doc((string) $tep?->getRealPath());
+            $kh = SheetQuanKho::xemTruoc($duLieu, $ngayChot ?: SheetQuanKho::ngayChotMacDinh($duLieu));
         } catch (LoiNghiepVu $e) {
             return new HtmlString('<p style="color:var(--danger-600);font-size:.875rem">'.e($e->getMessage()).'</p>');
         }
 
-        return new HtmlString(view('filament.nhap-xuat-ton.xem-truoc-sheet', ['kh' => $kh])->render());
-    }
-
-    private function datSoBanDauAction(): Action
-    {
-        return Action::make('datSoBanDau')
-            ->label('Đặt số ban đầu')
-            ->icon(Heroicon::OutlinedPencilSquare)
-            ->color('gray')
-            ->visible(fn (): bool => $this->tab === 'ton' && VaiTro::laAdmin())
-            ->modalHeading('Đặt số ban đầu')
-            ->modalDescription('Số ban đầu là tồn ĐẦU ngày đã chọn, trước mọi nhập · xuất của ngày đó (VD: cột ngày ở sheet Master, lấy buổi sáng trước khi xuất). Ô để trống thì giữ nguyên.')
-            ->modalWidth(Width::ThreeExtraLarge)
-            ->modalSubmitActionLabel('Lưu số ban đầu')
-            ->fillForm(fn (): array => [
-                'tu_ngay' => Kho::homNay(),
-                'so' => collect(Kho::soBanDau())->map(fn (array $b): int => $b['so'])->all(),
-            ])
-            ->schema(function (): array {
-                $banDau = Kho::soBanDau();
-
-                return [
-                    DatePicker::make('tu_ngay')->label('Tính từ đầu ngày')
-                        ->required()->native(false)->displayFormat('d/m/Y')->maxDate(now())->closeOnDateSelection(),
-                    Grid::make(['default' => 1, 'md' => 2])->schema(
-                        collect(Kho::chonSanPham())
-                            ->map(fn (string $ten, string $khoa): TextInput => TextInput::make("so.{$khoa}")
-                                ->label($ten)
-                                ->integer()->minValue(0)->maxValue(Kho::SO_BAN_DAU_TOI_DA)
-                                ->helperText(isset($banDau[$khoa])
-                                    ? 'Đang có '.self::so($banDau[$khoa]['so']).' từ đầu '.Kho::ngayNgan($banDau[$khoa]['tu_ngay'])
-                                    : 'Chưa có'))
-                            ->values()
-                            ->all(),
-                    ),
-                    TextInput::make('ly_do')->label('Lý do (bắt buộc khi sửa số đã có)')->maxLength(150)
-                        ->placeholder('VD: lấy theo sheet Master sáng 08/12'),
-                ];
-            })
-            ->action(function (array $data, Action $action): void {
-                try {
-                    $doi = Kho::datSoBanDau($data['tu_ngay'] ?? null, $data['so'] ?? [], $data['ly_do'] ?? null);
-                } catch (LoiNghiepVu $e) {
-                    Notification::make()->title($e->getMessage())->danger()->send();
-                    $action->halt();
-                }
-
-                $this->lamMoi();
-
-                $thongBao = Notification::make()->title($doi > 0 ? "Đã lưu số ban đầu cho {$doi} sản phẩm" : 'Không có gì thay đổi');
-                ($doi > 0 ? $thongBao->success() : $thongBao->info())->send();
-            });
+        return new HtmlString(view('filament.nhap-xuat-ton.xem-truoc-sheet', ['kh' => $kh, 'xoaWeb' => $xoaWeb])->render());
     }
 }

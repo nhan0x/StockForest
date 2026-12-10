@@ -3,28 +3,25 @@
 namespace App\Console\Commands;
 
 use App\Support\Kho\LoiNghiepVu;
-use App\Support\Kho\NhapXuatTon;
 use App\Support\Kho\SheetQuanKho;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
-/** Đưa sheet QUẢN KHO vào web từ dòng lệnh: giống nút "Nhập từ sheet QUẢN KHO" ở tab Tồn kho. */
+/** Đưa sheet QUẢN KHO vào web từ dòng lệnh: giống nút "Nhập từ sheet QUẢN KHO" ở trang Nhập · Xuất · Tồn. */
 final class NhapSheetQuanKho extends Command
 {
     protected $signature = 'sf:kho:nhap-sheet
         {nguon : Đường dẫn file .xlsx, hoặc link Google Sheet QUẢN KHO (sheet phải mở cho người có link xem)}
-        {--tu-ngay= : Số ban đầu tính từ đầu ngày này (Y-m-d), mặc định hôm nay}
-        {--khong-them-san-pham : Không thêm vào danh mục sản phẩm có trên Master mà web chưa có}
+        {--ngay-chot= : Ngày cuối lấy XUẤT từ sheet (Y-m-d); từ ngày sau đó XUẤT tự lấy từ Phiên in đơn. Mặc định: ngày cuối sheet còn ghi XUẤT}
+        {--xoa-web-truoc-chot : Xoá dòng XUẤT / Nhập gõ trên web có ngày tới hết ngày chốt (sheet mới đã có)}
         {--ghi : Ghi vào web. Thiếu cờ này thì chỉ xem trước}';
 
-    protected $description = 'Nhập sheet QUẢN KHO: số ban đầu từ tab Master, lịch sử tab Nhập / XUẤT';
+    protected $description = 'Nhập sheet QUẢN KHO: tab XUẤT, Nhập, Master, Gui VN (thay bản đã nhập lần trước)';
 
     public function handle(): int
     {
         $nguon = (string) $this->argument('nguon');
-        $tuNgay = (string) ($this->option('tu-ngay') ?: NhapXuatTon::homNay());
-        $themSanPham = ! $this->option('khong-them-san-pham');
         $tepTam = null;
 
         try {
@@ -44,7 +41,37 @@ final class NhapSheetQuanKho extends Command
             }
 
             $duLieu = SheetQuanKho::doc($nguon);
-            $kh = SheetQuanKho::xemTruoc($duLieu, $tuNgay, $themSanPham);
+            $ngayChot = (string) ($this->option('ngay-chot') ?: SheetQuanKho::ngayChotMacDinh($duLieu));
+            $kh = SheetQuanKho::xemTruoc($duLieu, $ngayChot);
+
+            $this->table(
+                ['Tên hàng', 'Barcode', 'Tồn trên sheet', 'Web tính lại', ''],
+                array_map(fn (array $d): array => [
+                    trim($d['ten']), $d['barcode'], $d['ton_sheet'] ?? '', $d['ton_tinh'], $d['khop'] ? 'khớp' : 'LỆCH',
+                ], $kh['san_pham']),
+            );
+            $this->line("XUẤT {$kh['xuat']} dòng, Nhập {$kh['nhap']} dòng, Master {$kh['master']} dòng, Gui VN {$kh['gui_vn']} dòng. Ngày chốt {$kh['ngay_chot']}.");
+
+            if ($kh['ngay_tu_dong'] !== []) {
+                $this->line('XUẤT tự lấy từ Phiên in đơn các ngày: '.implode(', ', $kh['ngay_tu_dong']).'.');
+            }
+
+            if ($kh['web_truoc_chot'] > 0) {
+                $this->warn("Web có {$kh['web_truoc_chot']} dòng XUẤT / Nhập gõ trên web tới hết ngày chốt: "
+                    .($this->option('xoa-web-truoc-chot') ? 'sẽ xoá.' : 'giữ lại (có thể trùng với sheet, thêm --xoa-web-truoc-chot để xoá).'));
+            }
+
+            if (! $this->option('ghi')) {
+                $this->info('Mới xem trước, chưa ghi gì. Thêm --ghi để nhập vào web.');
+
+                return self::SUCCESS;
+            }
+
+            $kq = SheetQuanKho::nhap($duLieu, $ngayChot, basename($nguon), 'dòng lệnh', (bool) $this->option('xoa-web-truoc-chot'));
+            $this->info("Đã nhập: XUẤT {$kq['xuat']} dòng, Nhập {$kq['nhap']} dòng, Master {$kq['master']}, Gui VN {$kq['gui_vn']}"
+                .($kq['da_xoa_web'] > 0 ? ", xoá {$kq['da_xoa_web']} dòng gõ trên web." : '.'));
+
+            return self::SUCCESS;
         } catch (LoiNghiepVu $e) {
             $this->error($e->getMessage());
 
@@ -54,46 +81,9 @@ final class NhapSheetQuanKho extends Command
 
             return self::FAILURE;
         } finally {
-            if ($tepTam !== null && ! isset($duLieu)) {
+            if ($tepTam !== null) {
                 @unlink($tepTam);
             }
         }
-
-        $this->table(
-            ['Tên hàng trên sheet', 'Barcode', 'Tồn Master', 'Từ '.NhapXuatTon::ngayNgan($kh['tu_ngay']), 'Số ban đầu', 'Trên web'],
-            array_map(fn (array $d): array => [
-                $d['ten'], $d['barcode'], $d['ton_sheet'], $d['sau_ngay'] === 0 ? '' : -$d['sau_ngay'], $d['so_ban_dau'],
-                match ($d['trang_thai']) {
-                    'khop' => $d['ten_web'],
-                    'them_moi' => 'Sẽ thêm vào danh mục',
-                    'da_ngung' => 'Đã ngưng bán, bỏ qua',
-                    default => 'Chưa có, bỏ qua',
-                },
-            ], $kh['san_pham']),
-        );
-
-        $this->line("Số ban đầu tính từ đầu ngày {$kh['tu_ngay']}. Lịch sử: {$kh['dong_nhap']} dòng Nhập, {$kh['dong_xuat']} dòng XUẤT"
-            .($kh['bo_qua'] > 0 ? ", bỏ {$kh['bo_qua']} dòng thiếu dữ liệu." : '.'));
-
-        if ($kh['web_truoc_ngay'] > 0) {
-            $this->warn("Web đang có {$kh['web_truoc_ngay']} dòng nhập / xuất trước ngày {$kh['tu_ngay']}: sẽ không còn tính vào tồn.");
-        }
-
-        if (! $this->option('ghi')) {
-            $this->info('Mới xem trước, chưa ghi gì. Thêm --ghi để nhập vào web.');
-            $tepTam !== null && @unlink($tepTam);
-
-            return self::SUCCESS;
-        }
-
-        try {
-            $kq = SheetQuanKho::nhap($duLieu, $tuNgay, $themSanPham, 'dòng lệnh');
-        } finally {
-            $tepTam !== null && @unlink($tepTam);
-        }
-
-        $this->info("Đã nhập: số ban đầu cho {$kq['da_dat']} sản phẩm, thêm {$kq['da_them']} sản phẩm vào danh mục, chép {$kq['dong_nhap']} dòng Nhập và {$kq['dong_xuat']} dòng XUẤT.");
-
-        return self::SUCCESS;
     }
 }
