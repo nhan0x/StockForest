@@ -6,6 +6,7 @@ use App\Filament\Pages\HomNay;
 use App\Filament\Pages\VanDon;
 use App\Models\User;
 use App\Support\BaoCaoTuanExporter;
+use App\Support\Kho\KhoTam;
 use App\Support\Kho\VanDonKho;
 use App\Support\VaiTro;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -93,7 +94,7 @@ class XuatExcelVaVanDonTest extends TestCase
             ->assertSet('ngay', '7-ngay');
     }
 
-    public function test_dan_ma_ngoai_san_spx_luu_ngay_vao_shopee_ex_va_kenh_shopee(): void
+    public function test_dan_ma_don_san_mac_dinh_tu_nhan_spx_vao_shopee_ex_va_kenh_shopee(): void
     {
         $admin = User::factory()->create(['role' => VaiTro::ADMIN, 'is_active' => true]);
         $this->actingAs($admin);
@@ -135,6 +136,92 @@ class XuatExcelVaVanDonTest extends TestCase
         $spxTruoc = $this->soTrenTab($man->html(), 'SHOPEE EX');
         $man->callAction('danMa', ['khoi' => "SPXVN06322441461C\nSPXVN06623140971C"]);
         $this->assertSame($spxTruoc + 2, $this->soTrenTab($man->html(), 'SHOPEE EX'));
+    }
+
+    public function test_dan_ma_chon_loai_hoa_toc_hoac_ngoai_san_thi_vao_dung_tab(): void
+    {
+        $admin = User::factory()->create(['role' => VaiTro::ADMIN, 'is_active' => true]);
+        $this->actingAs($admin);
+
+        $man = Livewire::test(VanDon::class)
+            ->assertDontSee('Giao hàng nhanh · Hoả tốc');
+        $truoc = fn (string $tab): int => $this->soTrenTab($man->html(), $tab);
+        [$spx, $hoaToc, $ngoaiSan] = [$truoc('SHOPEE EX'), $truoc('Hoả tốc'), $truoc('Đơn ngoài sàn')];
+
+        // Đơn hoả tốc, ngoài sàn đi nhiều hãng: nhận mọi mã hợp lệ, kể cả mã SPXVN.
+        $man->callAction('danMa', ['loai' => 'hoa-toc', 'khoi' => "SPXVN0HT1012001\nAHAMOVE-77812\nX"])
+            ->assertHasNoActionErrors()
+            ->callAction('danMa', ['loai' => 'ngoai-san', 'khoi' => "SPXVN0NS1012001\nGHTK123456789"])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame($spx, $truoc('SHOPEE EX'));
+        $this->assertSame($hoaToc + 2, $truoc('Hoả tốc'));
+        $this->assertSame($ngoaiSan + 2, $truoc('Đơn ngoài sàn'));
+
+        $ds = VanDon::danhSach();
+        $this->assertArrayNotHasKey('X', $ds, 'mã quá ngắn bị báo sai định dạng');
+        $this->assertSame(['Hoả tốc', 'Shopee', 'Hỏa tốc'], [$ds['AHAMOVE-77812']['don_vi'], $ds['AHAMOVE-77812']['kenh'], $ds['AHAMOVE-77812']['phien']]);
+        $this->assertSame('Hoả tốc', $ds['SPXVN0HT1012001']['don_vi']);
+        $this->assertSame(['Đơn ngoài sàn', 'Ngoài sàn'], [$ds['SPXVN0NS1012001']['don_vi'], $ds['SPXVN0NS1012001']['kenh']]);
+        $this->assertSame('Đơn ngoài sàn', $ds['GHTK123456789']['don_vi']);
+
+        // Bấm tab Hoả tốc chỉ thấy mã hoả tốc.
+        $man->set('donVi', 'hoa-toc')
+            ->assertSee('AHAMOVE-77812')
+            ->assertSee('SPXVN0HT1012001')
+            ->assertDontSee('SPXVN0NS1012001');
+    }
+
+    public function test_ma_bot_gui_vao_dung_tab_hoa_toc_va_ghn_ke_ca_ma_cu_da_luu(): void
+    {
+        config()->set('sf.security.skill_api_token', 'test-bot-secret-token');
+        $homNay = now('Asia/Ho_Chi_Minh')->toDateString();
+
+        // Mã cũ bot đã gửi trước bản sửa: hoả tốc và GHN đều nằm ở SHOPEE EX.
+        KhoTam::capNhat(function (array &$kho) use ($homNay): void {
+            $cu = fn (string $ma, string $phien, string $nguon = 'skill'): array => [
+                'ma' => $ma, 'ngay' => $homNay, 'don_vi' => 'spx', 'kenh' => 'Shopee', 'phien' => $phien,
+                'nguon' => $nguon, 'them_luc' => $homNay.' 08:00', 'nguoi' => 'bot', 'trang_thai' => VanDonKho::DA_IN,
+            ];
+            $kho['van_don']['SPXVN0CU1012001'] = $cu('SPXVN0CU1012001', 'Hỏa tốc');
+            $kho['van_don']['GYCU1012'] = $cu('GYCU1012', 'Phiên 1');
+            $kho['van_don']['SPXVN0CU1012002'] = $cu('SPXVN0CU1012002', 'Phiên 1');
+            $kho['van_don']['SPXVN0CU1012003'] = $cu('SPXVN0CU1012003', 'Hỏa tốc', 'dan');
+        });
+
+        (require database_path('migrations/2026_12_10_090000_move_bot_tracking_codes_to_their_carrier_tab.php'))->up();
+        $donVi = fn (string $ma): ?string => KhoTam::lay('van_don', [])[$ma]['don_vi'] ?? null;
+        $this->assertSame('hoa-toc', $donVi('SPXVN0CU1012001'));
+        $this->assertSame('ghn', $donVi('GYCU1012'));
+        $this->assertSame('spx', $donVi('SPXVN0CU1012002'));
+        $this->assertSame('spx', $donVi('SPXVN0CU1012003'), 'mã dán tay giữ nguyên');
+
+        // Mã mới: bot vẫn gửi hãng SHOPEE EX cho mã hoả tốc và mã GHN của Shopee.
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/trackings', [
+                'business_date' => $homNay,
+                'session_label' => 'Hỏa tốc',
+                'tracking_codes' => [['code' => 'SPXVN0HT1012009', 'carrier' => 'spx', 'channel' => 'Shopee']],
+            ])
+            ->assertCreated();
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/sessions', [
+                'business_date' => $homNay,
+                'total_orders' => 3,
+                'lines' => [['channel' => 'Shopee', 'product_key' => 'u50', 'units' => 3]],
+                'tracking_codes' => [
+                    ['code' => 'SPXVN0P11012009', 'carrier' => 'spx', 'channel' => 'Shopee'],
+                    ['code' => 'GYMNGR1012', 'carrier' => 'spx', 'channel' => 'Shopee'],
+                    ['code' => '861012345678', 'carrier' => 'jt', 'channel' => 'TikTok'],
+                ],
+            ])
+            ->assertCreated();
+
+        $this->assertSame('hoa-toc', $donVi('SPXVN0HT1012009'));
+        $this->assertSame('spx', $donVi('SPXVN0P11012009'));
+        $this->assertSame('ghn', $donVi('GYMNGR1012'));
+        $this->assertSame('jt', $donVi('861012345678'));
+        $this->assertSame('Shopee', KhoTam::lay('van_don', [])['GYMNGR1012']['kenh']);
     }
 
     /** Số trong badge của tab có nhãn `$nhan`. */

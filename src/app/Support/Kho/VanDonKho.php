@@ -47,6 +47,9 @@ class VanDonKho
 
     public const NGUON = ['skill' => 'Bot in đơn gửi', 'dan' => 'Dán mã', 'khai_tay' => 'Khai tay'];
 
+    /** Nhãn cột Phiên của mã hoả tốc (bot gửi riêng qua nút In đơn hoả tốc, hoặc dán mã chọn loại Hoả tốc). */
+    public const PHIEN_HOA_TOC = 'Hỏa tốc';
+
     // ---------------------------------------------------------------- đọc
 
     /** @return array<string, array<string, mixed>> */
@@ -303,6 +306,24 @@ class VanDonKho
             'nguon' => $nguon, 'them_luc' => $luc, 'nguoi' => $nguoi, 'trang_thai' => self::DA_IN,
             'su_kien' => [['luc' => $luc, 'nguoi' => $nguoi, 'tu' => null, 'den' => self::DA_IN, 'ghi_chu' => '']],
         ];
+    }
+
+    public static function laPhienHoaToc(?string $phien): bool
+    {
+        return Str::lower(Str::ascii(trim((string) $phien))) === 'hoa toc';
+    }
+
+    /**
+     * Tab đơn vị của một mã bot gửi. Mã gửi riêng với nhãn "Hỏa tốc" vào tab Hoả tốc (bot ghi hãng SHOPEE EX cho
+     * mọi đơn Shopee); mã Shopee mà định dạng là của hãng khác (GHN, J&T, BEST) vào đúng tab hãng đó.
+     */
+    public static function donViMaBot(string $ma, string $donVi, ?string $phien): string
+    {
+        if (self::laPhienHoaToc($phien)) {
+            return 'hoa-toc';
+        }
+
+        return $donVi === 'spx' ? (DanhMuc::donViTheoMa(self::chuanHoa($ma)) ?? 'spx') : $donVi;
     }
 
     /** @param list<array<string, mixed>> $banGhi dùng nội bộ giữa các lớp kho */
