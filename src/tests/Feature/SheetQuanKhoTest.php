@@ -244,7 +244,7 @@ class SheetQuanKhoTest extends TestCase
             ->assertSee('07/12/2026 18:18:53')
             ->set('tab', 'master')
             ->assertSee('FOREST_HAIR_30ML')
-            ->assertSeeHtml('data-testid="ton-8938557311190">180<')
+            ->assertSeeHtml('data-testid="ton-8938557311190" value="180"')
             ->assertDontSeeHtml('data-testid="tab-gui-vn"');
     }
 
@@ -265,11 +265,22 @@ class SheetQuanKhoTest extends TestCase
         $this->assertSame([], $duLieu['gui_vn']);
         $this->assertSame([true, true], array_column(SheetQuanKho::xemTruoc($duLieu, '2026-12-07')['san_pham'], 'khop'));
 
+        // Số sửa tay của dòng Phiên in đơn: ngày tới hết ngày chốt bỏ luôn (giờ lấy từ sheet), ngày sau giữ; không tính là "dòng web".
+        foreach (['2026-12-06', '2026-12-09'] as $ngay) {
+            OpsQuanKhoRow::query()->create([
+                'tab' => 'xuat', 'barcode' => '8938557311190', 'quantity' => 9, 'occurred_at' => "{$ngay} 23:59:00",
+                'note' => 'Phiên in đơn', 'source' => 'web', 'auto_key' => "{$ngay}:u30", 'created_by' => 'Admin Test',
+            ]);
+        }
+        $this->assertSame(0, SheetQuanKho::xemTruoc($duLieu, '2026-12-07')['web_truoc_chot']);
+
         $kq = SheetQuanKho::nhap($duLieu, '2026-12-07', 'QUẢN KHO mới.xlsx', 'Admin Test');
 
+        $this->assertSame(['2026-12-09:u30'], OpsQuanKhoRow::query()->whereNotNull('auto_key')->pluck('auto_key')->all());
+        $this->assertSame(0, $kq['da_xoa_web']);
         $this->assertSame(0, $kq['gui_vn']);
         $this->assertSame(0, OpsQuanKhoGuiVn::query()->count(), 'Gui VN luôn đúng bằng file: file không có tab này thì không còn dòng nào');
-        $this->assertSame([210, 2], array_column(QuanKho::bangMaster(), 'ton'));
+        $this->assertSame([201, 2], array_column(QuanKho::bangMaster(), 'ton'), 'Dầu Ủ 30ml: 280 − 70 − 9 sửa tay ngày 09/12');
     }
 
     public function test_nhan_vien_khong_thay_nut_nhap_sheet(): void

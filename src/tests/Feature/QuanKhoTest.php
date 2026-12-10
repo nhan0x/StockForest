@@ -83,6 +83,7 @@ class QuanKhoTest extends TestCase
         $this->assertSame([
             'so_dong' => 2, 'id' => 'tu-dong:2026-12-10:u50', 'barcode' => self::U50, 'ten' => 'Dầu Ủ 50ml Mới', 'so_luong' => 15,
             'luc' => '2026-12-10 23:59:00', 'ghi_chu' => 'Phiên in đơn 10/12', 'nguon' => 'tu_dong', 'nguoi' => null, 'kieu' => [],
+            'sua_tay' => false,
         ], $xuat[0]);
         $this->assertSame(85, QuanKho::bangMaster()[0]['ton'], 'Ủ 50ml: 100 − 15');
         $this->assertSame(40, QuanKho::bangMaster()[1]['ton']);
@@ -94,6 +95,97 @@ class QuanKhoTest extends TestCase
         // Chưa nhập sheet lần nào thì lấy mọi ngày.
         OpsQuanKhoImport::query()->delete();
         $this->assertSame(['tu-dong:2026-12-08:u30', 'tu-dong:2026-12-10:u50'], array_column(QuanKho::dong(QuanKho::XUAT), 'id'));
+    }
+
+    public function test_sua_so_dong_phien_in_don_tren_luoi_thanh_so_tay_xoa_thi_lay_lai_tong(): void
+    {
+        $this->daNhapSheet();
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'u50', 'Shopee', '10')
+            ->call('capNhatSoLuong', 'u50', 'TikTok', '3')
+            ->call('capNhatCotPhu', 'u50', 'ht', '2');
+        $id = 'tu-dong:2026-12-10:u50';
+
+        $this->actingAs($this->nhanVien);
+        $trang = Livewire::test(NhapXuatKho::class)
+            ->assertSeeHtml("suaDongTuDong', '{$id}'")
+            ->call('suaDongTuDong', $id, 'so_luong', '12')
+            ->assertReturned(['loi' => false]);
+
+        $xuat = QuanKho::dong(QuanKho::XUAT);
+        $this->assertCount(1, $xuat, 'Số sửa tay thay cho dòng tự động, không thêm dòng');
+        $this->assertSame([12, 'web', true, '2026-12-10 23:59:00', 'Phiên in đơn 10/12', 'NV Kho 1'],
+            [$xuat[0]['so_luong'], $xuat[0]['nguon'], $xuat[0]['sua_tay'], $xuat[0]['luc'], $xuat[0]['ghi_chu'], $xuat[0]['nguoi']]);
+        $this->assertSame(88, QuanKho::bangMaster()[0]['ton'], '100 − 12');
+        $trang->assertSeeHtml('class="tu-dong sua-tay"');
+
+        // Phiên in đơn đổi sau cũng không đè số đã sửa tay.
+        $this->actingAs($this->admin);
+        Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'u50', 'Shopee', '20');
+        $this->assertSame(12, QuanKho::dong(QuanKho::XUAT)[0]['so_luong']);
+
+        // Nhân viên khác vẫn sửa được số (như sửa Phiên in đơn), nhưng không đổi barcode.
+        $suaTay = OpsQuanKhoRow::query()->whereNotNull('auto_key')->sole();
+        $this->actingAs(User::factory()->create(['name' => 'NV Kho 2', 'role' => VaiTro::NHAN_VIEN, 'is_active' => true]));
+        $trang = Livewire::test(NhapXuatKho::class)
+            ->call('suaDong', $suaTay->id, 'so_luong', '11')->assertReturned(['loi' => false])
+            ->call('suaDong', $suaTay->id, 'barcode', self::U30)->assertReturned(['loi' => true])
+            ->call('suaDongTuDong', $id, 'so_luong', '9')->assertReturned(['loi' => true])
+            ->assertNotified('Dòng này vừa đổi: tải lại trang rồi sửa lại.');
+        $this->assertSame([11, self::U50], [$suaTay->fresh()->quantity, $suaTay->fresh()->barcode]);
+
+        // Bỏ số sửa tay: lấy lại TỔNG mới của Phiên in đơn (20 + 3 + 2).
+        $trang->call('xoaDong', $suaTay->id)->assertReturned(['loi' => false])->assertNotified('Đã lấy lại TỔNG của Phiên in đơn');
+        $this->assertSame([25, 'tu_dong'], [QuanKho::dong(QuanKho::XUAT)[0]['so_luong'], QuanKho::dong(QuanKho::XUAT)[0]['nguon']]);
+
+        // Dòng tự động chỉ sửa số lượng; số không hợp lệ thì báo lỗi.
+        $trang->call('suaDongTuDong', $id, 'ghi_chu', 'x')->assertReturned(['loi' => true])
+            ->call('suaDongTuDong', $id, 'so_luong', 'mười')->assertReturned(['loi' => true]);
+        $this->assertSame(0, OpsQuanKhoRow::query()->whereNotNull('auto_key')->count());
+    }
+
+    public function test_master_go_so_ton_nhap_tay_xuat_moi_thi_them_dong_chenh_lech(): void
+    {
+        $this->daNhapSheet();
+        $this->actingAs($this->nhanVien);
+        $u50 = OpsQuanKhoMaster::query()->where('barcode', self::U50)->sole();
+        $so = fn (): array => array_intersect_key(QuanKho::bangMaster()[0], array_flip(['nhap_tay', 'xuat', 'ton']));
+
+        $trang = Livewire::test(NhapXuatKho::class)->set('tab', 'master')
+            ->assertSeeHtml('data-testid="ton-'.self::U50.'" value="100"')
+            ->call('suaMaster', $u50->id, 'ton', '90')
+            ->assertReturned(['loi' => false])
+            ->assertSeeHtml('data-testid="ton-'.self::U50.'" value="90"');
+        $this->assertSame(['nhap_tay' => 90, 'xuat' => 0, 'ton' => 90], $so());
+        $dong = OpsQuanKhoRow::query()->where('source', 'web')->sole();
+        $this->assertSame(['nhap', self::U50, -10, 'Sửa Tồn ở Master: 100 → 90', 'NV Kho 1'],
+            [$dong->tab, $dong->barcode, $dong->quantity, $dong->note, $dong->created_by]);
+
+        $trang->call('suaMaster', $u50->id, 'xuat', '5')->assertReturned(['loi' => false]);
+        $this->assertSame(['nhap_tay' => 90, 'xuat' => 5, 'ton' => 85], $so());
+        $this->assertSame(5, OpsQuanKhoRow::query()->where('tab', 'xuat')->sole()->quantity);
+
+        $trang->call('suaMaster', $u50->id, 'nhap_tay', '120')->assertReturned(['loi' => false])
+            ->call('suaMaster', $u50->id, 'ton', '115')->assertReturned(['loi' => false]);
+        $this->assertSame(['nhap_tay' => 120, 'xuat' => 5, 'ton' => 115], $so());
+        $this->assertSame(3, OpsQuanKhoRow::query()->where('source', 'web')->count(), 'Gõ lại đúng số đang có thì không thêm dòng');
+
+        $trang->call('suaMaster', $u50->id, 'chua_nhan', '3')->assertReturned(['loi' => true])->assertNotified('Ô này không sửa được.')
+            ->call('suaMaster', $u50->id, 'ton', 'trăm')->assertReturned(['loi' => true]);
+
+        // Dòng không có barcode, hoặc barcode trùng dòng trên: không biết ghi chênh lệch cho hàng nào.
+        $this->actingAs($this->admin);
+        $khongMa = QuanKho::themMaster('', 'Hàng chưa có mã');
+        $trung = QuanKho::themMaster(self::U50, 'Ủ 50ml dòng trùng');
+        Livewire::test(NhapXuatKho::class)->set('tab', 'master')
+            ->call('suaMaster', $khongMa, 'ton', '5')->assertReturned(['loi' => true])
+            ->assertNotified('Dòng Master này chưa có barcode: thêm barcode trước rồi mới sửa số.')
+            ->call('suaMaster', $trung, 'ton', '5')->assertReturned(['loi' => true])
+            ->assertNotified('Barcode này thuộc dòng Master "Dầu Ủ 50ml Mới": sửa số ở dòng đó.')
+            ->toggle('hienCotAn')
+            ->assertSeeHtml('data-testid="nhap_tay-'.self::U50.'" value="120"')
+            ->assertSeeHtml('<span data-testid="chua_nhan-'.self::U50.'">0</span>');
+        $this->assertSame(3, OpsQuanKhoRow::query()->where('source', 'web')->count());
     }
 
     public function test_ban_barcode_o_tab_nhap_mac_dinh_1_sua_va_xoa_tren_luoi(): void

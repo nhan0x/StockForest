@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\OpsQuanKhoRow;
 use App\Support\Kho\LoiNghiepVu;
 use App\Support\Kho\QuanKho;
 use App\Support\Kho\Quyen;
@@ -139,7 +140,7 @@ class NhapXuatKho extends Page
 
         foreach ($dong as $i => $d) {
             $dong[$i]['gio'] = self::gio($d['luc']);
-            $dong[$i]['sua'] = $coQuyen && QuanKho::coTheSuaDong($d['nguon'], $d['nguoi']);
+            $dong[$i]['sua'] = $coQuyen && QuanKho::coTheSuaDong($d['nguon'], $d['nguoi'], $d['sua_tay']);
         }
 
         return $chung + [
@@ -214,10 +215,18 @@ class NhapXuatKho extends Page
         return $this->lam(fn () => QuanKho::suaDong($id, $cot, $giaTri));
     }
 
+    /** Sửa số lượng dòng XUẤT tự lấy từ Phiên in đơn ($id = "tu-dong:ngày:sản phẩm"). @return array{loi: bool} */
+    public function suaDongTuDong(string $id, string $cot, string $giaTri): array
+    {
+        return $this->lam(fn () => QuanKho::suaDongTuDong($id, $cot, $giaTri));
+    }
+
     /** @return array{loi: bool} */
     public function xoaDong(int $id): array
     {
-        return $this->lam(fn () => QuanKho::xoaDong($id), 'Đã xoá dòng');
+        $suaTay = OpsQuanKhoRow::query()->whereKey($id)->whereNotNull('auto_key')->exists();
+
+        return $this->lam(fn () => QuanKho::xoaDong($id), $suaTay ? 'Đã lấy lại TỔNG của Phiên in đơn' : 'Đã xoá dòng');
     }
 
     /** @return array{loi: bool} */

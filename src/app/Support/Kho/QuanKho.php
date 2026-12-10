@@ -102,7 +102,8 @@ final class QuanKho
      * trên web và dòng tự động theo ngày giờ. Số dòng bắt đầu từ 2 như sheet (dòng 1 là tiêu đề).
      *
      * @param  array<string, string>|null  $ten  kết quả tenTheoBarcode(), truyền vào khi đã có
-     * @return list<array{id: int|string, so_dong: int, barcode: string, ten: string, so_luong: ?int, luc: ?string, ghi_chu: string, nguon: string, nguoi: ?string, kieu: array<string, mixed>}>
+     *                                           sua_tay: dòng XUẤT của Phiên in đơn đã sửa số tay trên web (thay cho TỔNG của ngày đó).
+     * @return list<array{id: int|string, so_dong: int, barcode: string, ten: string, so_luong: ?int, luc: ?string, ghi_chu: string, nguon: string, nguoi: ?string, kieu: array<string, mixed>, sua_tay: bool}>
      */
     public static function dong(string $tab, ?array $ten = null): array
     {
@@ -111,7 +112,7 @@ final class QuanKho
         $sau = [];
 
         $cacDong = OpsQuanKhoRow::query()->where('tab', $tab)->orderBy('sheet_row')->orderBy('id')
-            ->get(['id', 'barcode', 'quantity', 'occurred_at', 'note', 'source', 'created_by', 'style']);
+            ->get(['id', 'barcode', 'quantity', 'occurred_at', 'note', 'source', 'created_by', 'style', 'auto_key']);
 
         foreach ($cacDong as $r) {
             $d = [
@@ -124,6 +125,7 @@ final class QuanKho
                 'nguon' => (string) $r->source,
                 'nguoi' => $r->created_by,
                 'kieu' => is_array($r->style) ? $r->style : [],
+                'sua_tay' => $r->auto_key !== null,
             ];
 
             if ($r->source === self::NGUON_SHEET) {
@@ -151,7 +153,7 @@ final class QuanKho
 
     /**
      * Dòng XUẤT tự động: mỗi ngày sau ngày chốt tới hôm nay, mỗi sản phẩm có TỔNG > 0 trên bảng Phiên in đơn ngày đó.
-     * Giờ của dòng là giờ bot gửi phiên cuối trong ngày.
+     * Giờ của dòng là giờ bot gửi phiên cuối trong ngày. Dòng đã sửa số tay trên web (auto_key) thay cho dòng tự động đó.
      *
      * @param  array<string, string>  $ten
      * @return list<array<string, mixed>>
@@ -167,6 +169,7 @@ final class QuanKho
         }
 
         $ds = [];
+        $daSuaTay = OpsQuanKhoRow::query()->whereNotNull('auto_key')->pluck('auto_key')->flip();
 
         foreach ($truyVan->get(['business_date', 'updated_at', 'submitted_sessions']) as $state) {
             $ngay = (string) $state->business_date;
@@ -183,6 +186,10 @@ final class QuanKho
                 : '23:59:00';
 
             foreach ($tong as $khoa => $so) {
+                if ($daSuaTay->has("{$ngay}:{$khoa}")) {
+                    continue;
+                }
+
                 $ma = (string) (DanhMuc::tim($khoa)['barcode'] ?? '');
                 $ds[] = [
                     'id' => "tu-dong:{$ngay}:{$khoa}",
@@ -194,6 +201,7 @@ final class QuanKho
                     'nguon' => self::NGUON_TU_DONG,
                     'nguoi' => null,
                     'kieu' => [],
+                    'sua_tay' => false,
                 ];
             }
         }
@@ -364,6 +372,10 @@ final class QuanKho
         $dong = OpsQuanKhoRow::query()->findOrFail($id);
         self::kiemQuyenDong($dong, 'sửa');
 
+        if ($cot === 'barcode' && $dong->auto_key !== null) {
+            throw new LoiNghiepVu('Dòng lấy từ Phiên in đơn: không đổi barcode, chỉ sửa số lượng, ghi chú.');
+        }
+
         [$truong, $moi, $nhan] = match ($cot) {
             'barcode' => ['barcode', self::kiemMa($giaTri), 'Barcode'],
             'so_luong' => ['quantity', self::kiemSo($giaTri, batBuoc: $dong->source !== self::NGUON_SHEET), 'Số lượng'],
@@ -390,11 +402,57 @@ final class QuanKho
         self::ghiLichSu($dong->tab === self::XUAT ? 'XUẤT' : 'Nhập', $dong, 'Xoá dòng', $dong->barcode.' · '.$dong->quantity, '');
     }
 
-    /** Sửa một ô Master: Phong reset, Kiểm kê, mã Salework (mọi người); barcode, tên hàng (admin, vì đổi số tồn). */
+    /**
+     * Sửa số lượng của dòng XUẤT tự lấy từ Phiên in đơn ($id = "tu-dong:ngày:sản phẩm"): lưu thành dòng sửa tay thay cho
+     * TỔNG của ngày đó (Phiên in đơn đổi sau cũng không đè). Xoá dòng sửa tay thì lấy lại TỔNG.
+     */
+    public static function suaDongTuDong(string $id, string $cot, mixed $giaTri): void
+    {
+        Quyen::yeuCau('ghi_so');
+
+        if ($cot !== 'so_luong') {
+            throw new LoiNghiepVu('Dòng lấy từ Phiên in đơn chỉ sửa được số lượng.');
+        }
+
+        $goc = collect(self::dongTuDong(self::tenTheoBarcode()))->firstWhere('id', $id);
+
+        if ($goc === null) {
+            throw new LoiNghiepVu('Dòng này vừa đổi: tải lại trang rồi sửa lại.');
+        }
+
+        $moi = self::kiemSo($giaTri, batBuoc: true);
+
+        if ($moi === $goc['so_luong']) {
+            return;
+        }
+
+        $dong = OpsQuanKhoRow::query()->create([
+            'tab' => self::XUAT,
+            'barcode' => $goc['barcode'],
+            'quantity' => $moi,
+            'occurred_at' => $goc['luc'],
+            'note' => $goc['ghi_chu'],
+            'source' => self::NGUON_WEB,
+            'auto_key' => substr($id, strlen('tu-dong:')),
+            'created_by' => VaiTro::ten(),
+        ]);
+        self::ghiLichSu('XUẤT', $dong, 'Số lượng (sửa TỔNG Phiên in đơn)', (string) $goc['so_luong'], (string) $moi);
+    }
+
+    /**
+     * Sửa một ô Master: Phong reset, Kiểm kê, mã Salework (mọi người); barcode, tên hàng (admin, vì đổi số tồn).
+     * Số Nhập tay, Xuất, Tồn: thêm một dòng chênh lệch vào tab Nhập (Nhập tay, Tồn) hoặc XUẤT (Xuất), như ghi kiểm kê.
+     */
     public static function suaMaster(int $id, string $cot, mixed $giaTri): void
     {
         Quyen::yeuCau('ghi_so');
         $dong = OpsQuanKhoMaster::query()->findOrFail($id);
+
+        if (in_array($cot, ['nhap_tay', 'xuat', 'ton'], true)) {
+            self::suaSoMaster($dong, $cot, $giaTri);
+
+            return;
+        }
 
         [$truong, $nhan, $chiAdmin] = match ($cot) {
             'barcode' => ['barcode', 'Barcode', true],
@@ -422,6 +480,56 @@ final class QuanKho
 
         $dong->forceFill([$truong => $moi])->save();
         LichSuSua::ghi('Kho', 'Master · '.($dong->name ?: $dong->barcode), $nhan, $cu, (string) $moi, 'Sửa ô Master');
+    }
+
+    /**
+     * Gõ số mới vào ô Nhập tay / Xuất / Tồn của Master: ghi dòng chênh lệch (số mới − số đang có) với barcode của dòng,
+     * để ô đó thành đúng số vừa gõ mà các cột khác vẫn là công thức như sheet.
+     */
+    private static function suaSoMaster(OpsQuanKhoMaster $dong, string $cot, mixed $giaTri): void
+    {
+        $ma = self::chuanMa($dong->barcode);
+
+        if ($ma === '') {
+            throw new LoiNghiepVu('Dòng Master này chưa có barcode: thêm barcode trước rồi mới sửa số.');
+        }
+
+        $ten = self::tenTheoBarcode();
+
+        if (self::khoaTen($ten[$ma] ?? '') !== self::khoaTen($dong->name)) {
+            throw new LoiNghiepVu('Barcode này thuộc dòng Master "'.trim($ten[$ma] ?? '').'": sửa số ở dòng đó.');
+        }
+
+        $hang = collect(self::bangMaster())->firstWhere('id', (int) $dong->id);
+        $cu = (int) ($hang[$cot] ?? 0);
+        $moi = (int) self::kiemSo($giaTri, batBuoc: true);
+
+        if ($moi === $cu) {
+            return;
+        }
+
+        [$tab, $nhan] = match ($cot) {
+            'nhap_tay' => [self::NHAP, 'Nhập tay'],
+            'xuat' => [self::XUAT, 'Xuất'],
+            default => [self::NHAP, 'Tồn'],
+        };
+        $chenh = $moi - $cu;
+
+        if (abs($chenh) > self::SO_TOI_DA) {
+            throw new LoiNghiepVu('Số chênh quá lớn.');
+        }
+
+        OpsQuanKhoRow::query()->create([
+            'tab' => $tab,
+            'barcode' => $ma,
+            'quantity' => $chenh,
+            'occurred_at' => DongHo::thuc(),
+            'note' => "Sửa {$nhan} ở Master: {$cu} → {$moi}",
+            'source' => self::NGUON_WEB,
+            'created_by' => VaiTro::ten(),
+        ]);
+        LichSuSua::ghi('Kho', 'Master · '.trim((string) $dong->name), $nhan, (string) $cu, (string) $moi,
+            'Sửa số ở Master: thêm dòng '.($tab === self::XUAT ? 'XUẤT' : 'Nhập').' '.sprintf('%+d', $chenh));
     }
 
     public static function themMaster(?string $barcode, ?string $ten): int
@@ -458,19 +566,23 @@ final class QuanKho
         LichSuSua::ghi('Kho', 'Master · '.$dong->name, 'Xoá dòng', $dong->barcode.' · '.$dong->name, '', 'Xoá dòng Master');
     }
 
-    /** Dòng nhập từ sheet: chỉ admin sửa, xoá. Dòng gõ trên web: admin, hoặc chính người ghi. */
-    public static function coTheSuaDong(string $nguon, ?string $nguoi): bool
+    /**
+     * Dòng nhập từ sheet: chỉ admin sửa, xoá. Dòng gõ trên web: admin, hoặc chính người ghi.
+     * Dòng XUẤT của Phiên in đơn (tự động hay đã sửa tay): ai có quyền ghi sổ cũng sửa được, như sửa Phiên in đơn.
+     */
+    public static function coTheSuaDong(string $nguon, ?string $nguoi, bool $suaTay = false): bool
     {
         return match ($nguon) {
             self::NGUON_SHEET => VaiTro::laAdmin(),
-            self::NGUON_WEB => VaiTro::laAdmin() || $nguoi === VaiTro::ten(),
+            self::NGUON_WEB => $suaTay || VaiTro::laAdmin() || $nguoi === VaiTro::ten(),
+            self::NGUON_TU_DONG => true,
             default => false,
         };
     }
 
     private static function kiemQuyenDong(OpsQuanKhoRow $dong, string $viec): void
     {
-        if (! self::coTheSuaDong((string) $dong->source, $dong->created_by)) {
+        if (! self::coTheSuaDong((string) $dong->source, $dong->created_by, $dong->auto_key !== null)) {
             throw new LoiNghiepVu($dong->source === self::NGUON_SHEET
                 ? "Dòng chép từ sheet chỉ admin {$viec} được."
                 : "Chỉ người ghi dòng này hoặc admin {$viec} được.");

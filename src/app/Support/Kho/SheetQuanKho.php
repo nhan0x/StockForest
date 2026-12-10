@@ -419,7 +419,7 @@ class SheetQuanKho
                 'ton_tinh' => $t['ton'],
                 'khop' => $m['ton_sheet'] === null || $m['ton_sheet'] === $t['ton'],
             ], $duLieu['master'], $tinh),
-            'web_truoc_chot' => OpsQuanKhoRow::query()->where('source', QuanKho::NGUON_WEB)
+            'web_truoc_chot' => OpsQuanKhoRow::query()->where('source', QuanKho::NGUON_WEB)->whereNull('auto_key')
                 ->where('occurred_at', '<=', $ngayChot.' 23:59:59')->count(),
             'ngay_tu_dong' => OpsPrintDayState::query()->where('business_date', '>', $ngayChot)
                 ->where('business_date', '<=', DongHo::homNay())->orderBy('business_date')->pluck('business_date')->map(fn ($n): string => (string) $n)->all(),
@@ -440,6 +440,8 @@ class SheetQuanKho
 
         DB::transaction(function () use ($duLieu, $ngayChot, $tenFile, $nguoi, $bayGio, $xoaWebTruocChot, &$daXoaWeb): void {
             OpsQuanKhoRow::query()->where('source', QuanKho::NGUON_SHEET)->delete();
+            // Số sửa tay của dòng Phiên in đơn tới hết ngày chốt: ngày đó giờ lấy XUẤT từ sheet, nên bỏ luôn.
+            OpsQuanKhoRow::query()->whereNotNull('auto_key')->where('occurred_at', '<=', $ngayChot.' 23:59:59')->delete();
 
             if ($xoaWebTruocChot) {
                 $daXoaWeb = OpsQuanKhoRow::query()->where('source', QuanKho::NGUON_WEB)
