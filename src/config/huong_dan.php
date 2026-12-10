@@ -24,13 +24,14 @@ return [
         'meo' => 'Không cần chọn loại: mã chưa bàn giao là đơn huỷ, đã bàn giao là bom hàng. Mã còn bắn trên sheet thì tải tab Bom-Hủy dạng .csv rồi bấm **Nhập từ sheet Bom-Hủy**.',
     ],
     'nhap-xuat-ton' => [
-        'muc_dich' => 'Thay các tab **Nhập**, **XUẤT**, **Master** của sheet QUẢN KHO.',
+        'muc_dich' => 'Sheet **QUẢN KHO** trên web: tab XUẤT, Nhập, Master, Gui VN ở đáy trang như Google Sheets.',
         'cac_buoc' => [
-            '**Nhập**: ghi hàng mới về và hàng bom · huỷ · hoàn',
-            '**Xuất**: tự lấy từ tab Thống kê của Phiên in đơn, chỉ ghi tay hàng gửi kho Shopee, mẫu, hỏng',
-            '**Tồn kho**: Số ban đầu − Xuất + Nhập',
+            '**XUẤT**: mỗi ngày tự có dòng xuất bằng TỔNG của Phiên in đơn; xuất khác thì bắn barcode vào dòng cuối, gõ số lượng rồi Enter',
+            '**Nhập**: bắn barcode vào dòng cuối, số lượng để trống là 1; sửa số, ghi chú thẳng trên ô',
+            '**Master**: tồn = Nhập tay + Nhập tự động − Xuất; ghi Phong reset, Kiểm kê thẳng trên ô (Alt+Enter để xuống dòng)',
+            '**Gui VN**: hàng gửi từ VN, check ô E khi đã nhận đủ',
         ],
-        'meo' => 'Lần đầu: Admin bấm **Nhập từ sheet QUẢN KHO** ở tab Tồn kho (tải sheet dạng .xlsx) để lấy số ban đầu và lịch sử Nhập / XUẤT. Sau đó tồn tự cộng trừ.',
+        'meo' => 'Admin bấm **Nhập từ sheet QUẢN KHO** (tải sheet dạng .xlsx) để chép y sheet vào web; nhập lại bản mới thì thay bản cũ, dòng gõ trên web giữ nguyên.',
     ],
     'san-pham' => [
         'muc_dich' => 'Sản phẩm, combo, quà tặng.',

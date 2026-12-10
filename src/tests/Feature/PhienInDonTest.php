@@ -9,7 +9,7 @@ use App\Models\OpsPrintDayState;
 use App\Models\OpsReconciliation;
 use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
-use App\Support\Kho\NhapXuatTon;
+use App\Support\Kho\QuanKho;
 use App\Support\VaiTro;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -171,7 +171,7 @@ class PhienInDonTest extends TestCase
             $phien1['sua_tay'][0], array_flip(['san_pham', 'kenh', 'tu', 'thanh'])
         ));
         $this->assertSame(7, PhienInDon::theoSanPhamCaNgay()['u50']['tong']);
-        $this->assertSame(7, NhapXuatTon::bangXuat($ngay)->get('u50')['thong_ke']);
+        $this->assertSame(7, QuanKho::tongPhienInDon($ngay)['u50']);
         $this->assertSame(7, collect(PhienInDon::bangThongKe()['dong'])->firstWhere('khoa', 'u50')['cap'][1]['shopee']);
 
         // Phiên 2 chưa có phiếu Shopee: gõ số vào ô Shopee thì tạo phiếu Shopee cho phiên đó (đối chiếu Salework thấy ngay).
@@ -184,7 +184,7 @@ class PhienInDonTest extends TestCase
         Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'u30', 'TikTok', '', '1');
         $this->assertArrayNotHasKey($p1.'-TIKTOK', PhienInDon::duLieuSkill());
         $this->assertSame(0, PhienInDon::theoSanPhamCaNgay()['u30']['tong']);
-        $this->assertNull(NhapXuatTon::bangXuat($ngay)->get('u30'));
+        $this->assertArrayNotHasKey('u30', QuanKho::tongPhienInDon($ngay));
 
         // Ô của phiên đang mở vẫn là phần nhập tay; phiên chưa tới thì không sửa được.
         Livewire::test(PhienInDonThongKeNgay::class)
@@ -320,11 +320,8 @@ class PhienInDonTest extends TestCase
             ->call('capNhatCotPhu', 'u50', 'ht', '2')
             ->call('capNhatCotPhu', 'u50', 'ns', '1');
 
-        $xuat = NhapXuatTon::bangXuat(now('Asia/Ho_Chi_Minh')->toDateString())->get('u50');
-
-        $this->assertSame(10, $xuat['thong_ke']);
-        $this->assertSame(3, $xuat['ngoai_file']);
-        $this->assertSame(13, $xuat['tong']);
+        // TỔNG = Shopee 10 + HT 2 + NS 1: một dòng XUẤT tự động 13 cho Ủ 50ml.
+        $this->assertSame(13, QuanKho::tongPhienInDon(now('Asia/Ho_Chi_Minh')->toDateString())['u50']);
     }
 
     public function test_note_thieu_qua_chi_la_ghi_chu_khong_tru_ton_va_khong_vao_thong_ke(): void
@@ -352,7 +349,7 @@ class PhienInDonTest extends TestCase
         // Không đụng đến thống kê hay xuất kho
         $this->assertSame([], PhienInDon::cotPhuNgay());
         $this->assertSame(0, array_sum(array_column(PhienInDon::bangThongKe()['dong'], 'tong')));
-        $this->assertCount(0, NhapXuatTon::bangXuat(now('Asia/Ho_Chi_Minh')->toDateString()));
+        $this->assertSame([], QuanKho::tongPhienInDon(now('Asia/Ho_Chi_Minh')->toDateString()));
 
         Livewire::test(PhienInDon::class)
             ->call('xoaGhiChu', $ds[0]['id'])
