@@ -26,9 +26,9 @@ return [
     'nhap-xuat-ton' => [
         'muc_dich' => 'Sheet **QUẢN KHO** trên web: tab XUẤT, Nhập, Master ở đáy trang như Google Sheets.',
         'cac_buoc' => [
-            '**XUẤT**: mỗi ngày tự có dòng xuất bằng TỔNG của Phiên in đơn; xuất khác thì bắn barcode vào dòng cuối, gõ số lượng rồi Enter',
+            '**XUẤT**: mỗi ngày tự có dòng xuất bằng TỔNG của Phiên in đơn (gõ số khác vào ô thì số đó thay cho TỔNG); xuất khác thì bắn barcode vào dòng cuối, gõ số lượng rồi Enter',
             '**Nhập**: bắn barcode vào dòng cuối, số lượng để trống là 1; sửa số, ghi chú thẳng trên ô',
-            '**Master**: tồn = Nhập tay + Nhập tự động − Xuất; ghi Phong reset, Kiểm kê thẳng trên ô (Alt+Enter để xuống dòng)',
+            '**Master**: tồn = Nhập tay + Nhập tự động − Xuất; gõ thẳng số tồn (hoặc Nhập tay, Xuất) mới thì web tự ghi dòng chênh lệch vào tab Nhập / XUẤT; ghi Phong reset, Kiểm kê thẳng trên ô (Alt+Enter để xuống dòng)',
         ],
         'meo' => 'Admin bấm **Nhập từ sheet QUẢN KHO** (tải sheet dạng .xlsx) để chép y sheet vào web; nhập lại bản mới thì thay bản cũ, dòng gõ trên web giữ nguyên.',
     ],

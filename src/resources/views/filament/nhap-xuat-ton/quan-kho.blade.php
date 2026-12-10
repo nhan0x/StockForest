@@ -216,28 +216,34 @@
                 {{-- ============================================================ XUẤT / Nhập --}}
                 @if (in_array($tab, ['xuat', 'nhap'], true))
                     @foreach ($dong as $d)
-                        @php $tuDong = $d['nguon'] === \App\Support\Kho\QuanKho::NGUON_TU_DONG; @endphp
+                        @php
+                            $tuDong = $d['nguon'] === \App\Support\Kho\QuanKho::NGUON_TU_DONG;
+                            $suaTay = $d['sua_tay'];
+                        @endphp
                         <tr
                             wire:key="d-{{ $d['id'] }}"
-                            @class(['tu-dong' => $tuDong])
+                            @class(['tu-dong' => $tuDong || $suaTay, 'sua-tay' => $suaTay])
                             @if (isset($d['kieu']['cao'])) style="height: {{ $px($d['kieu']['cao']) }}" @endif
-                            @if ($tuDong) title="Tự lấy TỔNG của Phiên in đơn ngày {{ substr($d['gio'], 0, 10) }}. Sửa số ở Phiên in đơn." @endif
+                            @if ($tuDong) title="Tự lấy TỔNG của Phiên in đơn ngày {{ substr($d['gio'], 0, 10) }}. Gõ số khác vào ô số lượng thì số đó thay cho TỔNG." @endif
+                            @if ($suaTay) title="Số đã sửa tay thay cho TỔNG của Phiên in đơn. Bấm × ở số dòng để lấy lại TỔNG." @endif
                         >
                             <th class="so">
                                 <span class="so-chu">{{ $d['so_dong'] }}</span>
-                                @if ($d['sua'])
+                                @if ($d['sua'] && ! $tuDong)
                                     <button
                                         type="button"
                                         class="sf-qk-xoa"
-                                        title="Xoá dòng {{ $d['so_dong'] }}"
-                                        aria-label="Xoá dòng {{ $d['so_dong'] }}"
+                                        title="{{ $suaTay ? 'Bỏ số sửa tay, lấy lại TỔNG Phiên in đơn' : 'Xoá dòng '.$d['so_dong'] }}"
+                                        aria-label="{{ $suaTay ? 'Lấy lại TỔNG Phiên in đơn dòng '.$d['so_dong'] : 'Xoá dòng '.$d['so_dong'] }}"
                                         wire:click="xoaDong({{ $d['id'] }})"
-                                        wire:confirm="Xoá dòng {{ $d['so_dong'] }} ({{ $d['ten'] ?: $d['barcode'] }}{{ $d['so_luong'] === null ? '' : ' · '.$d['so_luong'] }})?"
+                                        wire:confirm="{{ $suaTay
+                                            ? 'Bỏ số sửa tay ở dòng '.$d['so_dong'].' ('.($d['ten'] ?: $d['barcode']).' · '.$d['so_luong'].'), lấy lại TỔNG của Phiên in đơn?'
+                                            : 'Xoá dòng '.$d['so_dong'].' ('.($d['ten'] ?: $d['barcode']).($d['so_luong'] === null ? '' : ' · '.$d['so_luong']).')?' }}"
                                     >×</button>
                                 @endif
                             </th>
                             <td class="cA" title="{{ $d['barcode'] }}" style="{{ KieuXlsx::css($d['kieu']['A'] ?? null) }}">
-                                @if ($d['sua'])
+                                @if ($d['sua'] && ! $tuDong && ! $suaTay)
                                     <input class="o o-ma" value="{{ $d['barcode'] }}" aria-label="Barcode dòng {{ $d['so_dong'] }}" spellcheck="false"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'barcode')"
                                         x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
@@ -247,7 +253,11 @@
                             </td>
                             <td class="cB" style="{{ KieuXlsx::css($d['kieu']['B'] ?? null) }}">{{ $d['ten'] }}</td>
                             <td class="cC" style="{{ KieuXlsx::css($d['kieu']['C'] ?? null) }}">
-                                @if ($d['sua'])
+                                @if ($d['sua'] && $tuDong)
+                                    <input class="o o-so" value="{{ $soChu($d['so_luong']) }}" inputmode="numeric" aria-label="Số lượng dòng {{ $d['so_dong'] }}"
+                                        x-on:change="sua($el, 'suaDongTuDong', {{ \Illuminate\Support\Js::from($d['id']) }}, 'so_luong')"
+                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                @elseif ($d['sua'])
                                     <input class="o o-so" value="{{ $soChu($d['so_luong']) }}" inputmode="numeric" aria-label="Số lượng dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'so_luong')"
                                         x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
@@ -257,7 +267,7 @@
                             </td>
                             <td class="cD" style="{{ KieuXlsx::css($d['kieu']['D'] ?? null) }}">{{ $d['gio'] }}</td>
                             <td class="cE" style="{{ KieuXlsx::css($d['kieu']['E'] ?? null) }}">
-                                @if ($d['sua'])
+                                @if ($d['sua'] && ! $tuDong)
                                     <input class="o" value="{{ $d['ghi_chu'] }}" aria-label="Ghi chú dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'ghi_chu')"
                                         x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
@@ -327,12 +337,29 @@
                                     <div class="o-chu">{{ $m['ten'] }}</div>
                                 @endif
                             </td>
-                            @if ($hienCotAn)
-                                @foreach (['C' => 'chua_nhan', 'D' => 'nhap_tay', 'E' => 'nhap_tu_dong', 'F' => 'xuat'] as $cot => $khoa)
-                                    <td class="c{{ $cot }}" style="{{ KieuXlsx::css($m['kieu'][$cot] ?? null) }}">{{ $m[$khoa] }}</td>
-                                @endforeach
-                            @endif
-                            <td class="cG" style="{{ KieuXlsx::css($m['kieu']['G'] ?? null) }}" data-testid="ton-{{ $m['barcode'] }}">{{ $m['ton'] }}</td>
+                            @php
+                                // Nhập tay, Xuất, Tồn gõ số mới được: web thêm dòng chênh lệch vào Nhập / XUẤT. Chưa nhận, Nhập tự động lấy từ tab Gui VN của sheet.
+                                $cotSo = $hienCotAn
+                                    ? ['C' => 'chua_nhan', 'D' => 'nhap_tay', 'E' => 'nhap_tu_dong', 'F' => 'xuat', 'G' => 'ton']
+                                    : ['G' => 'ton'];
+                            @endphp
+                            @foreach ($cotSo as $cot => $khoa)
+                                <td
+                                    class="c{{ $cot }}"
+                                    style="{{ KieuXlsx::css($m['kieu'][$cot] ?? null) }}"
+                                    @if (in_array($khoa, ['chua_nhan', 'nhap_tu_dong'], true)) title="Lấy từ tab Gui VN của sheet QUẢN KHO" @endif
+                                >
+                                    @if ($coQuyen && in_array($khoa, ['nhap_tay', 'xuat', 'ton'], true))
+                                        <input class="o o-so" data-testid="{{ $khoa }}-{{ $m['barcode'] }}" value="{{ $m[$khoa] }}" inputmode="numeric" spellcheck="false"
+                                            aria-label="{{ ['nhap_tay' => 'Nhập tay', 'xuat' => 'Xuất', 'ton' => 'Tồn'][$khoa] }} {{ trim($m['ten']) }}"
+                                            title="Gõ số mới rồi Enter: web ghi thêm dòng chênh lệch vào tab {{ $khoa === 'xuat' ? 'XUẤT' : 'Nhập' }}"
+                                            x-on:change="sua($el, 'suaMaster', {{ $m['id'] }}, '{{ $khoa }}')"
+                                            x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
+                                    @else
+                                        <span data-testid="{{ $khoa }}-{{ $m['barcode'] }}">{{ $m[$khoa] }}</span>
+                                    @endif
+                                </td>
+                            @endforeach
                             @foreach (['H' => 'reset', 'I' => 'kiem_ke', 'J' => 'salework'] as $cot => $khoa)
                                 <td class="c{{ $cot }}" style="{{ KieuXlsx::css($m['kieu'][$cot] ?? null) }}">
                                     @if ($coQuyen)
@@ -507,6 +534,9 @@
 .sf-qk-bang .o-chu[contenteditable]:focus { box-shadow: inset 0 0 0 2px #1a73e8; background: rgb(26 115 232 / .04); }
 .sf-qk-bang td.trong { color: #80868b; font-style: italic; }
 .sf-qk-bang tr.tu-dong td.cE a { color: #1155cc; text-decoration: underline; }
+/* Số đã sửa tay thay cho TỔNG Phiên in đơn: góc ô có tam giác cam như ô có ghi chú trên sheet. */
+.sf-qk-bang tr.sua-tay td.cC { position: relative; }
+.sf-qk-bang tr.sua-tay td.cC::after { content: ''; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 8px 8px 0; border-color: transparent #f29900 transparent transparent; pointer-events: none; }
 
 /* Ô sửa trông như ô sheet; bấm vào thì có viền xanh như ô đang chọn. */
 .sf-qk-bang input.o {
