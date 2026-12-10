@@ -147,7 +147,7 @@ class QuanKhoTest extends TestCase
         $this->assertSame(6, OpsQuanKhoRow::query()->find($id)->quantity);
     }
 
-    public function test_master_sua_o_ghi_chu_va_gui_vn_check_thi_chuyen_sang_nhap_tu_dong(): void
+    public function test_master_sua_o_ghi_chu_theo_quyen_va_gui_vn_tu_sheet_van_vao_ton(): void
     {
         $this->daNhapSheet();
         $this->actingAs($this->nhanVien);
@@ -163,30 +163,23 @@ class QuanKhoTest extends TestCase
         $this->assertSame("7/12 11855\n10/12 100", $master->fresh()->check_note);
         $this->assertSame(self::U50, $master->fresh()->barcode);
 
-        // Gửi 24 Ủ 50ml từ VN: tên tự lấy theo barcode ở Master; chưa check là "chưa nhận", chưa vào tồn.
-        $trang = Livewire::test(NhapXuatKho::class)->set('tab', 'gui-vn')
-            ->call('themGuiVn', self::U50, '', '24', 'T3')
-            ->assertReturned(['loi' => false])
-            ->assertSee('Dầu Ủ 50ml Mới');
-        $gui = OpsQuanKhoGuiVn::query()->sole();
+        // Dòng Gui VN chép từ sheet (không hiện trên web) vẫn vào tồn như cột G của sheet: chưa check là "chưa nhận".
+        $gui = OpsQuanKhoGuiVn::query()->create(['position' => 1, 'barcode' => self::U50, 'name' => 'Dầu Ủ 50ml Mới', 'quantity' => 24, 'checked' => false, 'source' => 'sheet']);
         $this->assertSame(['chua_nhan' => 24, 'nhap_tu_dong' => 0, 'ton' => 100], array_intersect_key(QuanKho::bangMaster()[0], array_flip(['chua_nhan', 'nhap_tu_dong', 'ton'])));
 
-        $trang->call('suaGuiVn', $gui->id, 'check', true)->assertReturned(['loi' => false]);
+        $gui->update(['checked' => true]);
         $this->assertSame(['chua_nhan' => 0, 'nhap_tu_dong' => 24, 'ton' => 124], array_intersect_key(QuanKho::bangMaster()[0], array_flip(['chua_nhan', 'nhap_tu_dong', 'ton'])));
-
-        // Nhân viên không xoá được dòng Gui VN.
-        $trang->call('xoaGuiVn', $gui->id)->assertReturned(['loi' => true]);
-        $this->assertNotNull($gui->fresh());
     }
 
-    public function test_trang_co_thanh_4_tab_o_day_va_cot_an_cua_master(): void
+    public function test_trang_co_thanh_3_tab_o_day_khong_co_gui_vn_va_cot_an_cua_master(): void
     {
         $this->daNhapSheet();
 
-        Livewire::withQueryParams(['tab' => 'khong-co'])->test(NhapXuatKho::class)
+        Livewire::withQueryParams(['tab' => 'gui-vn'])->test(NhapXuatKho::class)
             ->assertSet('tab', 'xuat')
             ->assertSeeHtml('data-testid="tab-xuat"')
-            ->assertSeeHtml('data-testid="tab-gui-vn"')
+            ->assertSeeHtml('data-testid="tab-master"')
+            ->assertDontSeeHtml('data-testid="tab-gui-vn"')
             ->assertSee('Tên hàng XUẤT')
             ->assertSeeHtml('data-testid="o-ban-barcode"')
             ->set('tab', 'master')

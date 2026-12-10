@@ -28,7 +28,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 /**
- * Nhập · Xuất · Tồn kho: chép y sheet QUẢN KHO với 4 tab XUẤT, Nhập, Master, Gui VN (thanh tab ở đáy như Google Sheets).
+ * Nhập · Xuất · Tồn kho: chép y sheet QUẢN KHO với 3 tab XUẤT, Nhập, Master (thanh tab ở đáy như Google Sheets).
+ * Tab Gui VN không hiện (chủ kho không dùng, 10/12/2026); hàng Gui VN đã check trên sheet vẫn tính vào tồn như cột G của sheet.
  * Ô sửa thẳng trên lưới như sheet; dòng cuối của XUẤT / Nhập là ô bắn barcode. Cách tính ở QuanKho.
  */
 class NhapXuatKho extends Page
@@ -50,7 +51,6 @@ class NhapXuatKho extends Page
         'xuat' => ['XUẤT', '#ff0000'],
         'nhap' => ['Nhập', '#ffff00'],
         'master' => ['Master', '#00ff00'],
-        'gui-vn' => ['Gui VN', '#0000ff'],
     ];
 
     /** Số dòng cuối hiện trên XUẤT / Nhập (như cuộn lên trên sheet để xem dòng cũ). */
@@ -97,8 +97,7 @@ class NhapXuatKho extends Page
 
         return match ($this->tab) {
             'nhap' => 'Như tab Nhập của sheet QUẢN KHO · bắn barcode vào dòng cuối, số lượng để trống là 1',
-            'master' => 'Như tab Master · tồn = Nhập tay + Nhập tự động (Gui VN đã check) − Xuất, cộng theo tên hàng như sheet',
-            'gui-vn' => 'Như tab Gui VN · check khi đã nhận đủ: số chuyển từ "Chưa nhận" sang "Nhập tự động" ở Master',
+            'master' => 'Như tab Master · tồn = Nhập tay + Nhập tự động − Xuất, cộng theo tên hàng như sheet',
             default => 'Như tab XUẤT của sheet QUẢN KHO · '.$tuDong.' · ghi thêm xuất khác ở dòng cuối',
         };
     }
@@ -130,21 +129,6 @@ class NhapXuatKho extends Page
         }
 
         $ten = QuanKho::tenTheoBarcode();
-
-        if ($this->tab === 'gui-vn') {
-            $guiVn = QuanKho::guiVn()->map(fn ($g): array => [
-                'id' => (int) $g->id,
-                'barcode' => (string) $g->barcode,
-                'ten' => (string) $g->name,
-                'so_luong' => $g->quantity,
-                'ky_hieu' => (string) $g->box_note,
-                'da_check' => (bool) $g->checked,
-                'ghi_chu' => (string) $g->actual_note,
-                'kieu' => is_array($g->style) ? $g->style : [],
-            ])->all();
-
-            return $chung + ['guiVn' => $this->loc($guiVn, ['barcode', 'ten', 'ky_hieu', 'ghi_chu']), 'tenTheoBarcode' => $ten];
-        }
 
         $tatCa = QuanKho::dong($this->tab === 'nhap' ? QuanKho::NHAP : QuanKho::XUAT, $ten);
         $tong = count($tatCa);
@@ -255,24 +239,6 @@ class NhapXuatKho extends Page
     }
 
     /** @return array{loi: bool} */
-    public function themGuiVn(string $barcode, string $ten, string $soLuong, string $kyHieu = ''): array
-    {
-        return $this->lam(fn () => QuanKho::themGuiVn($barcode, $ten, $soLuong, $kyHieu));
-    }
-
-    /** @return array{loi: bool} */
-    public function suaGuiVn(int $id, string $cot, string|bool $giaTri): array
-    {
-        return $this->lam(fn () => QuanKho::suaGuiVn($id, $cot, $giaTri));
-    }
-
-    /** @return array{loi: bool} */
-    public function xoaGuiVn(int $id): array
-    {
-        return $this->lam(fn () => QuanKho::xoaGuiVn($id), 'Đã xoá dòng Gui VN');
-    }
-
-    /** @return array{loi: bool} */
     private function lam(Closure $viec, ?string $xong = null): array
     {
         try {
@@ -310,7 +276,7 @@ class NhapXuatKho extends Page
             ->visible(fn (): bool => VaiTro::laAdmin())
             ->modalHeading('Nhập từ sheet QUẢN KHO')
             ->modalDescription('Trên Google Sheets mở file QUẢN KHO, bấm Tệp → Tải xuống → Microsoft Excel (.xlsx), rồi chọn file đó ở đây. '
-                .'Cả 4 tab XUẤT, Nhập, Master, Gui VN được chép y vào web (cả màu). Nhập lại bản mới thì thay bản cũ; dòng gõ trên web giữ nguyên.')
+                .'Tab XUẤT, Nhập, Master được chép y vào web (cả màu). Nhập lại bản mới thì thay bản cũ; dòng gõ trên web giữ nguyên.')
             ->modalWidth(Width::FiveExtraLarge)
             ->modalSubmitActionLabel('Nhập vào web')
             ->schema([
@@ -353,7 +319,7 @@ class NhapXuatKho extends Page
                 Notification::make()
                     ->title('Đã nhập sheet QUẢN KHO')
                     ->body(new HtmlString(implode('<br>', array_filter([
-                        "XUẤT {$kq['xuat']} dòng · Nhập {$kq['nhap']} dòng · Master {$kq['master']} dòng · Gui VN {$kq['gui_vn']} dòng.",
+                        "XUẤT {$kq['xuat']} dòng · Nhập {$kq['nhap']} dòng · Master {$kq['master']} dòng.",
                         'XUẤT theo đơn từ '.date('d/m', strtotime($kq['ngay_chot'].' +1 day')).' tự lấy từ Phiên in đơn.',
                         $kq['da_xoa_web'] > 0 ? "Đã xoá {$kq['da_xoa_web']} dòng gõ trên web tới ngày chốt." : null,
                     ]))))

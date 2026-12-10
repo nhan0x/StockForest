@@ -7,8 +7,8 @@
 @endphp
 <div class="sf-xts" data-testid="xem-truoc-sheet-quan-kho">
     <p>
-        <strong>Sẽ chép y 4 tab</strong>: XUẤT {{ $so($kh['xuat']) }} dòng · Nhập {{ $so($kh['nhap']) }} dòng ·
-        Master {{ $kh['master'] }} dòng · Gui VN {{ $kh['gui_vn'] }} dòng (thay bản đã nhập lần trước).
+        <strong>Sẽ chép y tab XUẤT, Nhập, Master</strong>: XUẤT {{ $so($kh['xuat']) }} dòng · Nhập {{ $so($kh['nhap']) }} dòng ·
+        Master {{ $kh['master'] }} dòng (thay bản đã nhập lần trước).
         XUẤT lấy từ sheet tới hết ngày {{ $ngay }}@if ($kh['ngay_tu_dong'] !== []), sau đó tự lấy TỔNG của Phiên in đơn các ngày
             {{ collect($kh['ngay_tu_dong'])->map(fn ($n) => \Illuminate\Support\Carbon::parse($n)->format('d/m'))->implode(', ') }}@endif.
     </p>
@@ -39,6 +39,12 @@
             </tbody>
         </table>
     </div>
+
+    @if ($kh['gui_vn'] > 0)
+        <p class="sf-xts-phu">
+            Tồn tính cả hàng ở tab Gui VN ({{ $kh['gui_vn'] }} dòng) như cột tồn của sheet: đã check là đã nhận. Web không hiện tab Gui VN.
+        </p>
+    @endif
 
     @if ($lech > 0)
         <p class="sf-xts-loi">

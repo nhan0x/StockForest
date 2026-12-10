@@ -1,5 +1,5 @@
 {{--
-    Sheet QUẢN KHO trên web: 4 tab XUẤT, Nhập, Master, Gui VN, thanh tab ở đáy như Google Sheets.
+    Sheet QUẢN KHO trên web: tab XUẤT, Nhập, Master, thanh tab ở đáy như Google Sheets (không có tab Gui VN).
     Cột rộng theo tỉ lệ sheet, kiểu chữ / màu lấy từ lần nhập sheet mới nhất (chưa nhập thì dùng kiểu mặc định trong CSS dưới).
     Ô sửa thẳng như sheet: Enter hoặc bấm ra ngoài là lưu, Esc là bỏ. Ô nhiều dòng: Alt+Enter xuống dòng.
     Dòng cuối của XUẤT / Nhập là ô bắn barcode (máy quét gõ mã rồi Enter); Nhập để trống số lượng là 1 như sheet.
@@ -8,8 +8,7 @@
     use App\Filament\Pages\PhienInDon;
     use App\Support\Kho\KieuXlsx;
 
-    $khoaKieu = $tab === 'gui-vn' ? 'gui_vn' : $tab;
-    $kt = $kieu[$khoaKieu] ?? [];
+    $kt = $kieu[$tab] ?? [];
     $kieuDong = $kt['dong'] ?? [];
     $kieuTieuDe = $kt['tieu_de'] ?? [];
     $px = fn ($pt): string => round((float) $pt * 4 / 3, 2).'px';
@@ -19,12 +18,11 @@
     $rong = match ($tab) {
         'xuat' => ['A' => 223, 'B' => 389, 'C' => 213, 'D' => 265, 'E' => 293],
         'nhap' => ['A' => 271, 'B' => 339, 'C' => 271, 'D' => 271, 'E' => 271],
-        'master' => array_merge(
+        default => array_merge(
             ['A' => 131, 'B' => 399],
             $hienCotAn ? ['C' => 106, 'D' => 106, 'E' => 106, 'F' => 106] : [],
             ['G' => 154, 'H' => 288, 'I' => 341, 'J' => 250],
         ),
-        default => ['A' => 146, 'B' => 295, 'C' => 96, 'D' => 139, 'E' => 127, 'F' => 75, 'G' => 75, 'H' => 75],
     };
     $tongRong = array_sum($rong);
 @endphp
@@ -139,12 +137,6 @@
             this.$refs.msMa.value = '';
             this.$refs.msTen.value = '';
         },
-        async themGuiVn() {
-            const kq = await this.goi('themGuiVn', this.$refs.gvMa.value.trim(), this.$refs.gvTen.value.trim(), this.$refs.gvSo.value.trim(), this.$refs.gvKh.value.trim());
-            if (kq && kq.loi) { this.bip(); return; }
-            ['gvMa', 'gvTen', 'gvSo', 'gvKh'].forEach((r) => this.$refs[r].value = '');
-            this.$refs.gvMa.focus();
-        },
     }"
 >
     <div class="sf-qk-cong-cu">
@@ -206,13 +198,9 @@
                     $tieuDe = match ($tab) {
                         'xuat' => ['A' => 'Barcode', 'B' => 'Tên hàng XUẤT', 'C' => "Số lượng \nXUẤT kho", 'D' => "Ngày giờ \nhiển thị tự động", 'E' => 'Ghi chú'],
                         'nhap' => ['A' => 'Barcode', 'B' => 'Tên hàng NHẬP', 'C' => "Số lượng \nNHẬP KHO", 'D' => "Ngày giờ \nhiển thị tự động", 'E' => 'Ghi chú'],
-                        'master' => [
+                        default => [
                             'A' => ' ', 'B' => 'Tên hàng', 'C' => 'Chưa nhận', 'D' => 'Nhập tay', 'E' => 'Nhap tu dong', 'F' => 'Xuất',
                             'G' => now('Asia/Ho_Chi_Minh')->format('d/m/Y'), 'H' => 'Phong reset', 'I' => 'Kiểm kê', 'J' => 'MA HANG SALEWORK',
-                        ],
-                        default => [
-                            'A' => ' ', 'B' => 'TÊN HÀNG', 'C' => 'SL', 'D' => "Kí hiệu \nthùng\nNote", 'E' => "Check\nChỉ Check khi\nsố lượng đúng",
-                            'F' => "Khong duoc\nXoa", 'G' => 'HÀNG CHƯA NHẬN', 'H' => "Ghi chú \nsố lượng \nthực tế",
                         ],
                     };
                 @endphp
@@ -309,7 +297,7 @@
                     @endif
 
                 {{-- ============================================================ Master --}}
-                @elseif ($tab === 'master')
+                @else
                     @forelse ($master as $i => $m)
                         <tr wire:key="m-{{ $m['id'] }}" @if (isset($m['kieu']['cao'])) style="height: {{ $px($m['kieu']['cao']) }}" @endif>
                             <th class="so">
@@ -373,83 +361,6 @@
                         </tr>
                     @endif
 
-                {{-- ============================================================ Gui VN --}}
-                @else
-                    @foreach ($guiVn as $i => $g)
-                        <tr wire:key="g-{{ $g['id'] }}" @if (isset($g['kieu']['cao'])) style="height: {{ $px($g['kieu']['cao']) }}" @endif>
-                            <th class="so">
-                                <span class="so-chu">{{ $i + 2 }}</span>
-                                @if ($laAdmin)
-                                    <button type="button" class="sf-qk-xoa" title="Xoá dòng {{ $i + 2 }}" aria-label="Xoá dòng {{ $i + 2 }}"
-                                        wire:click="xoaGuiVn({{ $g['id'] }})"
-                                        wire:confirm="Xoá dòng {{ $i + 2 }} ({{ trim($g['ten']) }} · {{ $g['so_luong'] }})?">×</button>
-                                @endif
-                            </th>
-                            <td class="cA" title="{{ $g['barcode'] }}" style="{{ KieuXlsx::css($g['kieu']['A'] ?? null) }}">
-                                @if ($coQuyen)
-                                    <input class="o o-ma" value="{{ $g['barcode'] }}" aria-label="Barcode dòng {{ $i + 2 }}" spellcheck="false"
-                                        x-on:change="sua($el, 'suaGuiVn', {{ $g['id'] }}, 'barcode')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
-                                @else
-                                    {{ $g['barcode'] }}
-                                @endif
-                            </td>
-                            <td class="cB" style="{{ KieuXlsx::css($g['kieu']['B'] ?? null) }}">
-                                @if ($coQuyen)
-                                    <div class="o-chu" contenteditable="plaintext-only" spellcheck="false" x-on:focus="vaoO($el)" x-on:mouseup="if ($el.dataset.moiVao) { delete $el.dataset.moiVao; cuoiO($el) }" x-on:keydown="delete $el.dataset.moiVao" data-cu="{{ $g['ten'] }}"
-                                        aria-label="Tên hàng dòng {{ $i + 2 }}"
-                                        x-on:blur="sua($el, 'suaGuiVn', {{ $g['id'] }}, 'ten')"
-                                        x-on:keydown.enter="enterXuongDong($event, $el)" x-on:keydown.escape="huy($el)">{{ $g['ten'] }}</div>
-                                @else
-                                    <div class="o-chu">{{ $g['ten'] }}</div>
-                                @endif
-                            </td>
-                            @foreach (['C' => 'so_luong', 'D' => 'ky_hieu'] as $cot => $khoa)
-                                <td class="c{{ $cot }}" style="{{ KieuXlsx::css($g['kieu'][$cot] ?? null) }}">
-                                    @if ($coQuyen)
-                                        <input class="o" value="{{ $soChu($g[$khoa]) }}" @if ($khoa === 'so_luong') inputmode="numeric" @endif
-                                            aria-label="{{ $cot === 'C' ? 'SL' : 'Kí hiệu thùng' }} dòng {{ $i + 2 }}"
-                                            x-on:change="sua($el, 'suaGuiVn', {{ $g['id'] }}, '{{ $khoa }}')"
-                                            x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
-                                    @else
-                                        {{ $soChu($g[$khoa]) }}
-                                    @endif
-                                </td>
-                            @endforeach
-                            <td class="cE" style="{{ KieuXlsx::css($g['kieu']['E'] ?? null) }}">
-                                <input type="checkbox" class="o-check" @checked($g['da_check']) @disabled(! $coQuyen)
-                                    aria-label="Đã nhận đủ dòng {{ $i + 2 }}"
-                                    x-on:change="sua($el, 'suaGuiVn', {{ $g['id'] }}, 'check')">
-                            </td>
-                            <td class="cF" style="{{ KieuXlsx::css($g['kieu']['F'] ?? null) }}">{{ $g['da_check'] ? $soChu($g['so_luong']) : '' }}</td>
-                            <td class="cG" style="{{ KieuXlsx::css($g['kieu']['G'] ?? null) }}">{{ $g['da_check'] ? 0 : $soChu($g['so_luong']) }}</td>
-                            <td class="cH" style="{{ KieuXlsx::css($g['kieu']['H'] ?? null) }}">
-                                @if ($coQuyen)
-                                    <input class="o" value="{{ $g['ghi_chu'] }}" aria-label="Ghi chú số lượng thực tế dòng {{ $i + 2 }}"
-                                        x-on:change="sua($el, 'suaGuiVn', {{ $g['id'] }}, 'ghi_chu')"
-                                        x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape="huy($el)">
-                                @else
-                                    {{ $g['ghi_chu'] }}
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-
-                    @if ($coQuyen && ! $dangTim)
-                        <tr class="sf-qk-moi" wire:key="moi-gui-vn">
-                            <th class="so">{{ count($guiVn) + 2 }}</th>
-                            <td class="cA"><input x-ref="gvMa" wire:ignore class="o" placeholder="Barcode" aria-label="Barcode dòng Gui VN mới"
-                                x-on:input="if ($refs.gvTen.value === '' || $refs.gvTen.dataset.tu === '1') { $refs.gvTen.value = tenCua($el.value); $refs.gvTen.dataset.tu = '1' }"
-                                x-on:keydown.enter.prevent="$refs.gvSo.focus()"></td>
-                            <td class="cB"><input x-ref="gvTen" wire:ignore class="o" placeholder="Tên hàng" aria-label="Tên hàng dòng Gui VN mới"
-                                x-on:input="$el.dataset.tu = '0'" x-on:keydown.enter.prevent="$refs.gvSo.focus()"></td>
-                            <td class="cC"><input x-ref="gvSo" wire:ignore class="o" inputmode="numeric" placeholder="SL" aria-label="SL dòng Gui VN mới"
-                                x-on:keydown.enter.prevent="themGuiVn()"></td>
-                            <td class="cD"><input x-ref="gvKh" wire:ignore class="o" placeholder="Kí hiệu" aria-label="Kí hiệu thùng dòng Gui VN mới"
-                                x-on:keydown.enter.prevent="themGuiVn()"></td>
-                            <td colspan="4" class="goi-y">Hàng mới gửi từ VN: nhập rồi Enter. Nhận đủ thì check ô E.</td>
-                        </tr>
-                    @endif
                 @endif
             </tbody>
         </table>
@@ -571,7 +482,6 @@
 .sf-qk[data-tab="xuat"] .sf-qk-bang tbody tr { height: 39px; }
 .sf-qk[data-tab="nhap"] .sf-qk-bang tbody tr { height: 51px; }
 .sf-qk[data-tab="master"] .sf-qk-bang tbody tr { height: 73px; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody tr { height: 49px; }
 .sf-qk-bang tbody td { vertical-align: middle; }
 .sf-qk-bang tbody td.cA { font-family: 'Libre Barcode 39', monospace; font-size: 13.33px; text-align: left; }
 .sf-qk[data-tab="xuat"] .sf-qk-bang tbody td.cB { background: #b7e1cd; font-family: 'Times New Roman', serif; font-size: 16px; }
@@ -592,14 +502,6 @@
 .sf-qk[data-tab="master"] .sf-qk-bang tbody td.cH,
 .sf-qk[data-tab="master"] .sf-qk-bang tbody td.cI,
 .sf-qk[data-tab="master"] .sf-qk-bang tbody td.cJ { font-family: 'Times New Roman', serif; text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cA { text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cB { font-family: 'Times New Roman', serif; font-size: 14.67px; white-space: normal; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cC { font-family: 'Times New Roman', serif; font-size: 32px; text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cD { font-family: 'Times New Roman', serif; font-size: 24px; text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cE { background: #00ff00; text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cF { font-family: 'Times New Roman', serif; font-size: 32px; text-align: center; }
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cG,
-.sf-qk[data-tab="gui-vn"] .sf-qk-bang tbody td.cH { font-family: 'Times New Roman', serif; font-size: 16px; }
 /* Ô nhiều dòng (tên hàng Master, Phong reset, Kiểm kê...) giữ xuống dòng như sheet. */
 .sf-qk-bang .o-chu { white-space: pre-wrap; overflow-wrap: anywhere; outline: none; min-height: 1em; }
 .sf-qk-bang .o-chu[contenteditable]:focus { box-shadow: inset 0 0 0 2px #1a73e8; background: rgb(26 115 232 / .04); }
@@ -623,8 +525,6 @@
 /* Barcode hiện bằng phông mã vạch như sheet; đang sửa thì hiện số cho dễ đọc. */
 .sf-qk-bang input.o-ma:focus { font-family: Arial, sans-serif; font-size: 13.33px; }
 .sf-qk-bang input.o::placeholder { color: #9aa0a6; font-family: Arial, sans-serif; font-size: 13px; font-weight: 400; }
-.sf-qk-bang input.o-check { width: 18px; height: 18px; accent-color: #188038; cursor: pointer; }
-.sf-qk-bang input.o-check:disabled { cursor: default; }
 
 .sf-qk-xoa {
     display: none;
