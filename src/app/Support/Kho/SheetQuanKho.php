@@ -20,9 +20,9 @@ use Throwable;
 /**
  * Đưa nguyên sheet QUẢN KHO vào web từ file .xlsx (Google Sheets: Tệp → Tải xuống → Microsoft Excel).
  *
- * Mỗi lần nhập thay toàn bộ dòng chép từ sheet của 4 tab XUẤT, Nhập, Master, Gui VN (dòng gõ trên web giữ nguyên),
- * giữ cả màu từng dòng của Master và Gui VN. Ngày chốt mặc định là ngày cuối sheet còn ghi XUẤT: từ ngày sau đó tab
- * XUẤT tự lấy TỔNG của Phiên in đơn.
+ * Mỗi lần nhập thay toàn bộ dòng chép từ sheet của tab XUẤT, Nhập, Master (dòng gõ trên web giữ nguyên), giữ cả màu từng ô.
+ * Tab Gui VN (nếu file có) chỉ giữ số để tồn Master bằng cột G của sheet; web không hiện tab này.
+ * Ngày chốt mặc định là ngày cuối sheet còn ghi XUẤT: từ ngày sau đó tab XUẤT tự lấy TỔNG của Phiên in đơn.
  */
 class SheetQuanKho
 {
@@ -39,7 +39,7 @@ class SheetQuanKho
      *     xuat: list<array{dong: int, barcode: string, ten_sheet: string, so_luong: ?int, luc: ?string, ghi_chu: ?string, kieu: array<string, mixed>}>,
      *     nhap: list<array{dong: int, barcode: string, ten_sheet: string, so_luong: ?int, luc: ?string, ghi_chu: ?string, kieu: array<string, mixed>}>,
      *     master: list<array{dong: int, barcode: string, ten: string, ton_sheet: ?int, reset: ?string, kiem_ke: ?string, salework: ?string, kieu: array<string, mixed>}>,
-     *     gui_vn: list<array{dong: int, barcode: string, ten: string, so_luong: ?int, ky_hieu: ?string, da_check: bool, ghi_chu: ?string, kieu: array<string, mixed>}>,
+     *     gui_vn: list<array{dong: int, barcode: string, ten: string, so_luong: ?int, ky_hieu: ?string, da_check: bool, ghi_chu: ?string}>,
      *     ngay_cuoi_xuat: ?string,
      *     kieu: array<string, array{tieu_de: array<string, mixed>, dong: array<string, mixed>}>
      * }
@@ -90,7 +90,8 @@ class SheetQuanKho
             $boDoc->close();
         }
 
-        foreach (['xuat' => 'XUẤT', 'nhap' => 'Nhập', 'master' => 'Master', 'gui_vn' => 'Gui VN'] as $khoa => $nhan) {
+        // Tab Gui VN không bắt buộc (web không hiện tab này); có thì hàng đã check vẫn vào tồn như cột G của sheet.
+        foreach (['xuat' => 'XUẤT', 'nhap' => 'Nhập', 'master' => 'Master'] as $khoa => $nhan) {
             if (! isset($tab[$khoa])) {
                 throw new LoiNghiepVu("File không có tab {$nhan}. Hãy tải cả file sheet QUẢN KHO dạng .xlsx.");
             }
@@ -99,19 +100,25 @@ class SheetQuanKho
         self::kiemTieuDe($tab['xuat'], 'XUẤT', ['B' => 'ten hang', 'C' => 'so luong']);
         self::kiemTieuDe($tab['nhap'], 'Nhập', ['B' => 'ten hang', 'C' => 'so luong']);
         self::kiemTieuDe($tab['master'], 'Master', ['B' => 'ten hang', 'F' => 'xuat']);
-        self::kiemTieuDe($tab['gui_vn'], 'Gui VN', ['B' => 'ten hang', 'C' => 'sl']);
+
+        if (isset($tab['gui_vn'])) {
+            self::kiemTieuDe($tab['gui_vn'], 'Gui VN', ['B' => 'ten hang', 'C' => 'sl']);
+        }
 
         $kieu = KieuXlsx::doc($duongDan, [
             $tenThat['xuat'] => ['A', 'B', 'C', 'D', 'E'],
             $tenThat['nhap'] => ['A', 'B', 'C', 'D', 'E'],
             $tenThat['master'] => ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
-            $tenThat['gui_vn'] => ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
         ]);
         $kieuTab = [];
         $kieuDong = [];
 
         foreach ($tenThat as $khoa => $ten) {
             $cuaTab = $kieu[$ten] ?? [];
+            if ($khoa === 'gui_vn') {
+                continue;
+            }
+
             $kieuTab[$khoa] = ['tieu_de' => $cuaTab[1] ?? [], 'dong' => []];
             unset($cuaTab[1]);
             [$kieuTab[$khoa]['dong'], $kieuDong[$khoa]] = in_array($khoa, ['xuat', 'nhap'], true)
@@ -126,7 +133,7 @@ class SheetQuanKho
             'xuat' => $xuat,
             'nhap' => self::docDong($tab['nhap'], $kieuDong['nhap']),
             'master' => self::docMaster($tab['master'], $kieuDong['master']),
-            'gui_vn' => self::docGuiVn($tab['gui_vn'], $kieuDong['gui_vn']),
+            'gui_vn' => self::docGuiVn($tab['gui_vn'] ?? []),
             'ngay_cuoi_xuat' => $ngayXuat === [] ? null : max($ngayXuat),
             'kieu' => $kieuTab,
         ];
@@ -260,11 +267,11 @@ class SheetQuanKho
 
     /**
      * Tab Gui VN: A barcode, B tên hàng, C SL, D kí hiệu thùng, E check (đã nhận đủ), F / G tính từ C và E, H ghi chú thực tế.
+     * Không hiện trên web, chỉ giữ để tính cột Chưa nhận / Nhập tự động của Master.
      *
      * @param  array<int, list<mixed>>  $dong
-     * @param  array<int, array<string, array<string, mixed>>>  $kieu
      */
-    private static function docGuiVn(array $dong, array $kieu): array
+    private static function docGuiVn(array $dong): array
     {
         $ra = [];
 
@@ -290,7 +297,6 @@ class SheetQuanKho
                 'ky_hieu' => self::chu($o[3] ?? null),
                 'da_check' => $check === true || in_array(Str::lower(trim((string) $check)), ['1', 'true'], true),
                 'ghi_chu' => self::chu($o[7] ?? null),
-                'kieu' => $kieu[$so] ?? [],
             ];
         }
 
@@ -421,7 +427,7 @@ class SheetQuanKho
     }
 
     /**
-     * Ghi vào web: thay mọi dòng chép từ sheet của 4 tab, giữ dòng gõ trên web (xếp sau dòng sheet ở Master, Gui VN).
+     * Ghi vào web: thay mọi dòng chép từ sheet, giữ dòng XUẤT / Nhập / Master gõ trên web (Master xếp sau dòng sheet).
      * $xoaWebTruocChot: xoá dòng XUẤT / Nhập gõ trên web có ngày tới hết ngày chốt, khi sheet mới đã có các dòng đó.
      *
      * @return array{xuat: int, nhap: int, master: int, gui_vn: int, ngay_chot: string, da_xoa_web: int}
@@ -467,17 +473,16 @@ class SheetQuanKho
             }
 
             self::xepSauSheet(OpsQuanKhoMaster::query(), count($duLieu['master']));
-            OpsQuanKhoGuiVn::query()->where('source', QuanKho::NGUON_SHEET)->delete();
+            // Gui VN không sửa được trên web nữa: luôn đúng bằng tab Gui VN của file (file không có tab này thì trống).
+            OpsQuanKhoGuiVn::query()->delete();
 
             foreach ($duLieu['gui_vn'] as $i => $g) {
                 OpsQuanKhoGuiVn::query()->create([
                     'position' => $i + 1, 'barcode' => $g['barcode'], 'name' => $g['ten'], 'quantity' => $g['so_luong'],
                     'box_note' => $g['ky_hieu'], 'checked' => $g['da_check'], 'actual_note' => $g['ghi_chu'],
-                    'style' => $g['kieu'], 'source' => QuanKho::NGUON_SHEET,
+                    'source' => QuanKho::NGUON_SHEET,
                 ]);
             }
-
-            self::xepSauSheet(OpsQuanKhoGuiVn::query(), count($duLieu['gui_vn']));
 
             OpsQuanKhoImport::query()->create([
                 'file_name' => mb_substr($tenFile, 0, 255),
@@ -498,7 +503,7 @@ class SheetQuanKho
         ];
         LichSuSua::ghi(
             'Kho', 'Sheet QUẢN KHO', 'Nhập sheet', '',
-            "XUẤT {$kq['xuat']} dòng, Nhập {$kq['nhap']} dòng, Master {$kq['master']}, Gui VN {$kq['gui_vn']}, chốt ".DongHo::ngayNgan($ngayChot)
+            "XUẤT {$kq['xuat']} dòng, Nhập {$kq['nhap']} dòng, Master {$kq['master']}".($kq['gui_vn'] > 0 ? ", Gui VN {$kq['gui_vn']}" : '').', chốt '.DongHo::ngayNgan($ngayChot)
                 .($daXoaWeb > 0 ? ", xoá {$daXoaWeb} dòng gõ trên web tới ngày chốt" : ''),
             'Nhập sheet QUẢN KHO: '.$tenFile,
         );
@@ -506,7 +511,7 @@ class SheetQuanKho
         return $kq;
     }
 
-    /** Dòng gõ trên web của Master / Gui VN xếp ngay sau các dòng sheet, giữ thứ tự cũ. */
+    /** Dòng gõ trên web của Master xếp ngay sau các dòng sheet, giữ thứ tự cũ. */
     private static function xepSauSheet(mixed $truyVan, int $soDongSheet): void
     {
         foreach ($truyVan->where('source', QuanKho::NGUON_WEB)->orderBy('position')->orderBy('id')->get() as $i => $dong) {

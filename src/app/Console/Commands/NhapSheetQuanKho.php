@@ -17,7 +17,7 @@ final class NhapSheetQuanKho extends Command
         {--xoa-web-truoc-chot : Xoá dòng XUẤT / Nhập gõ trên web có ngày tới hết ngày chốt (sheet mới đã có)}
         {--ghi : Ghi vào web. Thiếu cờ này thì chỉ xem trước}';
 
-    protected $description = 'Nhập sheet QUẢN KHO: tab XUẤT, Nhập, Master, Gui VN (thay bản đã nhập lần trước)';
+    protected $description = 'Nhập sheet QUẢN KHO: tab XUẤT, Nhập, Master (thay bản đã nhập lần trước)';
 
     public function handle(): int
     {
@@ -50,7 +50,8 @@ final class NhapSheetQuanKho extends Command
                     trim($d['ten']), $d['barcode'], $d['ton_sheet'] ?? '', $d['ton_tinh'], $d['khop'] ? 'khớp' : 'LỆCH',
                 ], $kh['san_pham']),
             );
-            $this->line("XUẤT {$kh['xuat']} dòng, Nhập {$kh['nhap']} dòng, Master {$kh['master']} dòng, Gui VN {$kh['gui_vn']} dòng. Ngày chốt {$kh['ngay_chot']}.");
+            $this->line("XUẤT {$kh['xuat']} dòng, Nhập {$kh['nhap']} dòng, Master {$kh['master']} dòng. Ngày chốt {$kh['ngay_chot']}."
+                .($kh['gui_vn'] > 0 ? " Tồn Master tính cả {$kh['gui_vn']} dòng tab Gui VN như sheet (web không hiện tab này)." : ''));
 
             if ($kh['ngay_tu_dong'] !== []) {
                 $this->line('XUẤT tự lấy từ Phiên in đơn các ngày: '.implode(', ', $kh['ngay_tu_dong']).'.');
@@ -68,7 +69,7 @@ final class NhapSheetQuanKho extends Command
             }
 
             $kq = SheetQuanKho::nhap($duLieu, $ngayChot, basename($nguon), 'dòng lệnh', (bool) $this->option('xoa-web-truoc-chot'));
-            $this->info("Đã nhập: XUẤT {$kq['xuat']} dòng, Nhập {$kq['nhap']} dòng, Master {$kq['master']}, Gui VN {$kq['gui_vn']}"
+            $this->info("Đã nhập: XUẤT {$kq['xuat']} dòng, Nhập {$kq['nhap']} dòng, Master {$kq['master']} dòng"
                 .($kq['da_xoa_web'] > 0 ? ", xoá {$kq['da_xoa_web']} dòng gõ trên web." : '.'));
 
             return self::SUCCESS;

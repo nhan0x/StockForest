@@ -47,10 +47,10 @@ class SheetQuanKhoTest extends TestCase
     }
 
     /**
-     * File .xlsx giống sheet QUẢN KHO tải từ Google Sheets: 4 tab XUẤT, Nhập, Master, Gui VN (ô công thức đã thành số).
+     * File .xlsx giống sheet QUẢN KHO tải từ Google Sheets: tab XUẤT, Nhập, Master, Gui VN (ô công thức đã thành số).
      * Ô là Cell thì giữ kiểu riêng của ô đó (ô tô màu).
      */
-    private function fileSheet(array $xuat, array $nhap, array $master, array $guiVn, bool $coMaster = true): string
+    private function fileSheet(array $xuat, array $nhap, array $master, array $guiVn, bool $coMaster = true, bool $coGuiVn = true): string
     {
         $duongDan = tempnam(sys_get_temp_dir(), 'qk_').'.xlsx';
         $this->tepTam[] = $duongDan;
@@ -72,9 +72,12 @@ class SheetQuanKhoTest extends TestCase
             array_map(fn (array $d) => $viet->addRow($hang($d)), $master);
         }
 
-        $viet->addNewSheetAndMakeItCurrent()->setName('Gui VN');
-        $viet->addRow(Row::fromValues([' ', 'TÊN HÀNG', 'SL', "Kí hiệu \nthùng\nNote", "Check\nChỉ Check khi\nsố lượng đúng", "Khong duoc\nXoa", 'HÀNG CHƯA NHẬN', "Ghi chú \nsố lượng \nthực tế"]));
-        array_map(fn (array $d) => $viet->addRow($hang($d)), $guiVn);
+        if ($coGuiVn) {
+            $viet->addNewSheetAndMakeItCurrent()->setName('Gui VN');
+            $viet->addRow(Row::fromValues([' ', 'TÊN HÀNG', 'SL', "Kí hiệu \nthùng\nNote", "Check\nChỉ Check khi\nsố lượng đúng", "Khong duoc\nXoa", 'HÀNG CHƯA NHẬN', "Ghi chú \nsố lượng \nthực tế"]));
+            array_map(fn (array $d) => $viet->addRow($hang($d)), $guiVn);
+        }
+
         $viet->close();
 
         return $duongDan;
@@ -223,7 +226,7 @@ class SheetQuanKhoTest extends TestCase
         $this->assertSame("font-size:13.33px;font-family:'Times New Romanx',serif;font-weight:400;vertical-align:bottom", KieuXlsx::css(['phong' => "Times New Roman'};x"]));
     }
 
-    public function test_nut_nhap_tu_sheet_xem_truoc_roi_nhap_va_xem_4_tab(): void
+    public function test_nut_nhap_tu_sheet_xem_truoc_roi_nhap_va_xem_3_tab(): void
     {
         $tep = UploadedFile::fake()->createWithContent('QUẢN KHO.xlsx', (string) file_get_contents($this->fileMau()));
 
@@ -231,7 +234,8 @@ class SheetQuanKhoTest extends TestCase
             ->assertActionVisible('nhapSheet')
             ->mountAction('nhapSheet')
             ->set('mountedActions.0.data.file', $tep)
-            ->assertMountedActionModalSee('Sẽ chép y 4 tab')
+            ->assertMountedActionModalSee('Sẽ chép y tab XUẤT, Nhập, Master')
+            ->assertMountedActionModalSee('Tồn tính cả hàng ở tab Gui VN (2 dòng)')
             ->assertMountedActionModalSee('Khớp')
             ->callMountedAction()
             ->assertHasNoActionErrors()
@@ -241,8 +245,31 @@ class SheetQuanKhoTest extends TestCase
             ->set('tab', 'master')
             ->assertSee('FOREST_HAIR_30ML')
             ->assertSeeHtml('data-testid="ton-8938557311190">180<')
-            ->set('tab', 'gui-vn')
-            ->assertSee('thiếu 1');
+            ->assertDontSeeHtml('data-testid="tab-gui-vn"');
+    }
+
+    public function test_file_khong_co_tab_gui_vn_van_nhap_duoc_va_xoa_gui_vn_cu(): void
+    {
+        SheetQuanKho::nhap(SheetQuanKho::doc($this->fileMau()), '2026-12-07', 'QUẢN KHO.xlsx', 'Admin Test');
+        $this->assertSame(2, OpsQuanKhoGuiVn::query()->count());
+
+        $khongGuiVn = $this->fileSheet(
+            xuat: [[8938557311190, '', 70, '06/12/2026 18:05:00', '']],
+            nhap: [[8938557311190, '', 280, '01/12/2026 09:00:00', ''], [1234567891234, '', 2, '11/09/2025 09:55:07', '']],
+            master: [[8938557311190, 'Dầu Ủ 30ml Mới', 0, 280, 0, 70, 210, '', '', ''], [1234567891234, 'Cột tóc Yoneya ', 0, 2, 0, 0, 2, '', '', '']],
+            guiVn: [],
+            coGuiVn: false,
+        );
+        $duLieu = SheetQuanKho::doc($khongGuiVn);
+
+        $this->assertSame([], $duLieu['gui_vn']);
+        $this->assertSame([true, true], array_column(SheetQuanKho::xemTruoc($duLieu, '2026-12-07')['san_pham'], 'khop'));
+
+        $kq = SheetQuanKho::nhap($duLieu, '2026-12-07', 'QUẢN KHO mới.xlsx', 'Admin Test');
+
+        $this->assertSame(0, $kq['gui_vn']);
+        $this->assertSame(0, OpsQuanKhoGuiVn::query()->count(), 'Gui VN luôn đúng bằng file: file không có tab này thì không còn dòng nào');
+        $this->assertSame([210, 2], array_column(QuanKho::bangMaster(), 'ton'));
     }
 
     public function test_nhan_vien_khong_thay_nut_nhap_sheet(): void
@@ -262,7 +289,7 @@ class SheetQuanKhoTest extends TestCase
         $this->assertSame(0, OpsQuanKhoRow::query()->count());
 
         $this->artisan('sf:kho:nhap-sheet', ['nguon' => $tep, '--ghi' => true])
-            ->expectsOutputToContain('Đã nhập: XUẤT 4 dòng, Nhập 6 dòng, Master 3, Gui VN 2')
+            ->expectsOutputToContain('Đã nhập: XUẤT 4 dòng, Nhập 6 dòng, Master 3 dòng.')
             ->assertSuccessful();
         $this->assertSame([180, 44, 10], array_column(QuanKho::bangMaster(), 'ton'));
     }

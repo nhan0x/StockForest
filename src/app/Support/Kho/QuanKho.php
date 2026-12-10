@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * Sheet QUẢN KHO trên web: tab XUẤT, Nhập, Master, Gui VN, tính đúng như công thức của sheet.
+ * Sheet QUẢN KHO trên web: tab XUẤT, Nhập, Master, tính đúng như công thức của sheet. Tab Gui VN không hiện trên web, nhưng
+ * dòng Gui VN chép từ sheet vẫn vào cột Chưa nhận / Nhập tự động của Master để tồn bằng cột G của sheet.
  *
  * - XUẤT, Nhập: cột tên hàng = VLOOKUP(barcode, Master!A:B) (dòng Master đầu tiên có barcode đó), không có thì trống.
  * - XUẤT còn có dòng tự động: mỗi ngày sau ngày chốt của lần nhập sheet mới nhất, mỗi sản phẩm một dòng bằng TỔNG của
@@ -455,68 +456,6 @@ final class QuanKho
         $dong = OpsQuanKhoMaster::query()->findOrFail($id);
         $dong->delete();
         LichSuSua::ghi('Kho', 'Master · '.$dong->name, 'Xoá dòng', $dong->barcode.' · '.$dong->name, '', 'Xoá dòng Master');
-    }
-
-    /** Thêm một dòng Gui VN. Tên trống thì lấy theo barcode ở Master như công thức của sheet. */
-    public static function themGuiVn(?string $barcode, ?string $ten, mixed $soLuong, ?string $kyHieu = null): int
-    {
-        Quyen::yeuCau('ghi_so');
-        $ma = blank($barcode) ? '' : self::kiemMa($barcode);
-        $ten = self::kiemChu($ten, 255) ?? (self::tenTheoBarcode()[$ma] ?? null);
-
-        if ($ten === null) {
-            throw new LoiNghiepVu('Nhập tên hàng, hoặc barcode có trong Master.');
-        }
-
-        $id = (int) OpsQuanKhoGuiVn::query()->create([
-            'position' => (int) OpsQuanKhoGuiVn::query()->max('position') + 1,
-            'barcode' => $ma,
-            'name' => $ten,
-            'quantity' => self::kiemSo($soLuong, batBuoc: true),
-            'box_note' => self::kiemChu($kyHieu),
-            'checked' => false,
-            'source' => self::NGUON_WEB,
-        ])->id;
-        LichSuSua::ghi('Kho', 'Gui VN · '.$ten, 'Thêm dòng', '', (string) $soLuong, 'Thêm hàng gửi từ VN');
-
-        return $id;
-    }
-
-    /** Sửa một ô Gui VN; check = đã nhận đủ (số lượng chuyển từ "chưa nhận" sang "nhập tự động" ở Master). */
-    public static function suaGuiVn(int $id, string $cot, mixed $giaTri): void
-    {
-        Quyen::yeuCau('ghi_so');
-        $dong = OpsQuanKhoGuiVn::query()->findOrFail($id);
-
-        [$truong, $moi, $nhan] = match ($cot) {
-            'barcode' => ['barcode', blank($giaTri) ? '' : self::kiemMa($giaTri), 'Barcode'],
-            'ten' => ['name', self::kiemChu($giaTri, 255) ?? '', 'Tên hàng'],
-            'so_luong' => ['quantity', self::kiemSo($giaTri, batBuoc: false), 'SL'],
-            'ky_hieu' => ['box_note', self::kiemChu($giaTri), 'Kí hiệu thùng'],
-            'check' => ['checked', filter_var($giaTri, FILTER_VALIDATE_BOOL), 'Check'],
-            'ghi_chu' => ['actual_note', self::kiemChu($giaTri), 'Ghi chú số lượng thực tế'],
-            default => throw new LoiNghiepVu('Ô này không sửa được.'),
-        };
-        $cu = $dong->{$truong};
-
-        if ((string) $cu === (string) $moi) {
-            return;
-        }
-
-        $dong->forceFill([$truong => $moi])->save();
-        $chu = fn (mixed $v): string => is_bool($v) ? ($v ? 'Đã check' : 'Chưa check') : (string) $v;
-        LichSuSua::ghi('Kho', 'Gui VN · '.$dong->name, $nhan, $chu($cu), $chu($moi), 'Sửa ô Gui VN');
-    }
-
-    public static function xoaGuiVn(int $id): void
-    {
-        if (! VaiTro::laAdmin()) {
-            throw new LoiNghiepVu('Chỉ admin xoá được dòng Gui VN.');
-        }
-
-        $dong = OpsQuanKhoGuiVn::query()->findOrFail($id);
-        $dong->delete();
-        LichSuSua::ghi('Kho', 'Gui VN · '.$dong->name, 'Xoá dòng', $dong->name.' · '.$dong->quantity, '', 'Xoá dòng Gui VN');
     }
 
     /** Dòng nhập từ sheet: chỉ admin sửa, xoá. Dòng gõ trên web: admin, hoặc chính người ghi. */
