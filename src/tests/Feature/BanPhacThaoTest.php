@@ -96,13 +96,16 @@ class BanPhacThaoTest extends TestCase
         // Không còn bước xác nhận phiếu xuất: tổng xuất có số ngay.
         $this->assertSame(13, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
 
-        // Cột Thiếu / Tiktok / NS / HT nhập tay là hàng ngoài file, cộng vào tổng xuất của sản phẩm đó.
+        // Cột Thiếu / Tiktok / NS nhập tay là hàng ngoài file; cột HT (hoả tốc, có phiếu trong Excel) cộng vào số so với file.
+        // Cả hai đều vào tổng xuất của sản phẩm đó.
         Livewire::test(PhienInDonThongKeNgay::class)
             ->call('capNhatCotPhu', 'u50', 'ns', '2')
             ->call('capNhatCotPhu', 'u50', 'ht', '1');
 
         $u50 = DoiChieuSalework::theoSanPham()->get('u50');
-        $this->assertSame(3, $u50['ngoai_file']);
+        $this->assertSame(2, $u50['ngoai_file']);
+        $this->assertSame(9, $u50['skill']);
+        $this->assertSame(1, $u50['chenh']);
         $this->assertSame(11, $u50['tong_xuat']);
         $this->assertSame(16, DoiChieuSalework::theoSanPham()->sum(fn (array $r): int => (int) $r['tong_xuat']));
 
