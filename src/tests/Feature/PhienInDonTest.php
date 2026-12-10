@@ -360,6 +360,75 @@ class PhienInDonTest extends TestCase
         $this->assertSame([], PhienInDon::ghiChuThieuQua());
     }
 
+    public function test_note_thieu_qua_gan_dung_phien_tu_nhan_tu_ma_van_don_hoac_chon_tay(): void
+    {
+        $guiPhien = function (array $maVanDon): void {
+            $this->withToken('test-bot-secret-token')
+                ->postJson('/api/v1/skill/sessions', [
+                    'business_date' => now('Asia/Ho_Chi_Minh')->toDateString(),
+                    'total_orders' => 1,
+                    'lines' => [['channel' => 'TikTok', 'product_key' => 'u50', 'units' => 1]],
+                    'tracking_codes' => $maVanDon,
+                ])
+                ->assertCreated();
+        };
+        $guiPhien([['code' => 'SPXVN001', 'carrier' => 'spx', 'channel' => 'Shopee', 'order_code' => 'DON-A1']]);
+        $guiPhien([['code' => 'JT002', 'carrier' => 'jt', 'channel' => 'TikTok']]);
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/trackings', [
+                'business_date' => now('Asia/Ho_Chi_Minh')->toDateString(),
+                'tracking_codes' => [['code' => 'HT003', 'carrier' => 'hoa-toc', 'channel' => 'Shopee']],
+            ])
+            ->assertCreated();
+
+        $this->assertSame([1 => 'Phiên 1', 2 => 'Phiên 2', 3 => 'Phiên 3 (đang mở)'], PhienInDon::luaChonPhienGhiChu());
+        $this->assertSame(1, PhienInDon::phienTheoMa(' spxvn001 '));
+        $this->assertSame(1, PhienInDon::phienTheoMa('don-a1'));
+        $this->assertNull(PhienInDon::phienTheoMa('HT003'), 'mã hoả tốc gửi riêng không thuộc phiên nào');
+        $this->assertNull(PhienInDon::phienTheoMa('KHONGCO'));
+
+        // Mặc định: phiên bot vừa in xong gần nhất (Phiên 2), không phải phiên đang mở còn trống.
+        $trang = Livewire::test(PhienInDon::class)
+            ->assertSet('ghiChuPhien', 2)
+            ->assertSee('Phiên 3 (đang mở)')
+            // Quét mã vận đơn của Phiên 1 thì ô Phiên tự chọn Phiên 1.
+            ->set('ghiChuMa', 'SPXVN001')
+            ->assertSet('ghiChuPhien', 1)
+            ->assertSet('ghiChuPhienTuNhan', true)
+            ->assertSee('Tự nhận từ mã vận đơn')
+            ->set('ghiChuNoiDung', 'Thiếu cốc tạo bọt')
+            ->call('themGhiChu')
+            ->assertHasNoErrors()
+            ->assertSet('ghiChuPhien', 2)
+            ->assertSet('ghiChuPhienTuNhan', false)
+            // Mã không có trong phiên nào thì quay về mặc định.
+            ->set('ghiChuMa', 'DON-A1')
+            ->assertSet('ghiChuPhien', 1)
+            ->set('ghiChuMa', 'KHONGCO')
+            ->assertSet('ghiChuPhien', 2)
+            ->assertSet('ghiChuPhienTuNhan', false)
+            // Chọn tay phiên đang mở.
+            ->set('ghiChuPhien', 3)
+            ->set('ghiChuNoiDung', 'Thiếu lược')
+            ->call('themGhiChu')
+            ->assertHasNoErrors()
+            // Phiên không có trong ngày thì báo lỗi, không ghi.
+            ->set('ghiChuPhien', 9)
+            ->set('ghiChuNoiDung', 'Sai phiên')
+            ->call('themGhiChu')
+            ->assertHasErrors(['ghiChuPhien']);
+
+        $ds = PhienInDon::ghiChuThieuQua();
+        $this->assertSame([1, 3], array_column($ds, 'phien'));
+        $this->assertSame('SPXVN001', $ds[0]['ma']);
+
+        // Đổi phiên ngay trong danh sách note.
+        $trang->call('doiPhienGhiChu', $ds[1]['id'], '2')
+            ->call('doiPhienGhiChu', $ds[0]['id'], '9');
+        $this->assertSame([1, 2], array_column(PhienInDon::ghiChuThieuQua(), 'phien'));
+        $this->assertSame('Thiếu lược', PhienInDon::ghiChuThieuQua()[1]['noi_dung']);
+    }
+
     public function test_tong_san_pham_tat_ca_cac_phien_trong_ngay(): void
     {
         // Phiên 1: Ủ 50ml = 10 Shopee, Xịt 40ml = 10 Shopee

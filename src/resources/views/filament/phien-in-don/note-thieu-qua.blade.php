@@ -4,6 +4,8 @@
     $ngay = $ngay ?? null;
     $chiXem = $chiXem ?? false;
     $ghiChu = collect(PhienInDon::ghiChuThieuQua($ngay))->reverse()->values();
+    $luaChonPhien = $chiXem ? [] : PhienInDon::luaChonPhienGhiChu();
+    $phienTuNhan = ! $chiXem && ($phienTuNhan ?? false);
 @endphp
 
 <div class="nq-card">
@@ -33,7 +35,7 @@
 
         .nq-form {
             display: grid;
-            grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) auto;
+            grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) 10.5rem auto;
             gap: .6rem;
             padding: .85rem 1.1rem;
             border-bottom: 1px solid var(--sf-border-subtle, var(--gray-100));
@@ -58,6 +60,26 @@
             border-color: var(--primary-600);
             box-shadow: 0 0 0 3px rgb(16 185 129 / .18);
         }
+        .nq-phien { display: flex; flex-direction: column; gap: .2rem; }
+        .nq-select { padding-right: 1.9rem; cursor: pointer; }
+        .nq-select.nq-tu-nhan { border-color: var(--primary-600); background: rgb(16 185 129 / .08); }
+        .nq-hint { font-size: .72rem; color: var(--primary-700, #047857); padding-left: .2rem; }
+        .dark .nq-hint { color: var(--primary-400); }
+        .nq-pill {
+            height: 1.75rem;
+            padding: 0 1.6rem 0 .55rem;
+            border-radius: 999px;
+            border: 1px solid var(--sf-border, var(--gray-200));
+            background-color: var(--sf-canvas, #f8fafc);
+            background-position: right .35rem center;
+            background-size: 1rem;
+            color: var(--gray-700);
+            font-size: .78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .dark .nq-pill { background-color: rgb(255 255 255 / .04); border-color: var(--gray-700); color: var(--gray-200); }
+        .nq-pill:hover { border-color: var(--primary-600); }
         .nq-btn {
             height: 2.4rem;
             padding: 0 1.1rem;
@@ -122,7 +144,7 @@
                 class="nq-input"
                 placeholder="Mã vận đơn / mã đơn (nếu có)"
                 maxlength="60"
-                wire:model="ghiChuMa"
+                wire:model.live.debounce.500ms="ghiChuMa"
                 autocomplete="off"
             >
             <input
@@ -133,11 +155,29 @@
                 wire:model="ghiChuNoiDung"
                 autocomplete="off"
             >
+            <div class="nq-phien">
+                <select
+                    class="nq-input nq-select {{ $phienTuNhan ? 'nq-tu-nhan' : '' }}"
+                    aria-label="Phiên của đơn thiếu quà"
+                    title="Phiên của đơn thiếu quà"
+                    wire:model.live="ghiChuPhien"
+                >
+                    @foreach ($luaChonPhien as $so => $nhan)
+                        <option value="{{ $so }}">{{ $nhan }}</option>
+                    @endforeach
+                </select>
+                @if ($phienTuNhan)
+                    <span class="nq-hint">Tự nhận từ mã vận đơn</span>
+                @endif
+            </div>
             <button type="submit" class="nq-btn">Thêm note</button>
             @error('ghiChuNoiDung')
                 <div class="nq-err">{{ $message }}</div>
             @enderror
             @error('ghiChuMa')
+                <div class="nq-err">{{ $message }}</div>
+            @enderror
+            @error('ghiChuPhien')
                 <div class="nq-err">{{ $message }}</div>
             @enderror
         </form>
@@ -164,7 +204,23 @@
                     @foreach ($ghiChu as $r)
                         <tr wire:key="nq-{{ $r['id'] }}">
                             <td class="nq-mute">{{ $r['luc'] ?? '' }}</td>
-                            <td class="nq-mute">P{{ $r['phien'] ?? '' }}</td>
+                            <td class="nq-mute">
+                                @if ($chiXem)
+                                    Phiên {{ $r['phien'] ?? '' }}
+                                @else
+                                    <select
+                                        class="nq-pill"
+                                        aria-label="Đổi phiên của note"
+                                        title="Bấm để đổi phiên"
+                                        wire:change="doiPhienGhiChu('{{ $r['id'] }}', $event.target.value)"
+                                    >
+                                        @php $phienNote = (int) ($r['phien'] ?? 0); @endphp
+                                        @foreach ($luaChonPhien + [$phienNote => 'Phiên '.$phienNote] as $so => $nhan)
+                                            <option value="{{ $so }}" @selected($phienNote === $so)>{{ $nhan }}</option>
+                                        @endforeach
+                                    </select>
+                                @endif
+                            </td>
                             <td class="nq-ma">{{ $r['ma'] ?? '—' }}</td>
                             <td class="nq-nd">{{ $r['noi_dung'] }}</td>
                             <td class="nq-mute">{{ $r['nguoi'] ?? '' }}</td>
