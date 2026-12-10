@@ -5,6 +5,8 @@ namespace App\Filament\Pages;
 use App\Filament\Widgets\PhienInDonThongKeNgay;
 use App\Models\OpsPrintDayState;
 use App\Support\DuLieuMau;
+use App\Support\Kho\KhoTam;
+use App\Support\Kho\VanDonKho;
 use App\Support\VaiTro;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -41,6 +43,12 @@ class PhienInDon extends Page
 
     public string $ghiChuNoiDung = '';
 
+    /** Phiên gắn với note đang ghi. Mặc định là phiên vừa in xong gần nhất; nhập mã bot đã gửi thì tự đổi sang phiên của mã đó. */
+    public ?int $ghiChuPhien = null;
+
+    /** Ô Phiên đang theo mã vận đơn / mã đơn vừa nhập (hiện dòng "tự nhận từ mã"). */
+    public bool $ghiChuPhienTuNhan = false;
+
     public function getTitle(): string
     {
         $ngay = $this->ngayXemIso();
@@ -51,6 +59,7 @@ class PhienInDon extends Page
     public function mount(): void
     {
         self::kiemTraQuaNgayMoi();
+        $this->ghiChuPhien = self::phienMacDinhGhiChu();
     }
 
     /** Ngày cũ đang xem (Y-m-d), hoặc null khi đang xem hôm nay. */
@@ -335,12 +344,20 @@ class PhienInDon extends Page
         return is_array($ds) ? array_values($ds) : [];
     }
 
-    public static function themGhiChuThieuQua(?string $ma, string $noiDung): void
+    /**
+     * Ghi 1 note thiếu quà vào phiên `$phien`. Không truyền phiên (hoặc phiên không có trong ngày) thì lấy phiên
+     * của mã vận đơn / mã đơn bot đã gửi hôm nay, không thấy mã thì lấy phiên vừa in xong gần nhất.
+     */
+    public static function themGhiChuThieuQua(?string $ma, string $noiDung, ?int $phien = null): void
     {
         $noiDung = trim($noiDung);
 
         if ($noiDung === '') {
             return;
+        }
+
+        if ($phien === null || ! array_key_exists($phien, self::luaChonPhienGhiChu())) {
+            $phien = self::phienTheoMa($ma) ?? self::phienMacDinhGhiChu();
         }
 
         $state = self::trangThaiNgay();
@@ -351,10 +368,76 @@ class PhienInDon extends Page
             'noi_dung' => $noiDung,
             'nguoi' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
             'luc' => now('Asia/Ho_Chi_Minh')->format('H:i'),
-            'phien' => max(1, (int) $state->current_session_no),
+            'phien' => $phien,
         ];
 
         $state->update(['gift_shortage_notes' => $ds]);
+    }
+
+    /** Đổi phiên của 1 note hôm nay (bấm vào ô Phiên trong danh sách note). */
+    public static function doiPhienGhiChuThieuQua(string $id, int $phien): void
+    {
+        if (! array_key_exists($phien, self::luaChonPhienGhiChu())) {
+            return;
+        }
+
+        $state = self::trangThaiNgay();
+        $ds = array_map(
+            fn (array $r): array => ($r['id'] ?? null) === $id ? ['phien' => $phien] + $r : $r,
+            is_array($state->gift_shortage_notes) ? array_values($state->gift_shortage_notes) : [],
+        );
+
+        $state->update(['gift_shortage_notes' => $ds]);
+    }
+
+    /**
+     * Các phiên hôm nay gắn note được: Phiên 1 đến phiên đang mở.
+     *
+     * @return array<int, string> số phiên => nhãn
+     */
+    public static function luaChonPhienGhiChu(): array
+    {
+        $dangMo = self::soPhienHienTai();
+        $ds = [];
+
+        for ($i = 1; $i <= $dangMo; $i++) {
+            $ds[$i] = $i === $dangMo ? "Phiên {$i} (đang mở)" : "Phiên {$i}";
+        }
+
+        return $ds;
+    }
+
+    /** Phiên mặc định của note: phiên bot vừa in xong gần nhất (nhân viên kiểm đơn sau khi in), chưa có thì phiên đang mở. */
+    public static function phienMacDinhGhiChu(): int
+    {
+        $daNop = array_map(fn (array $p): int => (int) ($p['so_phien'] ?? 0), self::lichSuPhien());
+
+        return $daNop === [] ? self::soPhienHienTai() : max($daNop);
+    }
+
+    /** Phiên của mã vận đơn (hoặc mã đơn) bot in đơn đã gửi hôm nay; null nếu không thấy hoặc là mã hoả tốc gửi riêng. */
+    public static function phienTheoMa(?string $ma): ?int
+    {
+        $ma = VanDonKho::chuanHoa($ma);
+
+        if ($ma === '') {
+            return null;
+        }
+
+        $homNay = now()->toDateString();
+        $vanDon = KhoTam::lay('van_don', []);
+        $banGhi = $vanDon[$ma] ?? collect($vanDon)->first(
+            fn (array $d): bool => ($d['ngay'] ?? null) === $homNay && VanDonKho::chuanHoa($d['ma_don'] ?? null) === $ma,
+        );
+
+        if (! is_array($banGhi) || ($banGhi['ngay'] ?? null) !== $homNay
+            || preg_match('/^Phiên (\d+)$/u', (string) ($banGhi['phien'] ?? ''), $khop) !== 1) {
+            return null;
+        }
+
+        $phien = (int) $khop[1];
+
+        return array_key_exists($phien, self::luaChonPhienGhiChu()) ? $phien : null;
     }
 
     public static function xoaGhiChuThieuQua(string $id): void
@@ -711,13 +794,45 @@ class PhienInDon extends Page
         $this->validate([
             'ghiChuMa' => ['nullable', 'string', 'max:60'],
             'ghiChuNoiDung' => ['required', 'string', 'max:300'],
+            'ghiChuPhien' => ['required', 'integer', 'in:'.implode(',', array_keys(self::luaChonPhienGhiChu()))],
         ], [
             'ghiChuNoiDung.required' => 'Nhập nội dung note thiếu quà.',
             'ghiChuNoiDung.max' => 'Nội dung tối đa 300 ký tự.',
+            'ghiChuPhien.*' => 'Chọn phiên của đơn thiếu quà.',
         ]);
 
-        self::themGhiChuThieuQua($this->ghiChuMa, $this->ghiChuNoiDung);
-        $this->reset('ghiChuMa', 'ghiChuNoiDung');
+        self::themGhiChuThieuQua($this->ghiChuMa, $this->ghiChuNoiDung, (int) $this->ghiChuPhien);
+        $this->reset('ghiChuMa', 'ghiChuNoiDung', 'ghiChuPhienTuNhan');
+        $this->ghiChuPhien = self::phienMacDinhGhiChu();
+    }
+
+    /** Nhập / quét mã vận đơn hoặc mã đơn bot đã gửi hôm nay thì ô Phiên tự chọn đúng phiên của đơn đó. */
+    public function updatedGhiChuMa(): void
+    {
+        $phien = self::phienTheoMa($this->ghiChuMa);
+
+        if ($phien !== null) {
+            $this->ghiChuPhien = $phien;
+            $this->ghiChuPhienTuNhan = true;
+        } elseif ($this->ghiChuPhienTuNhan) {
+            $this->ghiChuPhien = self::phienMacDinhGhiChu();
+            $this->ghiChuPhienTuNhan = false;
+        }
+    }
+
+    /** Nhân viên tự chọn phiên thì không còn là phiên tự nhận từ mã. */
+    public function updatedGhiChuPhien(): void
+    {
+        $this->ghiChuPhienTuNhan = false;
+    }
+
+    public function doiPhienGhiChu(string $id, int|string $phien): void
+    {
+        if ($this->dangXemNgayCu()) {
+            return;
+        }
+
+        self::doiPhienGhiChuThieuQua($id, (int) $phien);
     }
 
     public function xoaGhiChu(string $id): void
@@ -731,7 +846,7 @@ class PhienInDon extends Page
 
     public function content(Schema $schema): Schema
     {
-        $duLieuView = fn (): array => ['ngay' => $this->ngayXemIso(), 'chiXem' => $this->dangXemNgayCu()];
+        $duLieuView = fn (): array => ['ngay' => $this->ngayXemIso(), 'chiXem' => $this->dangXemNgayCu(), 'phienTuNhan' => $this->ghiChuPhienTuNhan];
 
         return $schema->components([
             View::make('filament.phien-in-don.chon-ngay')
