@@ -324,7 +324,7 @@ class PhienInDonTest extends TestCase
         $this->assertSame(13, QuanKho::tongPhienInDon(now('Asia/Ho_Chi_Minh')->toDateString())['u50']);
     }
 
-    public function test_note_thieu_qua_chi_la_ghi_chu_khong_tru_ton_va_khong_vao_thong_ke(): void
+    public function test_note_thieu_qua_chi_co_chu_thi_khong_tru_ton_va_khong_vao_thong_ke(): void
     {
         Livewire::test(PhienInDon::class)
             ->assertSee('Note thiếu quà')
@@ -346,7 +346,7 @@ class PhienInDonTest extends TestCase
         $this->assertSame('862829142656', $ds[0]['ma']);
         $this->assertSame(1, $ds[0]['phien']);
 
-        // Không đụng đến thống kê hay xuất kho
+        // Không chọn quà thì không đụng đến thống kê hay xuất kho: máy không đoán quà từ chữ
         $this->assertSame([], PhienInDon::cotPhuNgay());
         $this->assertSame(0, array_sum(array_column(PhienInDon::bangThongKe()['dong'], 'tong')));
         $this->assertSame([], QuanKho::tongPhienInDon(now('Asia/Ho_Chi_Minh')->toDateString()));
@@ -509,5 +509,148 @@ class PhienInDonTest extends TestCase
             ->assertSet('ngayXem', null)
             ->assertDontSee('Chỉ xem');
         $this->assertFalse(OpsPrintDayState::query()->where('business_date', $ngayLa)->exists());
+    }
+
+    private function cotThieu(string $sanPham): int
+    {
+        return PhienInDon::cotPhuNgay()[$sanPham]['thieu'] ?? 0;
+    }
+
+    public function test_note_co_chon_qua_thi_cong_vao_cot_thieu_va_tru_ton_xoa_note_thi_tru_lai(): void
+    {
+        $homNay = now('Asia/Ho_Chi_Minh')->toDateString();
+
+        $trang = Livewire::test(PhienInDon::class)
+            ->assertSee('Quà thiếu')
+            ->assertSee('+ Gội + Xả 100ml')
+            ->call('chonQua', 'goi-xa-100')
+            ->call('chonQua', 'x100')
+            ->assertSet('ghiChuQua', ['g100' => 1, 'x100' => 2])
+            ->call('botQua', 'x100')
+            ->assertSet('ghiChuQua', ['g100' => 1, 'x100' => 1])
+            // Đã chọn quà thì không bắt buộc ghi chữ.
+            ->call('themGhiChu')
+            ->assertHasNoErrors()
+            ->assertSet('ghiChuQua', [])
+            ->assertDispatched('phien-in-don-updated');
+
+        $note = PhienInDon::ghiChuThieuQua()[0];
+        $this->assertSame(['g100' => 1, 'x100' => 1], $note['qua']);
+        $this->assertSame('', $note['noi_dung']);
+        $this->assertSame(1, $this->cotThieu('g100'));
+        $this->assertSame(1, $this->cotThieu('x100'));
+        $this->assertSame(1, QuanKho::tongPhienInDon($homNay)['x100']);
+        $this->assertSame(1, DoiChieuSalework::theoSanPham()->get('x100')['ngoai_file']);
+
+        $dong = collect(PhienInDon::bangThongKe()['dong'])->keyBy('khoa');
+        $this->assertSame(1, $dong['x100']['phu']['thieu']);
+        $this->assertSame(1, $dong['x100']['tu_note']);
+        $this->assertSame(1, $dong['x100']['tong']);
+
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->assertSeeHtml('title="Trong đó 1 từ note thiếu quà"');
+
+        $trang->call('xoaGhiChu', $note['id']);
+        $this->assertSame([], PhienInDon::cotPhuNgay());
+        $this->assertSame([], QuanKho::tongPhienInDon($homNay));
+    }
+
+    public function test_cot_thieu_bang_so_go_tay_cong_so_tu_note_khong_cong_hai_lan(): void
+    {
+        $bang = Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatCotPhu', 'x100', 'thieu', '3');
+        PhienInDon::themGhiChuThieuQua(null, '', null, ['x100' => 2]);
+        $this->assertSame(5, $this->cotThieu('x100'));
+
+        // Gõ số vào ô là số muốn thấy trên ô: phần gõ tay = số đó trừ phần của note.
+        $bang->call('capNhatCotPhu', 'x100', 'thieu', '6')->assertReturned(6);
+        $this->assertSame(6, $this->cotThieu('x100'));
+        $this->assertSame(4, OpsPrintDayState::query()->first()->sheet_extra_columns['x100']['thieu']);
+
+        // Gõ lại đúng số đang hiện thì không đổi gì.
+        $bang->call('capNhatCotPhu', 'x100', 'thieu', '6');
+        $this->assertSame(6, $this->cotThieu('x100'));
+
+        // Không xuống thấp hơn số của note, và máy báo lý do.
+        $bang->call('capNhatCotPhu', 'x100', 'thieu', '')
+            ->assertReturned(2)
+            ->assertNotified('Ô này có 2 từ note thiếu quà');
+        $this->assertSame(2, $this->cotThieu('x100'));
+        $this->assertArrayNotHasKey('x100', OpsPrintDayState::query()->first()->sheet_extra_columns);
+
+        // Cột khác không liên quan đến note.
+        $bang->call('capNhatCotPhu', 'x100', 'ns', '1')->assertReturned(1);
+        $this->assertSame(3, collect(PhienInDon::bangThongKe()['dong'])->firstWhere('khoa', 'x100')['tong']);
+    }
+
+    public function test_chon_qua_cho_note_cu_chi_co_chu_roi_bo_qua(): void
+    {
+        PhienInDon::themGhiChuThieuQua('SPXVN009', 'thiếu X100');
+        $id = PhienInDon::ghiChuThieuQua()[0]['id'];
+
+        $trang = Livewire::test(PhienInDon::class)
+            ->assertSee('chưa cộng vào bảng')
+            ->call('themQuaGhiChu', $id, 'x100')
+            ->assertDispatched('phien-in-don-updated')
+            ->assertDontSee('chưa cộng vào bảng')
+            ->call('themQuaGhiChu', $id, 'x100')
+            ->call('themQuaGhiChu', $id, 'u10');
+        $this->assertSame(['x100' => 2, 'u10' => 1], PhienInDon::ghiChuThieuQua()[0]['qua']);
+        $this->assertSame(2, $this->cotThieu('x100'));
+
+        $trang->call('boQuaGhiChu', $id, 'x100')->call('boQuaGhiChu', $id, 'u10');
+        $this->assertSame([], PhienInDon::cotPhuNgay());
+        $this->assertArrayNotHasKey('qua', PhienInDon::ghiChuThieuQua()[0]);
+        $this->assertSame('thiếu X100', PhienInDon::ghiChuThieuQua()[0]['noi_dung']);
+
+        // Sản phẩm không có trong danh mục hay số sai thì bỏ, số quá lớn thì chặn ở 100.
+        PhienInDon::themGhiChuThieuQua(null, 'thử', null, ['khong-co' => 5, 'x40' => -1, 'u30' => 'abc', 'g100' => 9999]);
+        $this->assertSame(['g100' => 100], PhienInDon::ghiChuThieuQua()[1]['qua']);
+    }
+
+    public function test_ma_da_co_note_thi_nhac_de_khong_ghi_trung(): void
+    {
+        PhienInDon::themGhiChuThieuQua('SPXVN009', '', null, ['x100' => 1]);
+
+        Livewire::test(PhienInDon::class)
+            ->assertDontSee('Mã này đã có note')
+            ->set('ghiChuMa', ' spxvn009 ')
+            ->assertSee('Mã này đã có note')
+            ->assertSee('Xả FH 100ml ×1')
+            ->set('ghiChuMa', 'SPXVN010')
+            ->assertDontSee('Mã này đã có note');
+    }
+
+    public function test_ngay_da_chot_thi_note_khong_con_doi_duoc_so_tren_bang(): void
+    {
+        PhienInDon::themGhiChuThieuQua(null, '', null, ['x100' => 1]);
+        $id = PhienInDon::ghiChuThieuQua()[0]['id'];
+
+        OpsReconciliation::query()->create([
+            'business_date' => DoiChieuSalework::ngayHienTai(),
+            'file_name' => 'salework.xlsx',
+            'excel_slips' => [],
+            'discrepancy_reasons' => [],
+            'is_closed' => true,
+            'closed_at' => now(),
+            'closed_by' => 'Admin Test',
+        ]);
+
+        Livewire::test(PhienInDon::class)
+            ->assertSee('Ngày đã chốt: note chỉ ghi chữ')
+            ->assertDontSee('+ Gội + Xả 100ml')
+            ->call('themQuaGhiChu', $id, 'x100')
+            ->call('boQuaGhiChu', $id, 'x100')
+            ->call('xoaGhiChu', $id)
+            // Note chỉ có chữ vẫn ghi được, quà gửi kèm bị bỏ.
+            ->call('chonQua', 'x100')
+            ->set('ghiChuNoiDung', 'khách nhắn sau khi chốt')
+            ->call('themGhiChu')
+            ->assertHasNoErrors();
+
+        $ds = PhienInDon::ghiChuThieuQua();
+        $this->assertCount(2, $ds);
+        $this->assertSame(['x100' => 1], $ds[0]['qua']);
+        $this->assertArrayNotHasKey('qua', $ds[1]);
+        $this->assertSame(1, $this->cotThieu('x100'));
     }
 }

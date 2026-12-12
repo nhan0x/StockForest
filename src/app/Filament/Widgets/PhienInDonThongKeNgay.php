@@ -58,15 +58,30 @@ class PhienInDonThongKeNgay extends Widget
         $this->dispatch('phien-in-don-updated');
     }
 
-    /** Ghi số vào 1 ô của cột nhập tay cả ngày (Thiếu, Tiktok, NS, HT). */
-    public function capNhatCotPhu(string $sanPham, string $cot, string|int|null $giaTri): void
+    /**
+     * Ghi số vào 1 ô của cột cả ngày (Thiếu, Tiktok, NS, HT). Trả về số ô đó phải hiện sau khi ghi:
+     * ô Thiếu không xuống thấp hơn số quà đã chọn trong note thiếu quà.
+     */
+    public function capNhatCotPhu(string $sanPham, string $cot, string|int|null $giaTri): ?int
     {
         if ($this->khongSuaDuoc()) {
-            return;
+            return null;
         }
 
-        PhienInDon::capNhatCotPhuThuCong($sanPham, $cot, $this->soTuChuoi($giaTri));
+        $soNhap = $this->soTuChuoi($giaTri);
+        $soHien = PhienInDon::capNhatCotPhuThuCong($sanPham, $cot, $soNhap);
+
+        if ($soHien !== null && $soHien > $soNhap) {
+            Notification::make()
+                ->title("Ô này có {$soHien} từ note thiếu quà")
+                ->body('Muốn giảm thì bỏ quà hoặc xoá note ở bảng Note thiếu quà bên dưới.')
+                ->warning()
+                ->send();
+        }
+
         $this->dispatch('phien-in-don-updated');
+
+        return $soHien;
     }
 
     private function khongSuaDuoc(): bool

@@ -4,7 +4,7 @@
 return [
     'phien-in-don' => [
         'muc_dich' => 'Bảng THỐNG KÊ NGÀY giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG. Bot in đơn gửi phiên thì số tự vào bảng.',
-        'cac_buoc' => ['Xem số từng phiên trong bảng', 'Gõ số vào ô cặp cột đang mở, hoặc cột Thiếu, Tiktok, NS, HT', 'Đơn hoả tốc bot in: số SP tự cộng vào cột HT, không gõ lại', 'Số phiên trước bị sai: sửa thẳng vào ô đó, tồn kho tự tính lại', 'Ghi đơn thiếu quà vào bảng Note thiếu quà', 'Sang ngày mới bảng tự trống, bắt đầu từ Phiên 1'],
+        'cac_buoc' => ['Xem số từng phiên trong bảng', 'Gõ số vào ô cặp cột đang mở, hoặc cột Thiếu, Tiktok, NS, HT', 'Đơn hoả tốc bot in: số SP tự cộng vào cột HT, không gõ lại', 'Số phiên trước bị sai: sửa thẳng vào ô đó, tồn kho tự tính lại', 'Đơn thiếu quà: bấm nút quà thiếu ở bảng Note thiếu quà, số tự cộng vào cột Thiếu', 'Sang ngày mới bảng tự trống, bắt đầu từ Phiên 1'],
     ],
     'van-don' => [
         'muc_dich' => 'Mã vận đơn theo hãng.',

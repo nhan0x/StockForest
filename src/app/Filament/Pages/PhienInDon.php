@@ -49,6 +49,19 @@ class PhienInDon extends Page
     /** Ô Phiên đang theo mã vận đơn / mã đơn vừa nhập (hiện dòng "tự nhận từ mã"). */
     public bool $ghiChuPhienTuNhan = false;
 
+    /** @var array<string, int> Quà thiếu đang chọn cho note sắp thêm: khoá sản phẩm => số lượng. */
+    public array $ghiChuQua = [];
+
+    /** Nút chọn nhanh quà thiếu hay gặp: khoá nút => quà được cộng thêm mỗi lần bấm. */
+    public const QUA_NHANH = [
+        'x100' => ['x100' => 1],
+        'g100' => ['g100' => 1],
+        'goi-xa-100' => ['g100' => 1, 'x100' => 1],
+    ];
+
+    /** Số lượng tối đa 1 sản phẩm trong 1 note, chặn bấm nhầm hoặc số gửi sai. */
+    private const QUA_TOI_DA = 100;
+
     public function getTitle(): string
     {
         $ngay = $this->ngayXemIso();
@@ -228,13 +241,28 @@ class PhienInDon extends Page
     public const SO_CAP_PHIEN_TOI_THIEU = 6;
 
     /**
-     * Số ở các cột nhập tay cả ngày (Thiếu, Tiktok, NS, HT) theo sản phẩm, chỉ gồm ô đã có số.
+     * Số ở các cột cả ngày (Thiếu, Tiktok, NS, HT) theo sản phẩm, chỉ gồm ô đã có số.
+     * Cột Thiếu = số gõ tay trên bảng + quà đã chọn trong các note thiếu quà của ngày. Quà của note được tính lúc đọc,
+     * không chép sang chỗ khác: xoá hoặc sửa note là số tự đổi theo, không bao giờ cộng hai lần.
      *
      * @return array<string, array<string, int>> san_pham => cot => số lượng
      */
     public static function cotPhuNgay(?string $ngay = null): array
     {
-        $luu = self::trangThaiNgay($ngay)->sheet_extra_columns;
+        $state = self::trangThaiNgay($ngay);
+        $ketQua = self::cotPhuGoTay($state);
+
+        foreach (self::quaTuNote($state) as $khoa => $so) {
+            $ketQua[$khoa]['thieu'] = ($ketQua[$khoa]['thieu'] ?? 0) + $so;
+        }
+
+        return $ketQua;
+    }
+
+    /** @return array<string, array<string, int>> Phần gõ tay của các cột cả ngày: san_pham => cot => số lượng. */
+    private static function cotPhuGoTay(OpsPrintDayState $state): array
+    {
+        $luu = $state->sheet_extra_columns;
         $ketQua = [];
 
         foreach (is_array($luu) ? $luu : [] as $khoa => $cot) {
@@ -250,30 +278,68 @@ class PhienInDon extends Page
         return $ketQua;
     }
 
-    /** Ghi số cho 1 ô ở cột nhập tay cả ngày của hôm nay. Số 0 là xoá ô. */
-    public static function capNhatCotPhuThuCong(string $sanPham, string $cot, int $soLuong): void
+    /** @return array<string, int> Tổng quà đã chọn trong các note thiếu quà của một ngày: san_pham => số lượng. */
+    private static function quaTuNote(OpsPrintDayState $state): array
+    {
+        $ds = $state->gift_shortage_notes;
+        $tong = [];
+
+        foreach (is_array($ds) ? $ds : [] as $note) {
+            foreach ($note['qua'] ?? [] as $khoa => $so) {
+                if ((int) $so > 0) {
+                    $tong[(string) $khoa] = ($tong[(string) $khoa] ?? 0) + (int) $so;
+                }
+            }
+        }
+
+        return $tong;
+    }
+
+    /**
+     * Ghi số cho 1 ô cột cả ngày của hôm nay. Số 0 là xoá phần gõ tay.
+     * Ở cột Thiếu, số gõ vào là số hiện trên ô (gồm cả quà từ note) nên chỉ lưu phần vượt quá số của note.
+     *
+     * @return ?int số hiện trên ô sau khi ghi; null nếu sản phẩm hoặc cột không hợp lệ
+     */
+    public static function capNhatCotPhuThuCong(string $sanPham, string $cot, int $soLuong): ?int
     {
         self::kiemTraQuaNgayMoi();
 
         if (! isset(DuLieuMau::sanPham()[$sanPham]) || ! array_key_exists($cot, self::COT_PHU)) {
-            return;
+            return null;
         }
 
-        $state = self::trangThaiNgay();
-        $luu = is_array($state->sheet_extra_columns) ? $state->sheet_extra_columns : [];
         $soLuong = max(0, min(100000, $soLuong));
 
-        if ($soLuong === 0) {
-            unset($luu[$sanPham][$cot]);
+        return DB::transaction(function () use ($sanPham, $cot, $soLuong): int {
+            $state = self::khoaNgayHomNay();
+            $tuNote = $cot === 'thieu' ? (self::quaTuNote($state)[$sanPham] ?? 0) : 0;
+            $goTay = max(0, $soLuong - $tuNote);
+            $luu = is_array($state->sheet_extra_columns) ? $state->sheet_extra_columns : [];
 
-            if (($luu[$sanPham] ?? []) === []) {
-                unset($luu[$sanPham]);
+            if ($goTay === 0) {
+                unset($luu[$sanPham][$cot]);
+
+                if (($luu[$sanPham] ?? []) === []) {
+                    unset($luu[$sanPham]);
+                }
+            } else {
+                $luu[$sanPham][$cot] = $goTay;
             }
-        } else {
-            $luu[$sanPham][$cot] = $soLuong;
-        }
 
-        $state->update(['sheet_extra_columns' => $luu]);
+            $state->update(['sheet_extra_columns' => $luu]);
+
+            return $goTay + $tuNote;
+        });
+    }
+
+    /** Dòng của hôm nay, khoá lại đến hết transaction để hai người ghi cùng lúc không đè mất số của nhau. */
+    private static function khoaNgayHomNay(): OpsPrintDayState
+    {
+        return OpsPrintDayState::query()
+            ->where('business_date', now()->toDateString())
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     /**
@@ -282,7 +348,9 @@ class PhienInDon extends Page
      *
      * `da_nop` là số các phiên bot in đơn đã gửi: ô của các phiên này sửa được như ô cũ trong sheet.
      *
-     * @return array{so_cap: int, phien_hien_tai: int, da_nop: list<int>, dong: list<array{khoa: string, ten: string, cap: array<int, array{shopee: int, tiktok: int}>, phu: array<string, int>, tong: int}>}
+     * `tu_note` là phần của ô Thiếu đến từ note thiếu quà.
+     *
+     * @return array{so_cap: int, phien_hien_tai: int, da_nop: list<int>, dong: list<array{khoa: string, ten: string, cap: array<int, array{shopee: int, tiktok: int}>, phu: array<string, int>, tu_note: int, tong: int}>}
      */
     public static function bangThongKe(?string $ngay = null): array
     {
@@ -295,6 +363,7 @@ class PhienInDon extends Page
 
         $dangMo = self::theoSanPhamPhienHienTai($ngay);
         $cotPhu = self::cotPhuNgay($ngay);
+        $tuNote = self::quaTuNote(self::trangThaiNgay($ngay));
         $soCap = max(self::SO_CAP_PHIEN_TOI_THIEU, $phienHienTai, $daNop === [] ? 0 : max(array_keys($daNop)));
 
         // Sản phẩm trong danh mục theo đúng thứ tự hàng của sheet; sản phẩm đã tắt nhưng còn số liệu trong ngày vẫn hiện thêm ở cuối.
@@ -323,7 +392,10 @@ class PhienInDon extends Page
                 $tong += $phu[$tenCot];
             }
 
-            $dong[] = ['khoa' => $khoa, 'ten' => DuLieuMau::ten($khoa), 'cap' => $cap, 'phu' => $phu, 'tong' => $tong];
+            $dong[] = [
+                'khoa' => $khoa, 'ten' => DuLieuMau::ten($khoa), 'cap' => $cap, 'phu' => $phu,
+                'tu_note' => (int) ($tuNote[$khoa] ?? 0), 'tong' => $tong,
+            ];
         }
 
         $soDaNop = array_keys($daNop);
@@ -333,9 +405,10 @@ class PhienInDon extends Page
     }
 
     /**
-     * Bảng note thiếu quà do nhân viên ghi khi kiểm đơn. Chỉ là ghi chú, không trừ tồn kho.
+     * Bảng note thiếu quà do nhân viên ghi khi kiểm đơn. Note có chọn quà (`qua`) thì số đó cộng vào cột Thiếu
+     * của bảng thống kê và trừ tồn; note chỉ có chữ thì không cộng.
      *
-     * @return list<array{id: string, ma: ?string, noi_dung: string, nguoi: string, luc: string, phien: int}>
+     * @return list<array{id: string, ma: ?string, noi_dung: string, nguoi: string, luc: string, phien: int, qua?: array<string, int>}>
      */
     public static function ghiChuThieuQua(?string $ngay = null): array
     {
@@ -347,12 +420,16 @@ class PhienInDon extends Page
     /**
      * Ghi 1 note thiếu quà vào phiên `$phien`. Không truyền phiên (hoặc phiên không có trong ngày) thì lấy phiên
      * của mã vận đơn / mã đơn bot đã gửi hôm nay, không thấy mã thì lấy phiên vừa in xong gần nhất.
+     * Ngày đã chốt thì không nhận quà, note chỉ còn chữ.
+     *
+     * @param  array<string, int|string>  $qua  khoá sản phẩm => số lượng thiếu
      */
-    public static function themGhiChuThieuQua(?string $ma, string $noiDung, ?int $phien = null): void
+    public static function themGhiChuThieuQua(?string $ma, string $noiDung, ?int $phien = null, array $qua = []): void
     {
         $noiDung = trim($noiDung);
+        $qua = self::daChotNgay() ? [] : self::chuanHoaQua($qua);
 
-        if ($noiDung === '') {
+        if ($noiDung === '' && $qua === []) {
             return;
         }
 
@@ -360,18 +437,16 @@ class PhienInDon extends Page
             $phien = self::phienTheoMa($ma) ?? self::phienMacDinhGhiChu();
         }
 
-        $state = self::trangThaiNgay();
-        $ds = is_array($state->gift_shortage_notes) ? $state->gift_shortage_notes : [];
-        $ds[] = [
+        $note = [
             'id' => (string) Str::uuid(),
             'ma' => trim((string) $ma) !== '' ? trim((string) $ma) : null,
             'noi_dung' => $noiDung,
             'nguoi' => auth()->user()?->name ?: (VaiTro::laAdmin() ? 'Admin' : 'NV Kho 1'),
             'luc' => now('Asia/Ho_Chi_Minh')->format('H:i'),
             'phien' => $phien,
-        ];
+        ] + ($qua === [] ? [] : ['qua' => $qua]);
 
-        $state->update(['gift_shortage_notes' => $ds]);
+        self::suaDanhSachNote(fn (array $ds): array => [...$ds, $note]);
     }
 
     /** Đổi phiên của 1 note hôm nay (bấm vào ô Phiên trong danh sách note). */
@@ -381,13 +456,75 @@ class PhienInDon extends Page
             return;
         }
 
-        $state = self::trangThaiNgay();
-        $ds = array_map(
+        self::suaDanhSachNote(fn (array $ds): array => array_map(
             fn (array $r): array => ($r['id'] ?? null) === $id ? ['phien' => $phien] + $r : $r,
-            is_array($state->gift_shortage_notes) ? array_values($state->gift_shortage_notes) : [],
-        );
+            $ds,
+        ));
+    }
 
-        $state->update(['gift_shortage_notes' => $ds]);
+    /**
+     * Cộng thêm quà vào 1 note đã ghi, hoặc bỏ 1 sản phẩm khỏi note (`$boSanPham`). Ngày đã chốt thì không đổi.
+     *
+     * @param  array<string, int>  $them  khoá sản phẩm => số lượng cộng thêm
+     */
+    public static function doiQuaGhiChuThieuQua(string $id, array $them = [], ?string $boSanPham = null): void
+    {
+        if (self::daChotNgay()) {
+            return;
+        }
+
+        self::suaDanhSachNote(fn (array $ds): array => array_map(function (array $r) use ($id, $them, $boSanPham): array {
+            if (($r['id'] ?? null) !== $id) {
+                return $r;
+            }
+
+            $qua = $r['qua'] ?? [];
+            foreach (self::chuanHoaQua($them) as $khoa => $so) {
+                $qua[$khoa] = min(self::QUA_TOI_DA, (int) ($qua[$khoa] ?? 0) + $so);
+            }
+            if ($boSanPham !== null) {
+                unset($qua[$boSanPham]);
+            }
+
+            unset($r['qua']);
+
+            return $qua === [] ? $r : $r + ['qua' => $qua];
+        }, $ds));
+    }
+
+    /**
+     * Chỉ giữ sản phẩm có trong danh mục và số lượng dương.
+     *
+     * @param  array<array-key, mixed>  $qua
+     * @return array<string, int>
+     */
+    private static function chuanHoaQua(array $qua): array
+    {
+        $sanPham = DuLieuMau::sanPham();
+        $ketQua = [];
+
+        foreach ($qua as $khoa => $so) {
+            $so = is_numeric($so) ? (int) $so : 0;
+
+            if ($so > 0 && isset($sanPham[$khoa])) {
+                $ketQua[(string) $khoa] = min(self::QUA_TOI_DA, $so);
+            }
+        }
+
+        return $ketQua;
+    }
+
+    /** @param  callable(list<array<string, mixed>>): array<int, array<string, mixed>>  $sua */
+    private static function suaDanhSachNote(callable $sua): void
+    {
+        self::kiemTraQuaNgayMoi();
+
+        DB::transaction(function () use ($sua): void {
+            $state = self::khoaNgayHomNay();
+            $ds = is_array($state->gift_shortage_notes) ? array_values($state->gift_shortage_notes) : [];
+
+            $state->update(['gift_shortage_notes' => array_values($sua($ds))]);
+        });
     }
 
     /**
@@ -440,15 +577,15 @@ class PhienInDon extends Page
         return array_key_exists($phien, self::luaChonPhienGhiChu()) ? $phien : null;
     }
 
+    /** Xoá 1 note hôm nay. Ngày đã chốt thì note có quà giữ nguyên, vì xoá sẽ đổi số đã chốt. */
     public static function xoaGhiChuThieuQua(string $id): void
     {
-        $state = self::trangThaiNgay();
-        $ds = collect(is_array($state->gift_shortage_notes) ? $state->gift_shortage_notes : [])
-            ->reject(fn (array $r): bool => ($r['id'] ?? null) === $id)
-            ->values()
-            ->all();
+        $daChot = self::daChotNgay();
 
-        $state->update(['gift_shortage_notes' => $ds]);
+        self::suaDanhSachNote(fn (array $ds): array => array_filter(
+            $ds,
+            fn (array $r): bool => ($r['id'] ?? null) !== $id || ($daChot && ! empty($r['qua'])),
+        ));
     }
 
     /** @return array<string, array<string, int>> Mã phiếu => sản phẩm => số lượng (chỉ của phiên đang mở). */
@@ -784,26 +921,82 @@ class PhienInDon extends Page
         return $tongHop;
     }
 
-    /** Thêm 1 dòng vào bảng note thiếu quà (nhân viên ghi khi kiểm đơn). */
+    /** Thêm 1 dòng vào bảng note thiếu quà (nhân viên ghi khi kiểm đơn). Phải chọn quà hoặc ghi chữ. */
     public function themGhiChu(): void
     {
         if ($this->dangXemNgayCu()) {
             return;
         }
 
+        $qua = self::daChotNgay() ? [] : self::chuanHoaQua($this->ghiChuQua);
+
         $this->validate([
             'ghiChuMa' => ['nullable', 'string', 'max:60'],
-            'ghiChuNoiDung' => ['required', 'string', 'max:300'],
+            'ghiChuNoiDung' => [$qua === [] ? 'required' : 'nullable', 'string', 'max:300'],
             'ghiChuPhien' => ['required', 'integer', 'in:'.implode(',', array_keys(self::luaChonPhienGhiChu()))],
         ], [
-            'ghiChuNoiDung.required' => 'Nhập nội dung note thiếu quà.',
+            'ghiChuNoiDung.required' => self::daChotNgay() ? 'Nhập nội dung note thiếu quà.' : 'Chọn quà thiếu hoặc ghi nội dung note.',
             'ghiChuNoiDung.max' => 'Nội dung tối đa 300 ký tự.',
             'ghiChuPhien.*' => 'Chọn phiên của đơn thiếu quà.',
         ]);
 
-        self::themGhiChuThieuQua($this->ghiChuMa, $this->ghiChuNoiDung, (int) $this->ghiChuPhien);
-        $this->reset('ghiChuMa', 'ghiChuNoiDung', 'ghiChuPhienTuNhan');
+        self::themGhiChuThieuQua($this->ghiChuMa, $this->ghiChuNoiDung, (int) $this->ghiChuPhien, $qua);
+        $this->reset('ghiChuMa', 'ghiChuNoiDung', 'ghiChuPhienTuNhan', 'ghiChuQua');
         $this->ghiChuPhien = self::phienMacDinhGhiChu();
+
+        if ($qua !== []) {
+            $this->dispatch('phien-in-don-updated');
+        }
+    }
+
+    /** Bấm nút quà nhanh hoặc chọn ở ô "Quà khác": cộng thêm vào quà của note sắp thêm. */
+    public function chonQua(string $chon): void
+    {
+        foreach (self::quaCuaNut($chon) as $khoa => $so) {
+            $this->ghiChuQua[$khoa] = min(self::QUA_TOI_DA, (int) ($this->ghiChuQua[$khoa] ?? 0) + $so);
+        }
+
+        $this->resetValidation('ghiChuNoiDung');
+    }
+
+    /** Bớt 1 ở quà đang chọn cho note sắp thêm; về 0 thì bỏ hẳn. */
+    public function botQua(string $sanPham): void
+    {
+        $so = (int) ($this->ghiChuQua[$sanPham] ?? 0) - 1;
+
+        if ($so > 0) {
+            $this->ghiChuQua[$sanPham] = $so;
+        } else {
+            unset($this->ghiChuQua[$sanPham]);
+        }
+    }
+
+    /** Chọn quà cho note đã ghi (kể cả note cũ chỉ có chữ). */
+    public function themQuaGhiChu(string $id, string $chon): void
+    {
+        if ($this->dangXemNgayCu() || $chon === '') {
+            return;
+        }
+
+        self::doiQuaGhiChuThieuQua($id, self::quaCuaNut($chon));
+        $this->dispatch('phien-in-don-updated');
+    }
+
+    /** Bỏ 1 sản phẩm khỏi quà của note; note vẫn còn. */
+    public function boQuaGhiChu(string $id, string $sanPham): void
+    {
+        if ($this->dangXemNgayCu()) {
+            return;
+        }
+
+        self::doiQuaGhiChuThieuQua($id, boSanPham: $sanPham);
+        $this->dispatch('phien-in-don-updated');
+    }
+
+    /** @return array<string, int> Quà ứng với 1 nút nhanh hoặc 1 khoá sản phẩm. */
+    private static function quaCuaNut(string $chon): array
+    {
+        return self::chuanHoaQua(self::QUA_NHANH[$chon] ?? [$chon => 1]);
     }
 
     /** Nhập / quét mã vận đơn hoặc mã đơn bot đã gửi hôm nay thì ô Phiên tự chọn đúng phiên của đơn đó. */
@@ -842,11 +1035,19 @@ class PhienInDon extends Page
         }
 
         self::xoaGhiChuThieuQua($id);
+        $this->dispatch('phien-in-don-updated');
     }
 
     public function content(Schema $schema): Schema
     {
-        $duLieuView = fn (): array => ['ngay' => $this->ngayXemIso(), 'chiXem' => $this->dangXemNgayCu(), 'phienTuNhan' => $this->ghiChuPhienTuNhan];
+        $duLieuView = fn (): array => [
+            'ngay' => $this->ngayXemIso(),
+            'chiXem' => $this->dangXemNgayCu(),
+            'daChot' => ! $this->dangXemNgayCu() && self::daChotNgay(),
+            'phienTuNhan' => $this->ghiChuPhienTuNhan,
+            'quaDangChon' => self::chuanHoaQua($this->ghiChuQua),
+            'maDangNhap' => $this->ghiChuMa,
+        ];
 
         return $schema->components([
             View::make('filament.phien-in-don.chon-ngay')
