@@ -284,8 +284,14 @@ class PhienInDonTest extends TestCase
             ->call('capNhatCotPhu', 'u30', 'ns', '5')
             ->call('capNhatCotPhu', 'g100', 'ht', '1')
             ->call('capNhatCotPhu', 'g100', 'thieu', '2')
-            ->assertSeeHtml('<td class="ts-tong">12</td>')
-            ->assertSeeHtml('<td class="ts-tong">3</td>');
+            // Mỗi ô có số hàng / số cột để kéo chuột chọn vùng và chép như Google Sheets: 6 cặp phiên + 4 cột nhập tay, TỔNG là cột 17.
+            ->assertSeeHtml('<td class="ts-tong" data-r="5" data-c="17">12</td>')
+            ->assertSeeHtml('<td class="ts-tong" data-r="11" data-c="17">3</td>')
+            ->assertSeeHtml('data-c="17" @click="chonCot(17)"')
+            // Ghi clipboard đúng lúc trình duyệt chép, không phụ thuộc ô chữ ẩn còn hay đã gỡ.
+            ->assertSeeHtml('@copy.window="vaoClipboard($event)"')
+            ->assertSeeHtml('<td class="ts-name" data-r="5" data-c="0">Ủ 30ml</td>')
+            ->assertSee('Chép như Google Sheets');
 
         $dong = collect(PhienInDon::bangThongKe()['dong'])->keyBy('khoa');
         $this->assertSame(['thieu' => 0, 'tiktok' => 0, 'ns' => 5, 'ht' => 0], $dong['u30']['phu']);
