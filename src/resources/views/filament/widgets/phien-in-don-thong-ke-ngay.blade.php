@@ -7,6 +7,8 @@
     $phienDaNop = $bang['da_nop'];
     $choNhap = ! $chiXemNgayCu && ! $daChotNgay;
     $soCotTieuDe = 1 + 2 * $soCap + count($cotPhu);
+    /** Số thứ tự cột (data-c) để chọn vùng ô như Google Sheets: 0 là tên SP, rồi các cặp phiên, các cột nhập cả ngày, cuối là TỔNG. */
+    $cotTong = 2 * $soCap + count($cotPhu) + 1;
     $dongHienThi = fn (int $so): string => $so > 0 ? (string) $so : '';
 @endphp
 
@@ -167,11 +169,134 @@
         .ts-in::placeholder { color: transparent; }
         .ts-in.ts-in-cu { font-weight: 400; }
         .ts-in.ts-in-cu:hover { background: rgb(26 115 232 / .08); }
+
+        /* Kéo chuột chọn vùng ô như Google Sheets: tắt bôi đen chữ theo hàng của trình duyệt, ô nhập vẫn gõ được */
+        .ts-table { user-select: none; -webkit-user-select: none; }
+        .ts-in { user-select: text; -webkit-user-select: text; }
+        .ts-table td[data-c] { cursor: cell; }
+        .ts-table th[data-c] { cursor: pointer; }
+        .ts-goi-y-chep { color: var(--gray-500); }
     </style>
 
     <div
         class="ts-card"
         x-data="{
+            chon: null,
+            dangKeo: false,
+            bao: '',
+            hetBao: null,
+            oCua(e) {
+                const td = e.target.closest('td[data-c]');
+                return td && $root.contains(td) ? td : null;
+            },
+            batDau(e) {
+                const td = this.oCua(e);
+                if (e.button !== 0 || ! td) {
+                    return;
+                }
+                const r = +td.dataset.r;
+                const c = +td.dataset.c;
+                if (e.shiftKey && this.chon) {
+                    e.preventDefault();
+                    this.chon = { ...this.chon, r2: r, c2: c };
+                    this.boGoChu();
+                    return;
+                }
+                this.chon = { r1: r, c1: c, r2: r, c2: c };
+                this.dangKeo = true;
+            },
+            keo(e) {
+                const td = this.dangKeo ? this.oCua(e) : null;
+                if (! td || ! this.chon || (+td.dataset.r === this.chon.r2 && +td.dataset.c === this.chon.c2)) {
+                    return;
+                }
+                this.chon = { ...this.chon, r2: +td.dataset.r, c2: +td.dataset.c };
+                this.boGoChu();
+            },
+            chonCot(c) {
+                this.chon = { r1: 0, c1: c, r2: $root.querySelectorAll('tbody tr').length - 1, c2: c };
+                this.boGoChu();
+            },
+            // Chọn nhiều ô: thoát ô đang gõ (số đã gõ vẫn lưu) và bỏ phần chữ trình duyệt đang bôi đen.
+            boGoChu() {
+                const dang = document.activeElement;
+                if (dang && dang.classList && dang.classList.contains('ts-in')) {
+                    dang.blur();
+                }
+                window.getSelection()?.removeAllRanges();
+            },
+            vung() {
+                const s = this.chon;
+                return { r0: Math.min(s.r1, s.r2), r9: Math.max(s.r1, s.r2), c0: Math.min(s.c1, s.c2), c9: Math.max(s.c1, s.c2) };
+            },
+            cssChon() {
+                if (! this.chon) {
+                    return '';
+                }
+                const v = this.vung();
+                const o = [];
+                for (let r = v.r0; r <= v.r9; r++) {
+                    for (let c = v.c0; c <= v.c9; c++) {
+                        o.push(`.ts-table td[data-r='${r}'][data-c='${c}']`);
+                    }
+                }
+                return o.join(',') + '{box-shadow: inset 0 0 0 100px rgb(26 115 232 / .22) !important;}';
+            },
+            // Vùng đang chọn thành chữ như Google Sheets: cột cách bằng Tab, hàng xuống dòng. null = chép như thường.
+            noiDungChep() {
+                if (! this.chon) {
+                    return null;
+                }
+                const v = this.vung();
+                const motO = v.r0 === v.r9 && v.c0 === v.c9;
+                const dang = document.activeElement;
+                if (motO && dang && dang.classList && dang.classList.contains('ts-in')) {
+                    return null; // đang gõ trong 1 ô: chép chữ như thường
+                }
+                const dong = [];
+                for (let r = v.r0; r <= v.r9; r++) {
+                    const o = [];
+                    for (let c = v.c0; c <= v.c9; c++) {
+                        const td = $root.querySelector(`td[data-r='${r}'][data-c='${c}']`);
+                        const nhap = td ? td.querySelector('input') : null;
+                        o.push(td ? (nhap ? nhap.value : td.textContent).trim() : '');
+                    }
+                    dong.push(o.join('\t'));
+                }
+                return { chu: dong.join('\n'), soO: (v.r9 - v.r0 + 1) * (v.c9 - v.c0 + 1) };
+            },
+            // Bấm Ctrl/⌘ + C: bôi sẵn một ô chữ ẩn để trình duyệt chịu chạy lệnh Copy khi trang không bôi đen gì.
+            chep(e) {
+                if (! (e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'c') {
+                    return;
+                }
+                const noi = this.noiDungChep();
+                if (! noi) {
+                    return;
+                }
+                const tam = document.createElement('textarea');
+                tam.value = noi.chu;
+                tam.setAttribute('readonly', '');
+                tam.style.cssText = 'position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0;';
+                document.body.appendChild(tam);
+                tam.focus({ preventScroll: true });
+                tam.select();
+                // Lệnh Copy có thể tới sau phím bấm một nhịp (Chrome trên Mac đi qua menu): chỉ gỡ ô ẩn sau khi đã chép.
+                tam.addEventListener('copy', () => setTimeout(() => tam.remove(), 0));
+                setTimeout(() => tam.remove(), 1000);
+            },
+            // Đúng lúc trình duyệt chép (phím tắt hoặc menu Edit): tự đưa vùng đã chọn vào clipboard, không cần xin quyền.
+            vaoClipboard(e) {
+                const noi = this.noiDungChep();
+                if (! noi) {
+                    return;
+                }
+                e.clipboardData.setData('text/plain', noi.chu);
+                e.preventDefault();
+                this.bao = `Đã chép ${noi.soO} ô`;
+                clearTimeout(this.hetBao);
+                this.hetBao = setTimeout(() => this.bao = '', 2500);
+            },
             lay(goc, cot, hang) {
                 return goc.querySelector(`input[data-cot='${cot}'][data-hang='${hang}']`);
             },
@@ -219,7 +344,13 @@
                 });
             }
         }"
+        @keydown.window="chep($event)"
+        @copy.window="vaoClipboard($event)"
+        @keydown.escape.window="chon = null"
+        @mouseup.window="dangKeo = false"
     >
+        <style wire:ignore x-text="cssChon()"></style>
+
         <div class="ts-note">
             @if ($chiXemNgayCu)
                 <span class="ts-pill ts-pill-off">Ngày cũ · chỉ xem</span>
@@ -242,10 +373,14 @@
                     · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>
             @endif
+            <span class="ts-goi-y-chep">
+                Chép như Google Sheets: kéo chuột chọn vùng ô (bấm tiêu đề để chọn cả cột, bấm ô trống trên cột TỔNG để chọn cả cột TỔNG), rồi <strong>Ctrl/⌘ + C</strong>
+            </span>
+            <span class="ts-pill" wire:ignore x-show="bao" x-text="bao" style="display: none"></span>
         </div>
 
         <div class="ts-scroll">
-            <table class="ts-table">
+            <table class="ts-table" @mousedown="batDau($event)" @mouseover="keo($event)" @mousedown.outside="chon = null">
                 <colgroup>
                     <col class="ts-ca">
                     @for ($i = 0; $i < 2 * $soCap + count($cotPhu); $i++)
@@ -263,25 +398,26 @@
                         <th class="ts-head"></th>
                         @for ($i = 1; $i <= $soCap; $i++)
                             @php $hienTai = $choNhap && $i === $phienMo; @endphp
-                            <th class="ts-head {{ $hienTai ? 'ts-now' : '' }}" title="Phiên {{ $i }}">Shopee</th>
-                            <th class="ts-head {{ $hienTai ? 'ts-now' : '' }}" title="Phiên {{ $i }}">Tiktok</th>
+                            <th class="ts-head {{ $hienTai ? 'ts-now' : '' }}" title="Phiên {{ $i }} · bấm để chọn cả cột" data-c="{{ 2 * $i - 1 }}" @click="chonCot({{ 2 * $i - 1 }})">Shopee</th>
+                            <th class="ts-head {{ $hienTai ? 'ts-now' : '' }}" title="Phiên {{ $i }} · bấm để chọn cả cột" data-c="{{ 2 * $i }}" @click="chonCot({{ 2 * $i }})">Tiktok</th>
                         @endfor
                         @foreach ($cotPhu as $nhan)
-                            <th class="ts-head">{{ $nhan }}</th>
+                            <th class="ts-head" title="Bấm để chọn cả cột" data-c="{{ 2 * $soCap + $loop->iteration }}" @click="chonCot({{ 2 * $soCap + $loop->iteration }})">{{ $nhan }}</th>
                         @endforeach
-                        <th class="ts-void-r" title="Tổng = cộng tất cả các cột"></th>
+                        <th class="ts-void-r" title="Tổng = cộng tất cả các cột · bấm để chọn cả cột TỔNG" data-c="{{ $cotTong }}" @click="chonCot({{ $cotTong }})"></th>
                     </tr>
                 </thead>
 
                 <tbody>
                     @foreach ($bang['dong'] as $hang => $dong)
                         <tr class="{{ 'ts-'.($mauNhom[$dong['khoa']] ?? 'trang') }}" wire:key="ts-row-{{ $dong['khoa'] }}">
-                            <td class="ts-name">{{ $dong['ten'] }}</td>
+                            <td class="ts-name" data-r="{{ $hang }}" data-c="0">{{ $dong['ten'] }}</td>
 
                             @foreach ($dong['cap'] as $i => $cap)
                                 @foreach (['shopee' => 'Shopee', 'tiktok' => 'TikTok'] as $khoaKenh => $kenh)
+                                    @php $c = 2 * $i - ($khoaKenh === 'shopee' ? 1 : 0); @endphp
                                     @if ($choNhap && ($i === $phienMo || in_array($i, $phienDaNop, true)))
-                                        <td class="ts-so {{ $i === $phienMo ? 'ts-now' : '' }}">
+                                        <td class="ts-so {{ $i === $phienMo ? 'ts-now' : '' }}" data-r="{{ $hang }}" data-c="{{ $c }}">
                                             <input
                                                 type="text"
                                                 inputmode="numeric"
@@ -306,7 +442,7 @@
                                             >
                                         </td>
                                     @else
-                                        <td class="ts-so">{{ $dongHienThi($cap[$khoaKenh]) }}</td>
+                                        <td class="ts-so" data-r="{{ $hang }}" data-c="{{ $c }}">{{ $dongHienThi($cap[$khoaKenh]) }}</td>
                                     @endif
                                 @endforeach
                             @endforeach
@@ -317,7 +453,7 @@
                                     $goiY = $soTuNote > 0 ? "Trong đó {$soTuNote} từ note thiếu quà" : null;
                                 @endphp
                                 @if ($choNhap)
-                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" @if ($goiY) title="{{ $goiY }}" @endif>
+                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" data-r="{{ $hang }}" data-c="{{ 2 * $soCap + $loop->iteration }}" @if ($goiY) title="{{ $goiY }}" @endif>
                                         <input
                                             type="text"
                                             inputmode="numeric"
@@ -341,11 +477,11 @@
                                         >
                                     </td>
                                 @else
-                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" @if ($goiY) title="{{ $goiY }}" @endif>{{ $dongHienThi($dong['phu'][$khoaCot]) }}</td>
+                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" data-r="{{ $hang }}" data-c="{{ 2 * $soCap + $loop->iteration }}" @if ($goiY) title="{{ $goiY }}" @endif>{{ $dongHienThi($dong['phu'][$khoaCot]) }}</td>
                                 @endif
                             @endforeach
 
-                            <td class="ts-tong">{{ $dong['tong'] }}</td>
+                            <td class="ts-tong" data-r="{{ $hang }}" data-c="{{ $cotTong }}">{{ $dong['tong'] }}</td>
                         </tr>
                     @endforeach
                 </tbody>
