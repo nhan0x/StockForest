@@ -115,6 +115,17 @@
         .ts-table tr td { background: #fff; }
         .ts-table tr.ts-kem td, .ts-table tr.ts-luc td, .ts-table tr.ts-lam td { background-clip: padding-box; }
         .ts-table td.ts-now { box-shadow: inset 0 0 0 100px rgb(26 115 232 / .10); }
+        /* Góc xanh như ô có ghi chú trong sheet: trong ô có số từ note thiếu quà */
+        .ts-table td.ts-tu-note { position: relative; }
+        .ts-table td.ts-tu-note::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            right: 0;
+            border-top: 9px solid #0f9d58;
+            border-left: 9px solid transparent;
+            pointer-events: none;
+        }
 
         .ts-table td.ts-so {
             font-family: Arial, Helvetica, sans-serif;
@@ -180,7 +191,12 @@
                 if (el.dataset.loai === 'phien') {
                     await $wire.capNhatSoLuong(el.dataset.khoa, el.dataset.kenh, el.value, el.dataset.phien);
                 } else {
-                    await $wire.capNhatCotPhu(el.dataset.khoa, el.dataset.kenh, el.value);
+                    // Ô Thiếu có quà từ note thì không xuống thấp hơn số đó: hiện lại đúng số máy đã lưu.
+                    const so = await $wire.capNhatCotPhu(el.dataset.khoa, el.dataset.kenh, el.value);
+                    if (typeof so === 'number') {
+                        el.value = so > 0 ? String(so) : '';
+                        el.dataset.goc = el.value;
+                    }
                 }
             },
             async enter(el) {
@@ -222,6 +238,7 @@
                     · gõ số vào ô, <strong>Enter</strong> / <strong>↓</strong> xuống dòng, <strong>Tab</strong> sang ô kế
                     · sửa được cả ô của các phiên trước (tồn kho tính lại theo số mới)
                     · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày (đơn hoả tốc bot in tự cộng vào HT)
+                    · cột Thiếu tự cộng quà chọn ở Note thiếu quà (ô có góc xanh)
                     · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>
             @endif
@@ -295,8 +312,12 @@
                             @endforeach
 
                             @foreach ($cotPhu as $khoaCot => $nhan)
+                                @php
+                                    $soTuNote = $khoaCot === 'thieu' ? $dong['tu_note'] : 0;
+                                    $goiY = $soTuNote > 0 ? "Trong đó {$soTuNote} từ note thiếu quà" : null;
+                                @endphp
                                 @if ($choNhap)
-                                    <td class="ts-so">
+                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" @if ($goiY) title="{{ $goiY }}" @endif>
                                         <input
                                             type="text"
                                             inputmode="numeric"
@@ -311,7 +332,7 @@
                                             data-hang="{{ $hang }}"
                                             data-goc="{{ $dongHienThi($dong['phu'][$khoaCot]) }}"
                                             value="{{ $dongHienThi($dong['phu'][$khoaCot]) }}"
-                                            wire:key="ts-{{ $dong['khoa'] }}-phu-{{ $khoaCot }}"
+                                            wire:key="ts-{{ $dong['khoa'] }}-phu-{{ $khoaCot }}-{{ $dong['phu'][$khoaCot] }}"
                                             @focus="$el.select()"
                                             @change="luu($el)"
                                             @keydown.enter.prevent="enter($el)"
@@ -320,7 +341,7 @@
                                         >
                                     </td>
                                 @else
-                                    <td class="ts-so">{{ $dongHienThi($dong['phu'][$khoaCot]) }}</td>
+                                    <td class="ts-so {{ $soTuNote > 0 ? 'ts-tu-note' : '' }}" @if ($goiY) title="{{ $goiY }}" @endif>{{ $dongHienThi($dong['phu'][$khoaCot]) }}</td>
                                 @endif
                             @endforeach
 
