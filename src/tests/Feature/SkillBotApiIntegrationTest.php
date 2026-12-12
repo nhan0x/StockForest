@@ -145,6 +145,53 @@ class SkillBotApiIntegrationTest extends TestCase
         $this->assertArrayHasKey('SPXVN112233445C', VanDon::danhSachTheoNgay($today));
     }
 
+    public function test_don_hoa_toc_kem_so_sp_thi_cong_vao_cot_ht_mot_lan(): void
+    {
+        $today = now('Asia/Ho_Chi_Minh')->toDateString();
+        PhienInDon::capNhatCotPhuThuCong('u50', 'ht', 2);
+
+        $payload = [
+            'business_date' => $today,
+            'session_label' => 'Hỏa tốc',
+            'tracking_codes' => [
+                [
+                    'code' => 'vn2637504975379',
+                    'carrier' => 'spx',
+                    'channel' => 'Shopee',
+                    'order_code' => '261210H0VAMS2E',
+                    'lines' => [['product_key' => 'u30', 'units' => 1], ['product_key' => 'u50', 'units' => 1]],
+                ],
+                [
+                    'code' => 'VN2637504975380',
+                    'carrier' => 'spx',
+                    'channel' => 'Shopee',
+                    'lines' => [['product_key' => 'u30', 'units' => 2], ['product_key' => 'khong_co', 'units' => 1]],
+                ],
+            ],
+        ];
+
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/trackings', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.added', 2)
+            ->assertJsonPath('data.ht_units', 4)
+            ->assertJsonPath('data.ht_unknown_products', ['khong_co' => 1]);
+
+        // Số nhân viên đã gõ ở cột HT được giữ, số bot gửi cộng thêm vào.
+        $this->assertSame(['u50' => ['ht' => 3], 'u30' => ['ht' => 3]], PhienInDon::cotPhuNgay());
+        $this->assertArrayHasKey('VN2637504975379', VanDon::danhSachTheoNgay($today));
+
+        // Bot gửi lại cùng mã: không cộng trùng.
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/trackings', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.added', 0)
+            ->assertJsonPath('data.skipped', 2)
+            ->assertJsonPath('data.ht_units', 0);
+
+        $this->assertSame(['u50' => ['ht' => 3], 'u30' => ['ht' => 3]], PhienInDon::cotPhuNgay());
+    }
+
     public function test_bot_gui_phien_se_gop_luon_san_pham_nhap_tay_va_ngoai_file_ton_cua_phien_dang_mo(): void
     {
         $today = now('Asia/Ho_Chi_Minh')->toDateString();

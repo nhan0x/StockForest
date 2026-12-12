@@ -241,23 +241,35 @@ class DoiChieuSalework extends Page implements HasTable
         return $a === $b;
     }
 
-    /** Hàng ngoài file của ngày: cộng các cột Thiếu, Tiktok, NS, HT nhập tay trong bảng THỐNG KÊ, theo mã sản phẩm. */
+    /**
+     * Cột HT (hoả tốc) của bảng THỐNG KÊ theo mã sản phẩm. Đơn hoả tốc đóng trên Salework nên có phiếu trong file Excel:
+     * số này được cộng vào phần so với Excel (kênh Shopee), không tính là hàng ngoài file.
+     */
+    private static function hoaToc(?string $ngay = null): Collection
+    {
+        return collect(PhienInDon::cotPhuNgay($ngay === null ? null : self::ngayIso($ngay)))
+            ->map(fn (array $cot): int => (int) ($cot['ht'] ?? 0));
+    }
+
+    /** Hàng ngoài file của ngày: cộng các cột Thiếu, Tiktok, NS nhập tay trong bảng THỐNG KÊ, theo mã sản phẩm. */
     private static function ngoaiFile(?string $ngay = null): Collection
     {
         return collect(PhienInDon::cotPhuNgay($ngay === null ? null : self::ngayIso($ngay)))
-            ->map(fn (array $cot): int => array_sum($cot));
+            ->map(fn (array $cot): int => array_sum(array_diff_key($cot, ['ht' => true])));
     }
 
-    /** So theo sản phẩm (gộp cả ngày), kèm số theo kênh và lý do đã ghi. */
+    /** So theo sản phẩm (gộp cả ngày, cột HT tính vào số bot in đơn / nhập tay), kèm số theo kênh và lý do đã ghi. */
     public static function theoSanPham(?string $ngay = null): Collection
     {
         $phieu = self::phieu($ngay);
+        $hoaToc = self::hoaToc($ngay);
         $ngoaiFile = self::ngoaiFile($ngay);
         $lyDo = self::daNap($ngay)['ly_do'] ?? [];
 
         return collect(DuLieuMau::sanPham())
-            ->map(function (array $sp, string $khoa) use ($phieu, $ngoaiFile, $lyDo): array {
-                $skill = $phieu->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0);
+            ->map(function (array $sp, string $khoa) use ($phieu, $hoaToc, $ngoaiFile, $lyDo): array {
+                $ht = $hoaToc[$khoa] ?? 0;
+                $skill = $phieu->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0) + $ht;
                 $excel = $phieu->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0);
                 $them = $ngoaiFile[$khoa] ?? 0;
 
@@ -267,7 +279,14 @@ class DoiChieuSalework extends Page implements HasTable
                         'kenh' => $kenh,
                         'skill' => $nhom->sum(fn (array $r): int => $r['dong_skill'][$khoa] ?? 0),
                         'excel' => $nhom->sum(fn (array $r): int => $r['dong_excel'][$khoa] ?? 0),
-                    ])
+                    ]);
+
+                if ($ht > 0) {
+                    $shopee = $theoKenh->get('Shopee', ['kenh' => 'Shopee', 'skill' => 0, 'excel' => 0]);
+                    $theoKenh->put('Shopee', array_merge($shopee, ['skill' => $shopee['skill'] + $ht]));
+                }
+
+                $theoKenh = $theoKenh
                     ->filter(fn (array $k): bool => $k['skill'] > 0 || $k['excel'] > 0)
                     ->values()
                     ->all();

@@ -221,7 +221,7 @@
                     <span class="ts-chip-now"></span>tô xanh
                     · gõ số vào ô, <strong>Enter</strong> / <strong>↓</strong> xuống dòng, <strong>Tab</strong> sang ô kế
                     · sửa được cả ô của các phiên trước (tồn kho tính lại theo số mới)
-                    · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày
+                    · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày (đơn hoả tốc bot in tự cộng vào HT)
                     · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>
             @endif

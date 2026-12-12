@@ -4,7 +4,7 @@
 return [
     'phien-in-don' => [
         'muc_dich' => 'Bảng THỐNG KÊ NGÀY giống tab THỐNG KÊ MỚI của sheet ĐƠN HÀNG. Bot in đơn gửi phiên thì số tự vào bảng.',
-        'cac_buoc' => ['Xem số từng phiên trong bảng', 'Gõ số vào ô cặp cột đang mở, hoặc cột Thiếu, Tiktok, NS, HT', 'Số phiên trước bị sai: sửa thẳng vào ô đó, tồn kho tự tính lại', 'Ghi đơn thiếu quà vào bảng Note thiếu quà', 'Sang ngày mới bảng tự trống, bắt đầu từ Phiên 1'],
+        'cac_buoc' => ['Xem số từng phiên trong bảng', 'Gõ số vào ô cặp cột đang mở, hoặc cột Thiếu, Tiktok, NS, HT', 'Đơn hoả tốc bot in: số SP tự cộng vào cột HT, không gõ lại', 'Số phiên trước bị sai: sửa thẳng vào ô đó, tồn kho tự tính lại', 'Ghi đơn thiếu quà vào bảng Note thiếu quà', 'Sang ngày mới bảng tự trống, bắt đầu từ Phiên 1'],
     ],
     'van-don' => [
         'muc_dich' => 'Mã vận đơn theo hãng.',
@@ -13,6 +13,7 @@ return [
     'doi-chieu-salework' => [
         'muc_dich' => 'So số bot in đơn ghi với file Excel Salework.',
         'cac_buoc' => ['Tải file Excel', 'So sánh', 'Ghi lý do phiếu lệch', 'Admin chốt ngày', 'Nạp sai file: bấm "Xoá file đối chiếu" rồi tải lại'],
+        'meo' => 'Cột **Bot in đơn / nhập tay** gồm cả cột HT (đơn hoả tốc cũng có phiếu trong Excel). **Ngoài file** là cột Thiếu, Tiktok, NS.',
     ],
     'hang-hoan' => [
         'muc_dich' => 'Bắn đơn bom, đơn huỷ khi hàng về kho. Bắn ở đây thay cho tab **Bom-Hủy** của sheet ĐƠN HÀNG.',

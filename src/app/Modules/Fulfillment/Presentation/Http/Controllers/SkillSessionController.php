@@ -16,12 +16,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 final class SkillSessionController
 {
     private const IDEMPOTENCY_TTL_SECONDS = 86400;
+
+    /** Bản ghi ops_print_day_states của một ngày chưa có phiên nào. */
+    private const NEW_DAY_STATE = [
+        'current_session_no' => 1,
+        'is_new_day_reset' => true,
+        'draft_manual_entries' => [],
+        'pending_extra_items' => [],
+        'submitted_sessions' => [],
+        'confirmed_export_slip' => null,
+    ];
 
     private function authorizeRequest(Request $request): ?JsonResponse
     {
@@ -159,7 +170,12 @@ final class SkillSessionController
         }
     }
 
-    /** Nhận riêng danh sách mã vận đơn (dùng cho đơn hỏa tốc hoặc bổ sung vận đơn). */
+    /**
+     * Nhận riêng danh sách mã vận đơn (dùng cho đơn hỏa tốc hoặc bổ sung vận đơn).
+     *
+     * Mã nào kèm `lines` (số SP của đơn đó) thì số đó được cộng vào cột HT của bảng THỐNG KÊ ngày đó,
+     * chỉ khi mã vận đơn là mã mới: bot gửi lại cùng mã thì không cộng trùng.
+     */
     public function storeTrackings(Request $request): JsonResponse
     {
         if (($denied = $this->authorizeRequest($request)) !== null) {
@@ -173,15 +189,79 @@ final class SkillSessionController
             'tracking_codes.*.code' => ['required', 'string', 'max:40'],
             'tracking_codes.*.carrier' => ['required', 'in:spx,jt,best,ghn,hoa-toc,ngoai-san'],
             'tracking_codes.*.channel' => ['sometimes', 'in:Shopee,TikTok,Ngoài sàn'],
+            'tracking_codes.*.order_code' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'tracking_codes.*.lines' => ['sometimes', 'array', 'max:50'],
+            'tracking_codes.*.lines.*.product_key' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,23}$/'],
+            'tracking_codes.*.lines.*.units' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
-        $stats = $this->appendTrackings(
-            businessDate: $validated['business_date'],
-            items: $validated['tracking_codes'],
-            sessionLabel: (string) ($validated['session_label'] ?? 'Hỏa tốc'),
-        );
+        $stats = DB::transaction(function () use ($validated): array {
+            $stats = $this->appendTrackings(
+                businessDate: $validated['business_date'],
+                items: $validated['tracking_codes'],
+                sessionLabel: (string) ($validated['session_label'] ?? 'Hỏa tốc'),
+            );
+            $hoaToc = $this->addToHoaTocColumn($validated['business_date'], $validated['tracking_codes'], $stats['added_codes']);
+
+            return [
+                'added' => $stats['added'],
+                'skipped' => $stats['skipped'],
+                'ht_units' => $hoaToc['units'],
+                'ht_unknown_products' => $hoaToc['unknown'],
+            ];
+        });
 
         return response()->json(['data' => $stats], 201);
+    }
+
+    /**
+     * Cộng số SP của các mã vận đơn vừa thêm vào cột HT (cột nhập cả ngày) của bảng THỐNG KÊ ngày `$businessDate`.
+     *
+     * @param  list<array{code: string, lines?: list<array{product_key: string, units: int}>}>  $items
+     * @param  list<string>  $addedCodes  mã vận đơn mới thêm ở lần gửi này
+     * @return array{units: int, unknown: array<string, int>}
+     */
+    private function addToHoaTocColumn(string $businessDate, array $items, array $addedCodes): array
+    {
+        $chuaCong = array_flip($addedCodes);
+        $sanPham = DuLieuMau::sanPham();
+        $cong = [];
+        $unknown = [];
+
+        foreach ($items as $item) {
+            $ma = Str::upper(trim((string) $item['code']));
+            if (! isset($chuaCong[$ma])) {
+                continue;
+            }
+            unset($chuaCong[$ma]);
+
+            foreach ($item['lines'] ?? [] as $line) {
+                $pk = (string) $line['product_key'];
+                $units = (int) $line['units'];
+                if (! isset($sanPham[$pk])) {
+                    $unknown[$pk] = ($unknown[$pk] ?? 0) + $units;
+
+                    continue;
+                }
+                $cong[$pk] = ($cong[$pk] ?? 0) + $units;
+            }
+        }
+
+        if ($cong === [] || ! Schema::hasTable('ops_print_day_states')) {
+            return ['units' => 0, 'unknown' => $unknown];
+        }
+
+        OpsPrintDayState::query()->firstOrCreate(['business_date' => $businessDate], self::NEW_DAY_STATE);
+        $state = OpsPrintDayState::query()->where('business_date', $businessDate)->lockForUpdate()->firstOrFail();
+        $cot = is_array($state->sheet_extra_columns) ? $state->sheet_extra_columns : [];
+
+        foreach ($cong as $pk => $units) {
+            $cot[$pk]['ht'] = (int) ($cot[$pk]['ht'] ?? 0) + $units;
+        }
+
+        $state->update(['sheet_extra_columns' => $cot]);
+
+        return ['units' => array_sum($cong), 'unknown' => $unknown];
     }
 
     /**
@@ -250,17 +330,7 @@ final class SkillSessionController
             return ['session_no' => 1, 'session_code' => '', 'total_units' => 0, 'merged_manual_units' => 0];
         }
 
-        $state = OpsPrintDayState::query()->firstOrCreate(
-            ['business_date' => $businessDate],
-            [
-                'current_session_no' => 1,
-                'is_new_day_reset' => true,
-                'draft_manual_entries' => [],
-                'pending_extra_items' => [],
-                'submitted_sessions' => [],
-                'confirmed_export_slip' => null,
-            ],
-        );
+        $state = OpsPrintDayState::query()->firstOrCreate(['business_date' => $businessDate], self::NEW_DAY_STATE);
 
         $soPhien = max(1, (int) $state->current_session_no);
         $ngayDm = Carbon::parse($businessDate)->format('dm');
@@ -355,17 +425,18 @@ final class SkillSessionController
 
     /**
      * @param  list<array{code: string, carrier: string, channel?: string, order_code?: ?string}>  $items
-     * @return array{added: int, skipped: int}
+     * @return array{added: int, skipped: int, added_codes: list<string>}
      */
     private function appendTrackings(string $businessDate, array $items, string $sessionLabel): array
     {
         $luc = $businessDate.' '.Carbon::now('Asia/Ho_Chi_Minh')->format('H:i');
 
         // Ghi có khoá dòng kho: nhân viên đang bắn hàng hoàn cùng lúc thì không ai ghi đè mất trạng thái mã của ai.
-        [$added, $skipped] = KhoTam::capNhat(function (array &$kho) use ($items, $luc, $businessDate, $sessionLabel): array {
+        [$added, $skipped, $addedCodes] = KhoTam::capNhat(function (array &$kho) use ($items, $luc, $businessDate, $sessionLabel): array {
             $vanDon = is_array($kho['van_don'] ?? null) ? $kho['van_don'] : [];
             $added = 0;
             $skipped = 0;
+            $addedCodes = [];
 
             foreach ($items as $item) {
                 $ma = Str::upper(trim((string) $item['code']));
@@ -399,15 +470,16 @@ final class SkillSessionController
                     $vanDon[$ma]['ma_don'] = trim((string) $item['order_code']);
                 }
                 $added++;
+                $addedCodes[] = $ma;
             }
 
             if ($added > 0) {
                 $kho['van_don'] = $vanDon;
             }
 
-            return [$added, $skipped];
+            return [$added, $skipped, $addedCodes];
         });
 
-        return ['added' => $added, 'skipped' => $skipped];
+        return ['added' => $added, 'skipped' => $skipped, 'added_codes' => $addedCodes];
     }
 }
