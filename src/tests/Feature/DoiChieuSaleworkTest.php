@@ -9,6 +9,7 @@ use App\Models\OpsPrintDayState;
 use App\Models\OpsReconciliation;
 use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
+use App\Support\Kho\Quyen;
 use App\Support\VaiTro;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -192,5 +193,32 @@ class DoiChieuSaleworkTest extends TestCase
         Livewire::test(DoiChieuSalework::class)
             ->set('data.ngay', $homQua)
             ->assertActionHasLabel('lamLai', 'Xoá file đối chiếu ngày '.$homQua);
+    }
+
+    public function test_nhan_vien_khong_xoa_duoc_file_doi_chieu_khi_ngay_da_chot_va_quyen_dong_bo_auth(): void
+    {
+        $homNay = DoiChieuSalework::ngayHienTai();
+        OpsReconciliation::query()->create([
+            'business_date' => $homNay,
+            'file_name' => 'da_chot.xlsx',
+            'excel_slips' => [],
+            'uploaded_at_label' => '10/12 18:00',
+            'discrepancy_reasons' => [],
+            'is_closed' => true,
+        ]);
+
+        $nhanVien = User::factory()->create(['name' => 'NV Thực Tế', 'role' => VaiTro::NHAN_VIEN, 'is_active' => true]);
+        $this->actingAs($nhanVien);
+
+        // Nhân viên đăng nhập thật không có quyền Admin trong Quyen::co() và không thấy nút xoá file ngày đã chốt.
+        $this->assertFalse(Quyen::co('sua_ho_so'));
+        $this->assertFalse(Quyen::co('chot_ngay'));
+        $this->assertTrue(Quyen::co('ghi_so'));
+
+        Livewire::test(DoiChieuSalework::class)
+            ->assertActionHidden('lamLai')
+            ->assertActionHidden('chotNgay');
+
+        $this->assertTrue(OpsReconciliation::query()->where('business_date', $homNay)->exists());
     }
 }

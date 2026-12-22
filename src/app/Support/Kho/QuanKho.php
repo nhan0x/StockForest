@@ -9,9 +9,12 @@ use App\Models\OpsQuanKhoGuiVn;
 use App\Models\OpsQuanKhoImport;
 use App\Models\OpsQuanKhoMaster;
 use App\Models\OpsQuanKhoRow;
+use App\Support\DuLieuMau;
 use App\Support\VaiTro;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -170,6 +173,7 @@ final class QuanKho
 
         $ds = [];
         $daSuaTay = OpsQuanKhoRow::query()->whereNotNull('auto_key')->pluck('auto_key')->flip();
+        $danhMucSp = DuLieuMau::sanPham();
 
         foreach ($truyVan->get(['business_date', 'updated_at', 'submitted_sessions']) as $state) {
             $ngay = (string) $state->business_date;
@@ -190,7 +194,7 @@ final class QuanKho
                     continue;
                 }
 
-                $ma = (string) (DanhMuc::tim($khoa)['barcode'] ?? '');
+                $ma = (string) ($danhMucSp[$khoa]['barcode'] ?? DanhMuc::tim($khoa)['barcode'] ?? '');
                 $ds[] = [
                     'id' => "tu-dong:{$ngay}:{$khoa}",
                     'barcode' => $ma,
@@ -247,11 +251,23 @@ final class QuanKho
             }
         }
 
-        $thuTu = array_flip(DanhMuc::sanPham()->keys()->all());
+        $thuTu = array_flip(array_keys(DuLieuMau::sanPham()));
         $tong = array_filter($tong, fn (int $so): bool => $so > 0);
         uksort($tong, fn (string $a, string $b): int => ($thuTu[$a] ?? PHP_INT_MAX) <=> ($thuTu[$b] ?? PHP_INT_MAX));
 
         return $tong;
+    }
+
+    /** Nhận diện dòng điều chỉnh / chốt kiểm kê / reset tồn để hiển thị nhãn phân biệt với hàng nhập thực tế. */
+    public static function laDieuChinh(?string $ghiChu): bool
+    {
+        $chu = trim((string) $ghiChu);
+
+        if ($chu === '') {
+            return false;
+        }
+
+        return preg_match('/\A(Sửa (Tồn|Nhập tay|Xuất) ở Master|Chốt kiểm kê ở Master|reset\b|điều chỉnh tồn\b)/iu', $chu) === 1;
     }
 
     /** @return Collection<int, OpsQuanKhoGuiVn> */
@@ -313,11 +329,12 @@ final class QuanKho
     }
 
     /**
-     * Tab Master với các cột tính.
+     * Tab Master với các cột tính. Truyền `$denHet` ('Y-m-d H:i:s') để tính tồn tới cuối một thời điểm (vd 23:59:59 hôm qua);
+     * dòng cũ từ sheet không có ngày giờ luôn được tính.
      *
      * @return list<array{id: int, barcode: string, ten: string, chua_nhan: int, nhap_tay: int, nhap_tu_dong: int, xuat: int, ton: int, reset: string, kiem_ke: string, salework: string, kieu: array<string, mixed>, nguon: string}>
      */
-    public static function bangMaster(): array
+    public static function bangMaster(?string $denHet = null): array
     {
         $master = self::master()->map(fn (OpsQuanKhoMaster $m): array => [
             'id' => (int) $m->id,
@@ -333,9 +350,88 @@ final class QuanKho
         $guiVn = self::guiVn()->map(fn (OpsQuanKhoGuiVn $g): array => [
             'ten' => (string) $g->name, 'so_luong' => $g->quantity, 'da_check' => (bool) $g->checked,
         ]);
-        $tinh = self::tinhMaster($master, self::dong(self::NHAP, $ten), self::dong(self::XUAT, $ten), $guiVn);
+        $loc = fn (array $dong): array => $denHet === null
+            ? $dong
+            : array_filter($dong, fn (array $d): bool => $d['luc'] === null || $d['luc'] <= $denHet);
+        $tinh = self::tinhMaster($master, $loc(self::dong(self::NHAP, $ten)), $loc(self::dong(self::XUAT, $ten)), $guiVn);
 
         return array_map(fn (array $m, array $t): array => $m + $t, $master, $tinh);
+    }
+
+    /**
+     * Truy vết chi tiết công thức tồn của 1 dòng Master: Tồn cuối hôm qua + Nhập hôm nay − Xuất hôm nay = Tồn hiện tại.
+     *
+     * @return array<string, mixed>
+     */
+    public static function chiTietTon(int $id): array
+    {
+        $dong = OpsQuanKhoMaster::query()->findOrFail($id);
+        $homNay = DongHo::homNay();
+        $homQua = Carbon::parse($homNay, 'Asia/Ho_Chi_Minh')->subDay()->toDateString();
+        $mocHomQua = "{$homQua} 23:59:59";
+
+        $tenMap = self::tenTheoBarcode();
+        $ma = self::chuanMa($dong->barcode);
+        $khoa = self::khoaTen($dong->name);
+
+        $lyDoKhongChot = match (true) {
+            $ma === '' => 'Dòng Master này chưa có barcode: thêm barcode trước rồi mới chốt tồn.',
+            self::khoaTen($tenMap[$ma] ?? '') !== $khoa => 'Barcode này thuộc dòng Master "'.trim($tenMap[$ma] ?? '').'": chốt tồn ở dòng đó.',
+            default => null,
+        };
+
+        $hangHomQua = collect(self::bangMaster($mocHomQua))->firstWhere('id', (int) $dong->id);
+        $hangHienTai = collect(self::bangMaster())->firstWhere('id', (int) $dong->id);
+
+        $locHomNay = function (string $tab) use ($tenMap, $khoa, $mocHomQua): array {
+            $ra = [];
+            foreach (self::dong($tab, $tenMap) as $d) {
+                if ($d['luc'] === null || $d['luc'] <= $mocHomQua) {
+                    continue;
+                }
+                if (self::khoaTen($d['ten']) !== $khoa) {
+                    continue;
+                }
+                $ra[] = [
+                    'so_dong' => $d['so_dong'],
+                    'barcode' => $d['barcode'],
+                    'so_luong' => (int) ($d['so_luong'] ?? 0),
+                    'luc' => $d['luc'],
+                    'gio' => substr($d['luc'], 11, 5),
+                    'ghi_chu' => $d['ghi_chu'],
+                    'nguon' => $d['nguon'],
+                    'nguoi' => $d['nguoi'],
+                    'sua_tay' => $d['sua_tay'],
+                    'dieu_chinh' => self::laDieuChinh($d['ghi_chu']),
+                ];
+            }
+
+            return $ra;
+        };
+
+        $nhapHomNay = $locHomNay(self::NHAP);
+        $xuatHomNay = $locHomNay(self::XUAT);
+
+        return [
+            'id' => (int) $dong->id,
+            'barcode' => (string) $dong->barcode,
+            'ten' => trim((string) $dong->name),
+            'reset' => (string) $dong->reset_note,
+            'ngay_hom_qua' => DongHo::ngayNgan($homQua),
+            'ngay_hom_nay' => DongHo::ngayNgan($homNay),
+            'ton_cuoi_hom_qua' => (int) ($hangHomQua['ton'] ?? 0),
+            'nhap_hom_nay' => $nhapHomNay,
+            'tong_nhap_hom_nay' => array_sum(array_column($nhapHomNay, 'so_luong')),
+            'xuat_hom_nay' => $xuatHomNay,
+            'tong_xuat_hom_nay' => array_sum(array_column($xuatHomNay, 'so_luong')),
+            'ton_hien_tai' => (int) ($hangHienTai['ton'] ?? 0),
+            'chua_nhan' => (int) ($hangHienTai['chua_nhan'] ?? 0),
+            'nhap_tay' => (int) ($hangHienTai['nhap_tay'] ?? 0),
+            'nhap_tu_dong' => (int) ($hangHienTai['nhap_tu_dong'] ?? 0),
+            'xuat' => (int) ($hangHienTai['xuat'] ?? 0),
+            'barcode_hop_le' => $lyDoKhongChot === null,
+            'ly_do_khong_chot' => $lyDoKhongChot,
+        ];
     }
 
     // ---------------------------------------------------------------- ghi
@@ -530,6 +626,101 @@ final class QuanKho
         ]);
         LichSuSua::ghi('Kho', 'Master · '.trim((string) $dong->name), $nhan, (string) $cu, (string) $moi,
             'Sửa số ở Master: thêm dòng '.($tab === self::XUAT ? 'XUẤT' : 'Nhập').' '.sprintf('%+d', $chenh));
+    }
+
+    /**
+     * Chốt kiểm kê / Reset tồn chuẩn từ popup Master: cho phép chọn rõ mốc "cuối ngày hôm qua" hoặc "ngay lúc này",
+     * tự ghi dòng chênh lệch vào tab Nhập và đồng bộ cột Phong reset để chữ ghi chú luôn khớp số tồn sổ.
+     *
+     * @return array{chenh: int, ton_hien_tai: int, thong_bao: string}
+     */
+    public static function chotTonMaster(
+        int $id,
+        mixed $soThucTe,
+        string $moc = 'hom_qua',
+        bool $capNhatReset = true,
+        ?string $ghiChu = null,
+    ): array {
+        Quyen::yeuCau('ghi_so');
+
+        if (! in_array($moc, ['hom_qua', 'hien_tai'], true)) {
+            throw new LoiNghiepVu('Mốc thời điểm chốt tồn không hợp lệ.');
+        }
+
+        $dong = OpsQuanKhoMaster::query()->findOrFail($id);
+        $ma = self::chuanMa($dong->barcode);
+
+        if ($ma === '') {
+            throw new LoiNghiepVu('Dòng Master này chưa có barcode: thêm barcode trước rồi mới chốt tồn.');
+        }
+
+        $ten = self::tenTheoBarcode();
+
+        if (self::khoaTen($ten[$ma] ?? '') !== self::khoaTen($dong->name)) {
+            throw new LoiNghiepVu('Barcode này thuộc dòng Master "'.trim($ten[$ma] ?? '').'": chốt tồn ở dòng đó.');
+        }
+
+        $moi = (int) self::kiemSo($soThucTe, batBuoc: true);
+        $homNay = DongHo::homNay();
+        $homQua = Carbon::parse($homNay, 'Asia/Ho_Chi_Minh')->subDay()->toDateString();
+        $mocGio = $moc === 'hom_qua' ? "{$homQua} 23:59:59" : DongHo::thuc();
+        $ngayMoc = $moc === 'hom_qua' ? $homQua : $homNay;
+        $ngayNgan = DongHo::ngayNgan($ngayMoc);
+        $nhanMoc = $moc === 'hom_qua' ? "tồn cuối {$ngayNgan}" : "tồn lúc chốt {$ngayNgan}";
+
+        $hangTaiMoc = collect(self::bangMaster($moc === 'hom_qua' ? $mocGio : null))->firstWhere('id', (int) $dong->id);
+        $cu = (int) ($hangTaiMoc['ton'] ?? 0);
+        $chenh = $moi - $cu;
+
+        if (abs($chenh) > self::SO_TOI_DA) {
+            throw new LoiNghiepVu('Số chênh quá lớn.');
+        }
+
+        $ghiChuThem = self::kiemChu($ghiChu, 300);
+        $noiDungDong = "Chốt kiểm kê ở Master ({$nhanMoc}): {$cu} → {$moi}".($ghiChuThem !== null ? " · {$ghiChuThem}" : '');
+        $resetMoi = "{$ngayNgan} {$moi}";
+
+        DB::transaction(function () use ($dong, $ma, $chenh, $mocGio, $noiDungDong, $capNhatReset, $resetMoi, $cu, $moi, $nhanMoc): void {
+            if ($chenh !== 0) {
+                OpsQuanKhoRow::query()->create([
+                    'tab' => self::NHAP,
+                    'barcode' => $ma,
+                    'quantity' => $chenh,
+                    'occurred_at' => $mocGio,
+                    'note' => $noiDungDong,
+                    'source' => self::NGUON_WEB,
+                    'created_by' => VaiTro::ten(),
+                ]);
+            }
+
+            if ($capNhatReset && (string) $dong->reset_note !== $resetMoi) {
+                $cuReset = (string) $dong->reset_note;
+                $dong->forceFill(['reset_note' => $resetMoi])->save();
+                LichSuSua::ghi('Kho', 'Master · '.trim((string) $dong->name), 'Phong reset', $cuReset, $resetMoi, 'Đồng bộ khi chốt kiểm kê');
+            }
+
+            if ($chenh !== 0) {
+                LichSuSua::ghi(
+                    'Kho',
+                    'Master · '.trim((string) $dong->name),
+                    "Chốt kiểm kê ({$nhanMoc})",
+                    (string) $cu,
+                    (string) $moi,
+                    'Thêm dòng Nhập '.sprintf('%+d', $chenh),
+                );
+            }
+        });
+
+        $tonHienTai = (int) (collect(self::bangMaster())->firstWhere('id', (int) $dong->id)['ton'] ?? $moi);
+        $thongBao = $chenh === 0
+            ? "Tồn đã khớp {$moi}".($capNhatReset ? " · đã đồng bộ Phong reset ({$resetMoi})" : '')
+            : "Đã chốt {$nhanMoc}: {$cu} → {$moi} (điều chỉnh ".sprintf('%+d', $chenh)." · tồn hiện tại {$tonHienTai})";
+
+        return [
+            'chenh' => $chenh,
+            'ton_hien_tai' => $tonHienTai,
+            'thong_bao' => $thongBao,
+        ];
     }
 
     public static function themMaster(?string $barcode, ?string $ten): int

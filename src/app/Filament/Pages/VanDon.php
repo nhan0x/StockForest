@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Support\Kho\DanhMuc;
 use App\Support\Kho\DongHo;
+use App\Support\Kho\Quyen;
 use App\Support\Kho\VanDonKho;
 use App\Support\SheetDonHangData;
 use BackedEnum;
@@ -265,7 +266,7 @@ class VanDon extends Page implements HasTable
     public static function phanTich(string $khoi, string $loai = 'tu-nhan'): array
     {
         $ma = preg_split('/[\s,;]+/u', trim($khoi), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $daCo = self::danhSach();
+        $daCo = array_replace(VanDonKho::tatCaTho(), SheetDonHangData::vanDon());
         $daGap = [];
         $ketQua = ['tong' => count($ma), 'moi' => [], 'trung' => [], 'lap' => [], 'sai' => []];
 
@@ -333,6 +334,7 @@ class VanDon extends Page implements HasTable
             Action::make('danMa')
                 ->label('Dán mã hàng loạt')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
+                ->visible(fn (): bool => Quyen::co('dan_ma'))
                 ->modalDescription('Dán mã vận đơn, mỗi mã một dòng. Đơn sàn tự vào tab của hãng theo mã; đơn hoả tốc và đơn ngoài sàn thì chọn đúng loại để mã vào tab Hoả tốc / Đơn ngoài sàn.')
                 ->modalSubmitActionLabel('Lưu mã vận đơn')
                 ->schema([

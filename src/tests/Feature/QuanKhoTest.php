@@ -9,6 +9,7 @@ use App\Models\OpsQuanKhoImport;
 use App\Models\OpsQuanKhoMaster;
 use App\Models\OpsQuanKhoRow;
 use App\Models\User;
+use App\Modules\Catalog\Contracts\ProductCatalog;
 use App\Modules\Catalog\Database\Seeders\CatalogDemoSeeder;
 use App\Support\Kho\QuanKho;
 use App\Support\VaiTro;
@@ -310,5 +311,79 @@ class QuanKhoTest extends TestCase
             ['xuat', self::U30, 5, 'Gửi kho Shopee', 'web'],
         ], OpsQuanKhoRow::query()->orderBy('id')->get()->map(fn ($r) => [$r->tab, $r->barcode, $r->quantity, $r->note, $r->source])->all());
         $this->assertSame('2026-12-09 ', substr((string) OpsQuanKhoRow::query()->first()->occurred_at, 0, 11));
+    }
+
+    public function test_chi_tiet_cong_thuc_ton_va_chot_kiem_ke_theo_moc_hom_qua_hoac_hien_tai_dong_bo_phong_reset(): void
+    {
+        $this->daNhapSheet();
+        // Hôm nay 10/12: xuất Phiên in đơn 15, nhập tay 9 -> Tồn hiện tại = 100 + 9 - 15 = 94.
+        Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'u50', 'Shopee', '15');
+        QuanKho::themDong(QuanKho::NHAP, self::U50, '9', 'Hàng hoàn đạt');
+
+        $u50 = OpsQuanKhoMaster::query()->where('barcode', self::U50)->sole();
+        $ct = QuanKho::chiTietTon($u50->id);
+        $this->assertSame(100, $ct['ton_cuoi_hom_qua']);
+        $this->assertSame(9, $ct['tong_nhap_hom_nay']);
+        $this->assertSame(15, $ct['tong_xuat_hom_nay']);
+        $this->assertSame(94, $ct['ton_hien_tai']);
+
+        // Mở modal truy vết trên giao diện Master và chốt tồn cuối hôm qua (09/12) về 90 (kèm đồng bộ Phong reset).
+        $this->actingAs($this->nhanVien);
+        $trang = Livewire::test(NhapXuatKho::class)
+            ->set('tab', 'master')
+            ->call('moChiTietTon', $u50->id)
+            ->assertSeeHtml('data-testid="modal-chi-tiet-ton"')
+            ->assertSee('Tồn cuối 09/12')
+            ->call('chotTonMaster', $u50->id, '90', 'hom_qua', true, 'Đếm kệ tối 09/12')
+            ->assertReturned(['loi' => false]);
+
+        $this->assertSame('09/12 90', $u50->fresh()->reset_note, 'Phong reset tự đồng bộ khớp số tồn đã chốt');
+        $this->assertSame(90, QuanKho::bangMaster('2026-12-09 23:59:59')[0]['ton']);
+        $this->assertSame(84, QuanKho::bangMaster()[0]['ton'], '90 + 9 nhập hôm nay − 15 xuất hôm nay = 84');
+
+        $dongChot = OpsQuanKhoRow::query()->where('note', 'like', 'Chốt kiểm kê%')->sole();
+        $this->assertSame(['nhap', -10, '2026-12-09 23:59:59', 'NV Kho 1'], [$dongChot->tab, $dongChot->quantity, $dongChot->occurred_at, $dongChot->created_by]);
+
+        // Chốt theo mốc ngay lúc này (10/12) về 80 -> ghi chênh -4 ở hôm nay và Phong reset thành 10/12 80.
+        $trang->call('chotTonMaster', $u50->id, '80', 'hien_tai', true, '')
+            ->assertReturned(['loi' => false]);
+        $this->assertSame('10/12 80', $u50->fresh()->reset_note);
+        $this->assertSame(80, QuanKho::bangMaster()[0]['ton']);
+
+        // Sang tab Nhập thấy nhãn Điều chỉnh tồn rõ ràng trên dòng chốt kiểm kê.
+        $trang->set('tab', 'nhap')->assertSeeHtml('data-testid="nhan-dieu-chinh"');
+    }
+
+    public function test_san_pham_moi_trong_catalog_tu_dong_tru_ton_master_va_chan_quet_nham_barcode_vao_o_so_luong(): void
+    {
+        $this->daNhapSheet();
+        $maMoi = '8938559999991';
+        DB::table('catalog_products')->insert([
+            'key' => 'spmoi',
+            'name' => 'Serum Forest Mới',
+            'short_name' => 'SRM',
+            'barcode' => $maMoi,
+            'salework_code' => 'SERUM_MOI',
+            'in_statistics' => true,
+            'deduct_stock' => true,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(ProductCatalog::class)->invalidateCache();
+
+        OpsQuanKhoMaster::query()->create(['position' => 3, 'barcode' => $maMoi, 'name' => 'Serum Forest Mới', 'source' => 'web']);
+        QuanKho::themDong(QuanKho::NHAP, $maMoi, '50', 'Nhập lô đầu');
+
+        // Nhập số hợp lệ 6 ở Phiên in đơn -> tự động sinh dòng XUẤT đúng barcode mới và trừ tồn Master còn 44.
+        Livewire::test(PhienInDonThongKeNgay::class)->call('capNhatSoLuong', 'spmoi', 'Shopee', '6');
+        $masterMoi = collect(QuanKho::bangMaster())->firstWhere('barcode', $maMoi);
+        $this->assertSame(44, $masterMoi['ton']);
+
+        // Giả lập quét nhầm barcode 13 chữ số vào ô số lượng của Phiên in đơn -> từ chối, giữ nguyên 6, không ép thành 100.000.
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->call('capNhatSoLuong', 'spmoi', 'Shopee', $maMoi)
+            ->assertNotified('Số lượng vượt quá giới hạn cho phép (tối đa 100.000)');
+        $this->assertSame(44, collect(QuanKho::bangMaster())->firstWhere('barcode', $maMoi)['ton']);
     }
 }

@@ -749,36 +749,39 @@ class PhienInDon extends Page
         }
 
         $soLuong = max(0, min(100000, $soLuong));
-        $state = self::trangThaiNgay();
-        $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
 
-        if (! isset($nhapTay[$kenh])) {
-            $hienTai = self::theoSanPhamPhienHienTai();
-            $dongCu = [];
-            foreach ($hienTai as $khoa => $kenhSo) {
-                if (($kenhSo[$kenh] ?? 0) > 0) {
-                    $dongCu[$khoa] = (int) $kenhSo[$kenh];
+        DB::transaction(function () use ($sanPham, $kenh, $soLuong): void {
+            $state = self::khoaNgayHomNay();
+            $nhapTay = is_array($state->draft_manual_entries) ? $state->draft_manual_entries : [];
+
+            if (! isset($nhapTay[$kenh])) {
+                $hienTai = self::theoSanPhamPhienHienTai();
+                $dongCu = [];
+                foreach ($hienTai as $khoa => $kenhSo) {
+                    if (($kenhSo[$kenh] ?? 0) > 0) {
+                        $dongCu[$khoa] = (int) $kenhSo[$kenh];
+                    }
                 }
+                $soDonCu = (int) collect(self::thongTinPhieuPhienHienTai())
+                    ->where('kenh', $kenh)
+                    ->sum('so_don');
+
+                $nhapTay[$kenh] = [
+                    'so_don' => $soDonCu,
+                    'dong' => $dongCu,
+                    'gio' => now()->format('d/m H:i'),
+                ];
             }
-            $soDonCu = (int) collect(self::thongTinPhieuPhienHienTai())
-                ->where('kenh', $kenh)
-                ->sum('so_don');
 
-            $nhapTay[$kenh] = [
-                'so_don' => $soDonCu,
-                'dong' => $dongCu,
-                'gio' => now()->format('d/m H:i'),
-            ];
-        }
+            if ($soLuong === 0) {
+                unset($nhapTay[$kenh]['dong'][$sanPham]);
+            } else {
+                $nhapTay[$kenh]['dong'][$sanPham] = $soLuong;
+            }
 
-        if ($soLuong === 0) {
-            unset($nhapTay[$kenh]['dong'][$sanPham]);
-        } else {
-            $nhapTay[$kenh]['dong'][$sanPham] = $soLuong;
-        }
-
-        $nhapTay[$kenh]['gio'] = now()->format('d/m H:i');
-        $state->update(['draft_manual_entries' => $nhapTay]);
+            $nhapTay[$kenh]['gio'] = now()->format('d/m H:i');
+            $state->update(['draft_manual_entries' => $nhapTay]);
+        });
     }
 
     /**

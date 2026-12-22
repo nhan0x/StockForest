@@ -274,13 +274,15 @@
                         @php
                             $tuDong = $d['nguon'] === \App\Support\Kho\QuanKho::NGUON_TU_DONG;
                             $suaTay = $d['sua_tay'];
+                            $dieuChinh = (bool) ($d['dieu_chinh'] ?? false);
                         @endphp
                         <tr
                             wire:key="d-{{ $d['id'] }}"
-                            @class(['tu-dong' => $tuDong || $suaTay, 'sua-tay' => $suaTay])
+                            @class(['tu-dong' => $tuDong || $suaTay, 'sua-tay' => $suaTay, 'dieu-chinh' => $dieuChinh])
                             @if (isset($d['kieu']['cao'])) style="height: {{ $px($d['kieu']['cao']) }}" @endif
                             @if ($tuDong) title="Tự lấy TỔNG của Phiên in đơn ngày {{ substr($d['gio'], 0, 10) }}. Gõ số khác vào ô số lượng thì số đó thay cho TỔNG." @endif
                             @if ($suaTay) title="Số đã sửa tay thay cho TỔNG của Phiên in đơn. Bấm × ở số dòng để lấy lại TỔNG." @endif
+                            @if ($dieuChinh) title="Dòng điều chỉnh / chốt kiểm kê tồn kho" @endif
                         >
                             <th class="so">
                                 <span class="so-chu">{{ $d['so_dong'] }}</span>
@@ -322,8 +324,11 @@
                             </td>
                             <td class="cD" style="{{ KieuXlsx::css($d['kieu']['D'] ?? null) }}">{{ $d['gio'] }}</td>
                             <td class="cE" style="{{ KieuXlsx::css($d['kieu']['E'] ?? null) }}">
+                                @if ($dieuChinh)
+                                    <span class="sf-qk-nhan-dc" data-testid="nhan-dieu-chinh">Điều chỉnh tồn</span>
+                                @endif
                                 @if ($d['sua'] && ! $tuDong)
-                                    <input class="o" value="{{ $d['ghi_chu'] }}" aria-label="Ghi chú dòng {{ $d['so_dong'] }}"
+                                    <input class="o {{ $dieuChinh ? 'o-co-nhan' : '' }}" value="{{ $d['ghi_chu'] }}" aria-label="Ghi chú dòng {{ $d['so_dong'] }}"
                                         x-on:change="sua($el, 'suaDong', {{ $d['id'] }}, 'ghi_chu')"
                                         x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
                                 @elseif ($tuDong)
@@ -405,13 +410,31 @@
                                     @if (in_array($khoa, ['chua_nhan', 'nhap_tu_dong'], true)) title="Lấy từ tab Gui VN của sheet QUẢN KHO" @endif
                                 >
                                     @if ($coQuyen && in_array($khoa, ['nhap_tay', 'xuat', 'ton'], true))
-                                        <input class="o o-so" data-testid="{{ $khoa }}-{{ $m['barcode'] }}" value="{{ $m[$khoa] }}" inputmode="numeric" spellcheck="false"
-                                            aria-label="{{ ['nhap_tay' => 'Nhập tay', 'xuat' => 'Xuất', 'ton' => 'Tồn'][$khoa] }} {{ trim($m['ten']) }}"
-                                            title="Gõ số mới rồi Enter: web ghi thêm dòng chênh lệch vào tab {{ $khoa === 'xuat' ? 'XUẤT' : 'Nhập' }}"
-                                            x-on:change="sua($el, 'suaMaster', {{ $m['id'] }}, '{{ $khoa }}')"
-                                            x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
+                                        <div class="sf-qk-o-ton-wrap">
+                                            @if ($khoa === 'ton')
+                                                <button type="button" class="sf-qk-nut-ct"
+                                                    data-testid="chi-tiet-ton-{{ $m['barcode'] ?: $m['id'] }}"
+                                                    title="Xem chi tiết công thức tồn & chốt kiểm kê"
+                                                    aria-label="Chi tiết tồn {{ trim($m['ten']) }}"
+                                                    wire:click="moChiTietTon({{ $m['id'] }})">🔍</button>
+                                            @endif
+                                            <input class="o o-so" data-testid="{{ $khoa }}-{{ $m['barcode'] }}" value="{{ $m[$khoa] }}" inputmode="numeric" spellcheck="false"
+                                                aria-label="{{ ['nhap_tay' => 'Nhập tay', 'xuat' => 'Xuất', 'ton' => 'Tồn'][$khoa] }} {{ trim($m['ten']) }}"
+                                                title="{{ $khoa === 'ton' ? 'Bấm 🔍 để xem chi tiết cách tính / chốt tồn cuối hôm qua, hoặc gõ số mới rồi Enter để điều chỉnh tồn hiện tại' : 'Gõ số mới rồi Enter: web ghi thêm dòng chênh lệch vào tab '.($khoa === 'xuat' ? 'XUẤT' : 'Nhập') }}"
+                                                x-on:change="sua($el, 'suaMaster', {{ $m['id'] }}, '{{ $khoa }}')"
+                                                x-on:keydown.enter.prevent="xuong($el, $event)" x-on:keydown.escape="huy($el)">
+                                        </div>
                                     @else
-                                        <span data-testid="{{ $khoa }}-{{ $m['barcode'] }}">{{ $m[$khoa] }}</span>
+                                        <div class="sf-qk-o-ton-wrap">
+                                            @if ($khoa === 'ton')
+                                                <button type="button" class="sf-qk-nut-ct"
+                                                    data-testid="chi-tiet-ton-{{ $m['barcode'] ?: $m['id'] }}"
+                                                    title="Xem chi tiết công thức tồn"
+                                                    aria-label="Chi tiết tồn {{ trim($m['ten']) }}"
+                                                    wire:click="moChiTietTon({{ $m['id'] }})">🔍</button>
+                                            @endif
+                                            <span data-testid="{{ $khoa }}-{{ $m['barcode'] }}">{{ $m[$khoa] }}</span>
+                                        </div>
                                     @endif
                                 </td>
                             @endforeach
@@ -466,6 +489,203 @@
     @unless ($coQuyen)
         <p class="sf-qk-khong-quyen">Tài khoản này chỉ xem, không ghi sổ kho được.</p>
     @endunless
+
+    @if ($tab === 'master' && ! empty($chiTietTon))
+        @php $ct = $chiTietTon; @endphp
+        <div class="sf-qk-modal-nen" data-testid="modal-chi-tiet-ton" wire:key="modal-ct-{{ $ct['id'] }}-{{ $ct['ton_hien_tai'] }}"
+            x-data="{
+                moc: 'hom_qua',
+                soThucTe: '{{ $ct['ton_cuoi_hom_qua'] }}',
+                capNhatReset: true,
+                ghiChu: '',
+                tonHomQua: {{ $ct['ton_cuoi_hom_qua'] }},
+                nhapHomNay: {{ $ct['tong_nhap_hom_nay'] }},
+                xuatHomNay: {{ $ct['tong_xuat_hom_nay'] }},
+                tonHienTai: {{ $ct['ton_hien_tai'] }},
+                ngayHomQua: '{{ $ct['ngay_hom_qua'] }}',
+                ngayHomNay: '{{ $ct['ngay_hom_nay'] }}',
+                doiMoc(m) {
+                    this.moc = m;
+                    this.soThucTe = String(m === 'hom_qua' ? this.tonHomQua : this.tonHienTai);
+                },
+                soHopLe() {
+                    return /^-?\d+$/.test(this.soThucTe.trim());
+                },
+                soMoi() {
+                    return this.soHopLe() ? parseInt(this.soThucTe.trim(), 10) : 0;
+                },
+                tonSoTaiMoc() {
+                    return this.moc === 'hom_qua' ? this.tonHomQua : this.tonHienTai;
+                },
+                chenh() {
+                    return this.soMoi() - this.tonSoTaiMoc();
+                },
+                tonSauChot() {
+                    return this.moc === 'hom_qua'
+                        ? this.soMoi() + this.nhapHomNay - this.xuatHomNay
+                        : this.soMoi();
+                },
+                async luuChot() {
+                    if (! this.soHopLe()) { this.bip(); return; }
+                    const kq = await this.goi('chotTonMaster', {{ $ct['id'] }}, this.soThucTe.trim(), this.moc, this.capNhatReset, this.ghiChu.trim());
+                    if (kq && kq.loi) this.bip();
+                }
+            }"
+            x-on:keydown.escape.window="$wire.dongChiTietTon()"
+            x-on:click.self="$wire.dongChiTietTon()"
+        >
+            <div class="sf-qk-modal" role="dialog" aria-modal="true" aria-label="Chi tiết công thức tồn {{ $ct['ten'] }}">
+                <div class="sf-qk-modal-dau">
+                    <div>
+                        <div class="sf-qk-modal-td">{{ $ct['ten'] }}</div>
+                        <div class="sf-qk-modal-phu">
+                            Barcode: <code>{{ $ct['barcode'] ?: 'Chưa có' }}</code>
+                            @if ($ct['reset'] !== '')
+                                · Phong reset đang ghi: <strong>{{ $ct['reset'] }}</strong>
+                            @endif
+                        </div>
+                    </div>
+                    <button type="button" class="sf-qk-nut" wire:click="dongChiTietTon">Đóng (Esc)</button>
+                </div>
+
+                <div class="sf-qk-ct-cong-thuc">
+                    <div class="sf-qk-ct-o">
+                        <span>Tồn cuối {{ $ct['ngay_hom_qua'] }}</span>
+                        <strong data-testid="ct-ton-hom-qua">{{ number_format($ct['ton_cuoi_hom_qua'], 0, ',', '.') }}</strong>
+                    </div>
+                    <div class="sf-qk-ct-dau">+</div>
+                    <div class="sf-qk-ct-o nhap">
+                        <span>Nhập {{ $ct['ngay_hom_nay'] }} ({{ count($ct['nhap_hom_nay']) }} dòng)</span>
+                        <strong data-testid="ct-nhap-hom-nay">{{ number_format($ct['tong_nhap_hom_nay'], 0, ',', '.') }}</strong>
+                    </div>
+                    <div class="sf-qk-ct-dau">−</div>
+                    <div class="sf-qk-ct-o xuat">
+                        <span>Xuất {{ $ct['ngay_hom_nay'] }} ({{ count($ct['xuat_hom_nay']) }} dòng)</span>
+                        <strong data-testid="ct-xuat-hom-nay">{{ number_format($ct['tong_xuat_hom_nay'], 0, ',', '.') }}</strong>
+                    </div>
+                    <div class="sf-qk-ct-dau">=</div>
+                    <div class="sf-qk-ct-o ton">
+                        <span>Tồn hiện tại ({{ $ct['ngay_hom_nay'] }})</span>
+                        <strong data-testid="ct-ton-hien-tai">{{ number_format($ct['ton_hien_tai'], 0, ',', '.') }}</strong>
+                    </div>
+                </div>
+
+                <div class="sf-qk-ct-luy-ke">
+                    Luỹ kế toàn sổ: Nhập tay <strong>{{ number_format($ct['nhap_tay'], 0, ',', '.') }}</strong>
+                    + Nhập tự động (Gui VN) <strong>{{ number_format($ct['nhap_tu_dong'], 0, ',', '.') }}</strong>
+                    − Xuất <strong>{{ number_format($ct['xuat'], 0, ',', '.') }}</strong>
+                    @if ($ct['chua_nhan'] > 0)
+                        · Chưa nhận (Gui VN): <strong>{{ number_format($ct['chua_nhan'], 0, ',', '.') }}</strong>
+                    @endif
+                </div>
+
+                <div class="sf-qk-ct-2cot">
+                    <div class="sf-qk-ct-hop">
+                        <div class="sf-qk-ct-hop-td">Dòng Nhập hôm nay ({{ $ct['ngay_hom_nay'] }})</div>
+                        @if ($ct['nhap_hom_nay'] === [])
+                            <div class="sf-qk-ct-trong">Hôm nay chưa có dòng Nhập nào.</div>
+                        @else
+                            <ul class="sf-qk-ct-ds">
+                                @foreach ($ct['nhap_hom_nay'] as $dn)
+                                    <li @class(['la-dc' => $dn['dieu_chinh']])>
+                                        <span class="gio">{{ $dn['gio'] }}</span>
+                                        <strong class="sl">{{ $dn['so_luong'] > 0 ? '+'.$dn['so_luong'] : $dn['so_luong'] }}</strong>
+                                        @if ($dn['dieu_chinh'])
+                                            <span class="sf-qk-nhan-dc">Điều chỉnh tồn</span>
+                                        @endif
+                                        <span class="gc">{{ $dn['ghi_chu'] ?: 'Nhập hàng' }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+
+                    <div class="sf-qk-ct-hop">
+                        <div class="sf-qk-ct-hop-td">Dòng XUẤT hôm nay ({{ $ct['ngay_hom_nay'] }})</div>
+                        @if ($ct['xuat_hom_nay'] === [])
+                            <div class="sf-qk-ct-trong">Hôm nay chưa có dòng XUẤT nào.</div>
+                        @else
+                            <ul class="sf-qk-ct-ds">
+                                @foreach ($ct['xuat_hom_nay'] as $dx)
+                                    <li @class(['la-dc' => $dx['dieu_chinh']])>
+                                        <span class="gio">{{ $dx['gio'] }}</span>
+                                        <strong class="sl">−{{ $dx['so_luong'] }}</strong>
+                                        @if ($dx['dieu_chinh'])
+                                            <span class="sf-qk-nhan-dc">Điều chỉnh tồn</span>
+                                        @endif
+                                        <span class="gc">{{ $dx['ghi_chu'] ?: 'Xuất kho' }}{{ $dx['sua_tay'] ? ' (đã sửa tay)' : '' }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+                </div>
+
+                @if ($coQuyen)
+                    <div class="sf-qk-ct-chot">
+                        <div class="sf-qk-ct-hop-td">Chốt kiểm kê / Reset số tồn chuẩn</div>
+                        @if (! $ct['barcode_hop_le'])
+                            <p class="sf-qk-ct-loi">{{ $ct['ly_do_khong_chot'] }}</p>
+                        @else
+                            <div class="sf-qk-ct-moc">
+                                <label :class="{ 'chon': moc === 'hom_qua' }">
+                                    <input type="radio" name="moc_chot" value="hom_qua" :checked="moc === 'hom_qua'" x-on:change="doiMoc('hom_qua')">
+                                    <div>
+                                        <strong>Tồn cuối ngày hôm qua ({{ $ct['ngay_hom_qua'] }} 23:59)</strong>
+                                        <small>Dùng khi đối chiếu/kiểm kê cuối ngày {{ $ct['ngay_hom_qua'] }} hoặc đầu sáng nay; nhập/xuất của hôm nay vẫn cộng trừ tiếp.</small>
+                                    </div>
+                                </label>
+                                <label :class="{ 'chon': moc === 'hien_tai' }">
+                                    <input type="radio" name="moc_chot" value="hien_tai" :checked="moc === 'hien_tai'" x-on:change="doiMoc('hien_tai')">
+                                    <div>
+                                        <strong>Tồn thực tế ngay lúc này ({{ $ct['ngay_hom_nay'] }})</strong>
+                                        <small>Dùng khi vừa đếm kệ xong ngay lúc này (số đếm đã bao gồm cả nhập/xuất hôm nay).</small>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="sf-qk-ct-nhap-hang">
+                                <label>
+                                    <span>Số đếm thực tế</span>
+                                    <input type="text" inputmode="numeric" class="sf-qk-tim" x-model="soThucTe" data-testid="o-so-chot-ton"
+                                        x-on:keydown.enter.prevent="luuChot()">
+                                </label>
+                                <label style="flex:1">
+                                    <span>Ghi chú thêm (tuỳ chọn)</span>
+                                    <input type="text" class="sf-qk-tim" style="width:100%" x-model="ghiChu" maxlength="300"
+                                        placeholder="Vd: Đếm lại kệ khu A" x-on:keydown.enter.prevent="luuChot()">
+                                </label>
+                            </div>
+
+                            <label class="sf-qk-ct-tick">
+                                <input type="checkbox" x-model="capNhatReset">
+                                <span>Tự động đồng bộ cột <strong>Phong reset</strong> thành <code x-text="(moc === 'hom_qua' ? ngayHomQua : ngayHomNay) + ' ' + (soHopLe() ? soMoi() : '…')"></code> (để chữ ghi chú và số sổ luôn khớp nhau)</span>
+                            </label>
+
+                            <div class="sf-qk-ct-xem-truoc" x-show="soHopLe()">
+                                <template x-if="chenh() === 0">
+                                    <span>Số thực tế đã khớp đúng sổ tại mốc này (<strong x-text="tonSoTaiMoc()"></strong>). Bấm lưu để đồng bộ cột Phong reset.</span>
+                                </template>
+                                <template x-if="chenh() !== 0">
+                                    <span>
+                                        Sổ tại mốc này đang là <strong x-text="tonSoTaiMoc()"></strong>, bạn nhập <strong x-text="soMoi()"></strong>
+                                        → hệ thống sẽ tự ghi 1 dòng điều chỉnh <strong x-text="(chenh() > 0 ? '+' : '') + chenh()"></strong> vào tab Nhập
+                                        → <strong>Tồn hiện tại sẽ từ <span x-text="tonHienTai"></span> thành <span x-text="tonSauChot()"></span></strong>.
+                                    </span>
+                                </template>
+                            </div>
+
+                            <div class="sf-qk-ct-nut-hang">
+                                <button type="button" class="sf-qk-nut-chinh" data-testid="nut-luu-chot-ton" x-on:click="luuChot()">
+                                    Xác nhận chốt tồn
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        </div>
+    @endif
 </div>
 
 {{-- Kiểu chung của dòng từng tab lấy từ sheet đã nhập (đè lên kiểu mặc định bên dưới); ô khác kiểu có style riêng. --}}
@@ -687,4 +907,112 @@ body.sf-qk-toan .sf-qk-khung { height: auto; min-height: 0; }
     box-shadow: 0 1px 3px rgb(0 0 0 / .2);
 }
 .sf-qk-khong-quyen { padding-top: .5rem; font-size: .875rem; color: var(--gray-500); }
+
+/* Dòng điều chỉnh tồn / reset & nút xem chi tiết công thức tồn ở Master */
+.sf-qk-bang tbody tr.dieu-chinh td.cC,
+.sf-qk-bang tbody tr.dieu-chinh td.cE { background-color: #fff8e1 !important; }
+.sf-qk-nhan-dc {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid #f59e0b;
+    background: #fef3c7;
+    color: #92400e;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    vertical-align: middle;
+}
+.sf-qk-bang input.o.o-co-nhan { width: calc(100% - 96px); display: inline-block; vertical-align: middle; }
+.sf-qk-o-ton-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; height: 100%; }
+.sf-qk-o-ton-wrap input.o { flex: 1; min-width: 0; }
+.sf-qk-nut-ct {
+    flex-shrink: 0;
+    opacity: .45;
+    padding: 2px 4px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+}
+.sf-qk-bang tbody tr:hover .sf-qk-nut-ct,
+.sf-qk-nut-ct:focus,
+.sf-qk-nut-ct:hover { opacity: 1; background: #eff6ff; border-color: #bfdbfe; }
+
+/* Modal chi tiết công thức tồn & chốt kiểm kê */
+.sf-qk-modal-nen {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgb(15 23 42 / .48);
+}
+.sf-qk-modal {
+    width: 100%;
+    max-width: 760px;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 1.15rem 1.25rem;
+    border-radius: 10px;
+    background: #fff;
+    color: #1f2937;
+    box-shadow: 0 20px 45px rgb(0 0 0 / .25);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: .875rem;
+}
+.sf-qk-modal-dau { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-bottom: .75rem; border-bottom: 1px solid #e5e7eb; }
+.sf-qk-modal-td { font-size: 1.1rem; font-weight: 700; color: #111827; }
+.sf-qk-modal-phu { margin-top: .2rem; font-size: .8rem; color: #6b7280; }
+.sf-qk-ct-cong-thuc {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: .45rem;
+    margin-top: .9rem;
+}
+.sf-qk-ct-o {
+    flex: 1 1 120px;
+    padding: .55rem .7rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f9fafb;
+}
+.sf-qk-ct-o span { display: block; font-size: .75rem; color: #6b7280; }
+.sf-qk-ct-o strong { display: block; margin-top: .15rem; font-size: 1.25rem; color: #111827; }
+.sf-qk-ct-o.nhap { background: #fefce8; border-color: #fde047; }
+.sf-qk-ct-o.xuat { background: #fef2f2; border-color: #fecaca; }
+.sf-qk-ct-o.ton { background: #ecfdf5; border-color: #6ee7b7; }
+.sf-qk-ct-o.ton strong { color: #047857; }
+.sf-qk-ct-dau { display: flex; align-items: center; font-size: 1.15rem; font-weight: 700; color: #6b7280; }
+.sf-qk-ct-luy-ke { margin-top: .55rem; font-size: .78rem; color: #6b7280; }
+.sf-qk-ct-2cot { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; margin-top: .85rem; }
+.sf-qk-ct-hop { padding: .65rem .75rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.sf-qk-ct-hop-td { font-weight: 700; font-size: .82rem; color: #374151; margin-bottom: .45rem; }
+.sf-qk-ct-trong { font-size: .8rem; color: #9ca3af; font-style: italic; }
+.sf-qk-ct-ds { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; max-height: 150px; overflow-y: auto; }
+.sf-qk-ct-ds li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .8rem; padding: .25rem .35rem; border-radius: 4px; background: #f9fafb; }
+.sf-qk-ct-ds li.la-dc { background: #fffbeb; }
+.sf-qk-ct-ds .gio { color: #6b7280; font-family: monospace; font-size: .75rem; }
+.sf-qk-ct-ds .sl { font-weight: 700; min-width: 2.2rem; }
+.sf-qk-ct-ds .gc { color: #374151; word-break: break-word; }
+.sf-qk-ct-chot { margin-top: .9rem; padding: .85rem; border: 1px solid #dbeafe; border-radius: 8px; background: #f8fafc; }
+.sf-qk-ct-moc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .55rem; margin-top: .4rem; }
+.sf-qk-ct-moc label { display: flex; align-items: flex-start; gap: .5rem; padding: .55rem .65rem; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; }
+.sf-qk-ct-moc label.chon { border-color: #2563eb; background: #eff6ff; }
+.sf-qk-ct-moc small { display: block; margin-top: .15rem; font-size: .74rem; color: #6b7280; line-height: 1.3; }
+.sf-qk-ct-nhap-hang { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .7rem; }
+.sf-qk-ct-nhap-hang label span { display: block; font-size: .78rem; font-weight: 600; color: #374151; margin-bottom: .2rem; }
+.sf-qk-ct-tick { display: flex; align-items: center; gap: .45rem; margin-top: .6rem; font-size: .8rem; color: #374151; cursor: pointer; }
+.sf-qk-ct-xem-truoc { margin-top: .65rem; padding: .55rem .7rem; border-radius: 6px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: .82rem; }
+.sf-qk-ct-nut-hang { margin-top: .75rem; display: flex; justify-content: flex-end; }
+.sf-qk-nut-chinh { padding: .45rem 1rem; border: 0; border-radius: 6px; background: #059669; color: #fff; font-weight: 600; font-size: .85rem; cursor: pointer; }
+.sf-qk-nut-chinh:hover { background: #047857; }
+.sf-qk-ct-loi { color: #dc2626; font-size: .82rem; margin: .25rem 0 0; }
 </style>

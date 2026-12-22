@@ -30,7 +30,7 @@ class LichSuSua extends Page implements HasTable
     use InteractsWithTable;
 
     private const DOI_TUONG = [
-        'Sản phẩm', 'Combo', 'Quy tắc quà tặng', 'Thống kê ngày', 'Tài khoản',
+        'Kho', 'Sản phẩm', 'Combo', 'Quy tắc quà tặng', 'Thống kê ngày', 'Tài khoản',
     ];
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;

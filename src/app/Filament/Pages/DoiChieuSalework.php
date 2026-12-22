@@ -540,15 +540,27 @@ class DoiChieuSalework extends Page implements HasTable
             return;
         }
 
-        if ($ngay !== self::ngayHienTai() && self::daChot($ngay)) {
-            $data['file']->delete();
-            Notification::make()
-                ->title("Ngày {$ngay} đã chốt")
-                ->body('Muốn so lại thì bấm "Xoá file đối chiếu" của ngày này trước, rồi tải file mới.')
-                ->warning()
-                ->send();
+        if (self::daChot($ngay)) {
+            if (! VaiTro::laAdmin()) {
+                $data['file']->delete();
+                Notification::make()
+                    ->title("Ngày {$ngay} đã chốt, chỉ Admin mới được đối chiếu lại")
+                    ->danger()
+                    ->send();
 
-            return;
+                return;
+            }
+
+            if ($ngay !== self::ngayHienTai()) {
+                $data['file']->delete();
+                Notification::make()
+                    ->title("Ngày {$ngay} đã chốt")
+                    ->body('Muốn so lại thì bấm "Xoá file đối chiếu" của ngày này trước, rồi tải file mới.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
         }
 
         $tenFile = $data['file']->getClientOriginalName();
@@ -632,6 +644,7 @@ class DoiChieuSalework extends Page implements HasTable
                 ->icon(Heroicon::OutlinedTrash)
                 ->color('danger')
                 ->outlined()
+                ->visible(fn (): bool => ! self::daChot($this->ngayChon()) || VaiTro::laAdmin())
                 ->disabled(fn (): bool => self::daNap($this->ngayChon()) === null)
                 ->tooltip(fn (): ?string => self::daNap($this->ngayChon()) === null ? 'Ngày '.$this->ngayChon().' chưa có file để xoá' : null)
                 ->requiresConfirmation()
@@ -641,7 +654,28 @@ class DoiChieuSalework extends Page implements HasTable
                 ->modalSubmitActionLabel('Xoá file')
                 ->action(function (): void {
                     $ngay = $this->ngayChon();
+                    $daNap = self::daNap($ngay);
+                    if ($daNap === null) {
+                        return;
+                    }
+                    if (! empty($daNap['da_chot']) && ! VaiTro::laAdmin()) {
+                        Notification::make()
+                            ->title("Ngày {$ngay} đã chốt, chỉ Admin mới được xoá file đối chiếu")
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
                     OpsReconciliation::query()->where('business_date', $ngay)->delete();
+                    LichSuSua::ghi(
+                        'Thống kê ngày',
+                        'Đối chiếu '.$ngay,
+                        'Xoá file đối chiếu',
+                        (string) ($daNap['ten_file'] ?? 'File Excel'),
+                        'Đã xoá'.(! empty($daNap['da_chot']) ? ' (mở chốt ngày)' : ''),
+                        'Xoá file đối chiếu để nạp lại',
+                    );
                     $this->form->fill(['ngay' => $ngay]);
                     $this->resetTable();
                     $this->dispatch('refresh-sidebar');

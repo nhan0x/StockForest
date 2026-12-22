@@ -2,6 +2,7 @@
 
 namespace App\Support\Kho;
 
+use App\Support\VaiTro;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,12 @@ class NguoiDung
     {
         $id = session(self::KHOA_PHIEN);
         $vai = session('vai_tro');
+
+        // Nếu không gán tay người dùng / vai trò trong session, đồng bộ theo tài khoản đăng nhập thật (Auth).
+        if ($id === null && $vai === null && ($authUser = VaiTro::nguoiDung()) !== null) {
+            return $authUser->role === self::NHAN_VIEN ? 'nvkho1' : self::ADMIN;
+        }
+
         $taiKhoan = is_string($id) ? self::tim($id) : null;
 
         if ($taiKhoan !== null && ($vai === null || $vai === session(self::KHOA_DONG_BO))) {

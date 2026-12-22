@@ -3,7 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\DoiChieuSalework;
-use App\Support\DuLieuMau;
+use App\Filament\Pages\PhienInDon;
 use App\Support\VaiTro;
 use Filament\Widgets\Widget;
 
@@ -22,7 +22,7 @@ class HomNayHanhTrinh extends Widget
     protected function getViewData(): array
     {
         $laAdmin = VaiTro::laAdmin();
-        $phieu = collect(DuLieuMau::phieuSalework());
+        $phieu = collect(PhienInDon::thongTinPhieuSkill());
         $daNhan = $phieu->isNotEmpty();
         $daNap = DoiChieuSalework::daNap() !== null;
         $chuaXuLy = $daNap ? DoiChieuSalework::soPhieuChuaXuLy() : 0;

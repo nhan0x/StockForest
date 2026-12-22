@@ -187,6 +187,14 @@ class HangHoan extends Page implements HasTable
         if (count($ketQua) === 1 && $ketQua[0]['loi']) {
             Notification::make()->title($ketQua[0]['ma'].': '.$ketQua[0]['ten_ket_qua'])->body($ketQua[0]['thong_diep'])
                 ->status($ketQua[0]['ket_qua'] === 'sai' ? 'danger' : 'warning')->send();
+        } elseif (count($ketQua) > 1 && in_array(true, array_column($ketQua, 'loi'), true)) {
+            $soTr = count(array_filter($ketQua, fn (array $r): bool => $r['ket_qua'] === 'trung'));
+            $soSai = count(array_filter($ketQua, fn (array $r): bool => $r['ket_qua'] === 'sai'));
+            $soOk = count($ketQua) - $soTr - $soSai;
+            Notification::make()
+                ->title('Đã xử lý '.count($ketQua)." mã: {$soOk} hợp lệ · {$soTr} trùng · {$soSai} sai định dạng")
+                ->warning()
+                ->send();
         }
 
         $this->timMa = '';

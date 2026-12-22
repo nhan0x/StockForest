@@ -31,6 +31,9 @@ class PhienInDonThongKeNgay extends Widget
         // Trigger Livewire re-render when session data changes from PhienInDon.
     }
 
+    /** Giới hạn số lượng cho 1 ô thống kê (chặn quét nhầm barcode 12-13 chữ số vào ô số lượng). */
+    public const SO_TOI_DA_O = 100000;
+
     /**
      * Ghi số vào 1 ô Shopee / TikTok của một phiên. Phiên đang mở thì ghi vào phần nhập tay;
      * phiên bot in đơn đã gửi thì sửa thẳng số của phiên đó (tồn kho và đối chiếu tính lại theo số mới).
@@ -41,10 +44,17 @@ class PhienInDonThongKeNgay extends Widget
             return;
         }
 
+        $soNhap = $this->soTuChuoi($giaTri);
+        if ($soNhap === null) {
+            $this->dispatch('phien-in-don-updated');
+
+            return;
+        }
+
         $soPhien = (int) $phien;
 
         if ($soPhien > 0 && $soPhien !== PhienInDon::soPhienHienTai()) {
-            if (! PhienInDon::suaSoPhienDaNop($soPhien, $sanPham, $kenh, $this->soTuChuoi($giaTri))) {
+            if (! PhienInDon::suaSoPhienDaNop($soPhien, $sanPham, $kenh, $soNhap)) {
                 Notification::make()
                     ->title("Không sửa được Phiên {$soPhien}")
                     ->body('Phiên này chưa có số liệu do bot in đơn gửi.')
@@ -52,7 +62,7 @@ class PhienInDonThongKeNgay extends Widget
                     ->send();
             }
         } else {
-            PhienInDon::capNhatSoLuongThuCong($sanPham, $kenh, $this->soTuChuoi($giaTri));
+            PhienInDon::capNhatSoLuongThuCong($sanPham, $kenh, $soNhap);
         }
 
         $this->dispatch('phien-in-don-updated');
@@ -69,6 +79,10 @@ class PhienInDonThongKeNgay extends Widget
         }
 
         $soNhap = $this->soTuChuoi($giaTri);
+        if ($soNhap === null) {
+            return PhienInDon::cotPhuNgay()[$sanPham][$cot] ?? 0;
+        }
+
         $soHien = PhienInDon::capNhatCotPhuThuCong($sanPham, $cot, $soNhap);
 
         if ($soHien !== null && $soHien > $soNhap) {
@@ -102,11 +116,30 @@ class PhienInDonThongKeNgay extends Widget
         return false;
     }
 
-    private function soTuChuoi(string|int|null $giaTri): int
+    private function soTuChuoi(string|int|null $giaTri): ?int
     {
         $chuoi = preg_replace('/[^0-9]/', '', (string) $giaTri) ?? '';
 
-        return $chuoi === '' ? 0 : (int) $chuoi;
+        if ($chuoi === '') {
+            return 0;
+        }
+
+        $chuoi = ltrim($chuoi, '0');
+        if ($chuoi === '') {
+            return 0;
+        }
+
+        if (strlen($chuoi) > 6 || (int) $chuoi > self::SO_TOI_DA_O) {
+            Notification::make()
+                ->title('Số lượng vượt quá giới hạn cho phép (tối đa 100.000)')
+                ->body('Đã giữ lại số cũ. Hãy kiểm tra xem có quét nhầm mã vạch vào ô số lượng không.')
+                ->warning()
+                ->send();
+
+            return null;
+        }
+
+        return (int) $chuoi;
     }
 
     /** @return array<string, mixed> */

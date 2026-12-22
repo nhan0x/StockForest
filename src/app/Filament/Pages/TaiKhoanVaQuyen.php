@@ -122,6 +122,37 @@ class TaiKhoanVaQuyen extends Page implements HasTable
                 SelectFilter::make('vai_tro')->label('Vai trò')->options(self::VAI_TRO),
             ])
             ->recordActions([
+                Action::make('doiVaiTro')
+                    ->label('Đổi vai trò')
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->color('gray')
+                    ->visible(fn (array $record): bool => VaiTro::laAdmin() && (int) $record['id'] !== (int) auth()->id())
+                    ->modalHeading(fn (array $record): string => 'Đổi vai trò · '.$record['ten'])
+                    ->fillForm(fn (array $record): array => ['role' => $record['role']])
+                    ->schema([
+                        Select::make('role')->label('Vai trò')->options(self::VAI_TRO)->required()->native(false),
+                    ])
+                    ->action(function (array $data, array $record): void {
+                        $user = User::query()->find($record['id']);
+                        $vaiMoi = (string) ($data['role'] ?? '');
+                        if ($user === null || ! isset(self::VAI_TRO[$vaiMoi]) || $user->role === $vaiMoi) {
+                            return;
+                        }
+
+                        if ($user->role === VaiTro::ADMIN && $vaiMoi !== VaiTro::ADMIN && ! self::conAdminKhacDangDung((int) $user->id)) {
+                            Notification::make()->title('Phải còn ít nhất một Admin đang hoạt động')->danger()->send();
+
+                            return;
+                        }
+
+                        $cu = self::VAI_TRO[$user->role] ?? $user->role;
+                        $moi = self::VAI_TRO[$vaiMoi];
+                        $user->update(['role' => $vaiMoi]);
+
+                        LichSuSua::ghi('Tài khoản', $user->name, 'Vai trò', $cu, $moi, 'Admin đổi vai trò tài khoản');
+                        $this->flushCachedTableRecords();
+                        Notification::make()->title("Đã đổi vai trò {$user->name} thành {$moi}")->success()->send();
+                    }),
                 Action::make('doiTrangThai')
                     ->label(fn (array $record): string => $record['is_active'] ? 'Tạm khoá' : 'Mở khoá')
                     ->icon(fn (array $record): Heroicon => $record['is_active'] ? Heroicon::OutlinedLockClosed : Heroicon::OutlinedLockOpen)
@@ -135,6 +166,12 @@ class TaiKhoanVaQuyen extends Page implements HasTable
                         }
 
                         $moMoi = ! $record['is_active'];
+                        if (! $moMoi && $user->role === VaiTro::ADMIN && ! self::conAdminKhacDangDung((int) $user->id)) {
+                            Notification::make()->title('Phải còn ít nhất một Admin đang hoạt động')->danger()->send();
+
+                            return;
+                        }
+
                         $user->update([
                             'is_active' => $moMoi,
                             'locked_at' => $moMoi ? null : now(),
@@ -154,6 +191,16 @@ class TaiKhoanVaQuyen extends Page implements HasTable
                     }),
             ])
             ->paginated(false);
+    }
+
+    private static function conAdminKhacDangDung(int $boQuaUserId): bool
+    {
+        return User::query()
+            ->where('id', '!=', $boQuaUserId)
+            ->where('role', VaiTro::ADMIN)
+            ->where('is_active', true)
+            ->whereNull('locked_at')
+            ->exists();
     }
 
     protected function getHeaderActions(): array

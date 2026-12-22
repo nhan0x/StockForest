@@ -70,6 +70,9 @@ class NhapXuatKho extends Page
     /** Master: hiện các cột C–F (Chưa nhận, Nhập tay, Nhập tự động, Xuất) đang ẩn trên sheet. */
     public bool $hienCotAn = false;
 
+    /** ID dòng Master đang mở popup truy vết công thức tồn & chốt kiểm kê. */
+    public ?int $chiTietMasterId = null;
+
     public function mount(): void
     {
         if (! isset(self::TAB[$this->tab])) {
@@ -82,6 +85,7 @@ class NhapXuatKho extends Page
         $this->mount();
         $this->soDongHien = self::SO_DONG_HIEN;
         $this->tim = '';
+        $this->chiTietMasterId = null;
     }
 
     public function updatedTim(): void
@@ -126,7 +130,19 @@ class NhapXuatKho extends Page
         ];
 
         if ($this->tab === 'master') {
-            return $chung + ['master' => $this->loc(QuanKho::bangMaster(), ['barcode', 'ten', 'reset', 'kiem_ke', 'salework'])];
+            $chiTietTon = null;
+            if ($this->chiTietMasterId !== null) {
+                try {
+                    $chiTietTon = QuanKho::chiTietTon($this->chiTietMasterId);
+                } catch (ModelNotFoundException) {
+                    $this->chiTietMasterId = null;
+                }
+            }
+
+            return $chung + [
+                'master' => $this->loc(QuanKho::bangMaster(), ['barcode', 'ten', 'reset', 'kiem_ke', 'salework']),
+                'chiTietTon' => $chiTietTon,
+            ];
         }
 
         $ten = QuanKho::tenTheoBarcode();
@@ -141,6 +157,7 @@ class NhapXuatKho extends Page
         foreach ($dong as $i => $d) {
             $dong[$i]['gio'] = self::gio($d['luc']);
             $dong[$i]['sua'] = $coQuyen && QuanKho::coTheSuaDong($d['nguon'], $d['nguoi'], $d['sua_tay']);
+            $dong[$i]['dieu_chinh'] = QuanKho::laDieuChinh($d['ghi_chu']);
         }
 
         return $chung + [
@@ -206,6 +223,15 @@ class NhapXuatKho extends Page
         return $this->lam(function () use ($barcode, $soLuong, $ghiChu): void {
             QuanKho::themDong($this->tab === 'nhap' ? QuanKho::NHAP : QuanKho::XUAT, $barcode, $soLuong, $ghiChu);
             $this->tim = '';
+
+            $maChuan = QuanKho::chuanMa($barcode);
+            if ($maChuan !== '' && ! isset(QuanKho::tenTheoBarcode()[$maChuan])) {
+                Notification::make()
+                    ->title("Đã ghi dòng nhưng barcode {$maChuan} chưa có trong tab Master")
+                    ->body('Dòng này chưa có tên hàng nên chưa được cộng/trừ vào Tồn Master.')
+                    ->warning()
+                    ->send();
+            }
         });
     }
 
@@ -244,7 +270,38 @@ class NhapXuatKho extends Page
     /** @return array{loi: bool} */
     public function xoaMaster(int $id): array
     {
-        return $this->lam(fn () => QuanKho::xoaMaster($id), 'Đã xoá dòng Master');
+        return $this->lam(function () use ($id): void {
+            QuanKho::xoaMaster($id);
+            if ($this->chiTietMasterId === $id) {
+                $this->chiTietMasterId = null;
+            }
+        }, 'Đã xoá dòng Master');
+    }
+
+    public function moChiTietTon(int $id): void
+    {
+        $this->chiTietMasterId = $id;
+    }
+
+    public function dongChiTietTon(): void
+    {
+        $this->chiTietMasterId = null;
+    }
+
+    /** @return array{loi: bool} */
+    public function chotTonMaster(int $id, string $soThucTe, string $moc = 'hom_qua', bool $capNhatReset = true, string $ghiChu = ''): array
+    {
+        $thongBao = null;
+        $kq = $this->lam(function () use ($id, $soThucTe, $moc, $capNhatReset, $ghiChu, &$thongBao): void {
+            $r = QuanKho::chotTonMaster($id, $soThucTe, $moc, $capNhatReset, $ghiChu);
+            $thongBao = $r['thong_bao'];
+        });
+
+        if (! $kq['loi'] && $thongBao !== null) {
+            Notification::make()->title($thongBao)->success()->send();
+        }
+
+        return $kq;
     }
 
     /** @return array{loi: bool} */

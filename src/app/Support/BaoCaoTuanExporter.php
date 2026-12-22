@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Filament\Pages\DoiChieuSalework;
 use App\Filament\Pages\PhienInDon;
 use App\Filament\Pages\VanDon;
+use App\Models\OpsPrintDayState;
 use App\Support\Kho\DanhMuc;
 use App\Support\Kho\DongHo;
 use App\Support\Kho\HoanHang;
@@ -12,6 +13,7 @@ use App\Support\Kho\Mau\DonHangMau;
 use App\Support\Kho\Mau\LichSuMau;
 use App\Support\Kho\VanDonKho;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Xuất file Excel (.xlsx) tổng hợp Đơn hàng theo khoảng ngày (mặc định 7 ngày gần nhất)
@@ -225,7 +227,34 @@ class BaoCaoTuanExporter
             $boSung27[(string) $khoa] = array_sum($cot);
         }
 
+        $coBangPhienDb = Schema::hasTable('ops_print_day_states');
+        $ngayCoDb = $coBangPhienDb
+            ? OpsPrintDayState::query()->whereIn('business_date', $ngayList)->pluck('business_date')->flip()
+            : collect();
+        $homNayThuc = DongHo::homNay();
+
         foreach ($ngayList as $ngay) {
+            if ($ngayCoDb->has($ngay) || $ngay === $homNayThuc) {
+                $theoSp = PhienInDon::theoSanPhamCaNgay($ngay === $homNayThuc ? null : $ngay);
+                $cotPhu = PhienInDon::cotPhuNgay($ngay === $homNayThuc ? null : $ngay);
+                $coSoThuc = false;
+
+                foreach ($sanPham as $khoa => $info) {
+                    $sh = (int) ($theoSp[$khoa]['Shopee'] ?? 0);
+                    $tt = (int) ($theoSp[$khoa]['TikTok'] ?? 0);
+                    $nf = (int) array_sum($cotPhu[$khoa] ?? []);
+                    if ($sh + $tt + $nf === 0) {
+                        continue;
+                    }
+                    $coSoThuc = true;
+                    $rows[] = [$ngay, $khoa, $info['ten'], $sh, $tt, $nf, $sh + $tt + $nf];
+                }
+
+                if ($coSoThuc || $ngay !== DongHo::HOM_NAY) {
+                    continue;
+                }
+            }
+
             if ($ngay === DongHo::HOM_NAY) {
                 foreach ($sanPham as $khoa => $info) {
                     $sh = (int) ($xuat27[$khoa]['Shopee'] ?? 0);
@@ -300,11 +329,14 @@ class BaoCaoTuanExporter
         }
 
         $rows = [];
+        $homNayThuc = DongHo::homNay();
         foreach ($ngayList as $ngay) {
             $v = $vdTheoNgay[$ngay] ?? [];
             $s = $spTheoNgay[$ngay] ?? [];
             $trangThai = match (true) {
-                $ngay === DongHo::HOM_NAY => DoiChieuSalework::daChot() ? 'Đã chốt ngày' : 'Đang mở',
+                $ngay === $homNayThuc => DoiChieuSalework::daChot() ? 'Đã chốt ngày' : 'Đang mở',
+                $ngay === DongHo::HOM_NAY => DoiChieuSalework::daChot('27/11') ? 'Đã chốt ngày' : 'Đang mở',
+                $ngay > $homNayThuc => 'Chưa tới',
                 default => 'Đã chốt ngày',
             };
 

@@ -2,6 +2,7 @@
 
 namespace App\Support\Kho;
 
+use App\Support\VaiTro;
 use InvalidArgumentException;
 
 /** Một bảng quyền duy nhất: kho kiểm theo bảng này và ma trận quyền trên màn hình cũng dựng từ đây. */
@@ -37,6 +38,14 @@ class Quyen
     public static function co(string $hanhDong, ?string $nguoi = null): bool
     {
         $dong = self::BANG[$hanhDong] ?? throw new InvalidArgumentException("Không có quyền tên {$hanhDong}.");
+
+        if ($nguoi === null && session('nguoi_dung') === null && session('vai_tro') === null) {
+            $authUser = VaiTro::nguoiDung();
+            if ($authUser !== null && (! $authUser->is_active || $authUser->locked_at !== null)) {
+                return false;
+            }
+        }
+
         $taiKhoan = NguoiDung::tim($nguoi ?? NguoiDung::hienTaiId());
 
         if ($taiKhoan === null || $taiKhoan['trang_thai'] !== NguoiDung::DANG_DUNG) {
