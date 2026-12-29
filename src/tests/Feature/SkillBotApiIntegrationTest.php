@@ -192,6 +192,40 @@ class SkillBotApiIntegrationTest extends TestCase
         $this->assertSame(['u50' => ['ht' => 3], 'u30' => ['ht' => 3]], PhienInDon::cotPhuNgay());
     }
 
+    public function test_don_hoa_toc_tiktok_vao_tab_va_cot_ht_tiktok_rieng(): void
+    {
+        $today = now('Asia/Ho_Chi_Minh')->toDateString();
+
+        $payload = [
+            'business_date' => $today,
+            'session_label' => 'Hỏa tốc TikTok',
+            'tracking_codes' => [
+                [
+                    'code' => '26827VRR',
+                    'carrier' => 'hoa-toc-tiktok',
+                    'channel' => 'TikTok',
+                    'order_code' => '588097497754797071',
+                    'lines' => [['product_key' => 'u50', 'units' => 1]],
+                ],
+            ],
+        ];
+
+        $this->withToken('test-bot-secret-token')
+            ->postJson('/api/v1/skill/trackings', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.added', 1)
+            ->assertJsonPath('data.ht_units', 1);
+
+        $this->assertSame(['u50' => ['ht_tiktok' => 1]], PhienInDon::cotPhuNgay());
+
+        $vanDon = VanDon::danhSachTheoNgay($today);
+        $this->assertArrayHasKey('26827VRR', $vanDon);
+        $this->assertSame('hoa-toc-tiktok', $vanDon['26827VRR']['khoa_don_vi']);
+        $this->assertSame('Hoả tốc TikTok', $vanDon['26827VRR']['don_vi']);
+        $this->assertSame('TikTok', $vanDon['26827VRR']['kenh']);
+        $this->assertSame('Hỏa tốc TikTok', $vanDon['26827VRR']['phien']);
+    }
+
     public function test_bot_gui_phien_se_gop_luon_san_pham_nhap_tay_va_ngoai_file_ton_cua_phien_dang_mo(): void
     {
         $today = now('Asia/Ho_Chi_Minh')->toDateString();

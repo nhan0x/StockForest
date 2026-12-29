@@ -9,6 +9,12 @@
     $soCotTieuDe = 1 + 2 * $soCap + count($cotPhu);
     /** Số thứ tự cột (data-c) để chọn vùng ô như Google Sheets: 0 là tên SP, rồi các cặp phiên, các cột nhập cả ngày, cuối là TỔNG. */
     $cotTong = 2 * $soCap + count($cotPhu) + 1;
+    $viTriHt = array_search('ht', array_keys($cotPhu), true);
+    $cotHt = $viTriHt === false ? null : 2 * $soCap + $viTriHt + 1;
+    $tongHt = array_sum(array_map(fn (array $d): int => (int) ($d['phu']['ht'] ?? 0), $bang['dong']));
+    $viTriHtTiktok = array_search('ht_tiktok', array_keys($cotPhu), true);
+    $cotHtTiktok = $viTriHtTiktok === false ? null : 2 * $soCap + $viTriHtTiktok + 1;
+    $tongHtTiktok = array_sum(array_map(fn (array $d): int => (int) ($d['phu']['ht_tiktok'] ?? 0), $bang['dong']));
     $dongHienThi = fn (int $so): string => $so > 0 ? (string) $so : '';
 @endphp
 
@@ -46,6 +52,12 @@
             color: #fff;
         }
         .ts-pill-off { background: var(--gray-500); }
+        .ts-pill-ht {
+            background: #d97706;
+            border: 0;
+            cursor: pointer;
+        }
+        .ts-pill-ht:hover { background: #b45309; }
         .ts-chip-now {
             display: inline-block;
             width: .9rem;
@@ -217,6 +229,13 @@
                 this.chon = { r1: 0, c1: c, r2: $root.querySelectorAll('tbody tr').length - 1, c2: c };
                 this.boGoChu();
             },
+            cuonToiCot(c) {
+                const th = $root.querySelector(`th[data-c='${c}']`);
+                if (th) {
+                    th.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }
+                this.chonCot(c);
+            },
             // Chọn nhiều ô: thoát ô đang gõ (số đã gõ vẫn lưu) và bỏ phần chữ trình duyệt đang bôi đen.
             boGoChu() {
                 const dang = document.activeElement;
@@ -360,6 +379,24 @@
                 <span class="ts-pill">Đang mở</span>
             @endif
 
+            @if ($tongHt > 0 && $cotHt !== null)
+                <button
+                    type="button"
+                    class="ts-pill ts-pill-ht"
+                    @click="cuonToiCot({{ $cotHt }})"
+                    title="Bấm để cuộn nhanh tới cột HT bên phải bảng"
+                >Hỏa tốc (HT): {{ $tongHt }} SP →</button>
+            @endif
+
+            @if ($tongHtTiktok > 0 && $cotHtTiktok !== null)
+                <button
+                    type="button"
+                    class="ts-pill ts-pill-ht"
+                    @click="cuonToiCot({{ $cotHtTiktok }})"
+                    title="Bấm để cuộn nhanh tới cột HT TikTok bên phải bảng"
+                >Hỏa tốc TikTok: {{ $tongHtTiktok }} SP →</button>
+            @endif
+
             @if ($chiXemNgayCu)
                 <span>Số liệu các phiên của ngày này, theo đúng mẫu tab THỐNG KÊ MỚI trong sheet.</span>
             @else
@@ -368,7 +405,7 @@
                     <span class="ts-chip-now"></span>tô xanh
                     · gõ số vào ô, <strong>Enter</strong> / <strong>↓</strong> xuống dòng, <strong>Tab</strong> sang ô kế
                     · sửa được cả ô của các phiên trước (tồn kho tính lại theo số mới)
-                    · cột Thiếu, Tiktok, NS, HT nhập tay cả ngày (đơn hoả tốc bot in tự cộng vào HT)
+                    · cột Thiếu, Tiktok, NS, HT, HT TikTok nhập tay cả ngày (đơn hoả tốc bot in tự cộng vào HT / HT TikTok)
                     · cột Thiếu tự cộng quà chọn ở Note thiếu quà (ô có góc xanh)
                     · bot in đơn gửi phiên mới thì bảng tự sang cặp cột kế tiếp
                 </span>

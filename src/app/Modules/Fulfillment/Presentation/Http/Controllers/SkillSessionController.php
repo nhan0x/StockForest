@@ -89,7 +89,7 @@ final class SkillSessionController
             'lines.*.slip_code' => ['nullable', 'string', 'max:40'],
             'tracking_codes' => ['sometimes', 'array', 'max:2000'],
             'tracking_codes.*.code' => ['required_with:tracking_codes', 'string', 'max:40'],
-            'tracking_codes.*.carrier' => ['required_with:tracking_codes', 'in:spx,jt,best,ghn,hoa-toc,ngoai-san'],
+            'tracking_codes.*.carrier' => ['required_with:tracking_codes', 'in:spx,jt,best,ghn,hoa-toc,hoa-toc-tiktok,ngoai-san'],
             'tracking_codes.*.channel' => ['sometimes', 'in:Shopee,TikTok,Ngoài sàn'],
             // Tùy chọn: mã đơn của từng mã vận đơn (hiện ở màn Vận đơn)
             'tracking_codes.*.order_code' => ['sometimes', 'nullable', 'string', 'max:60'],
@@ -187,7 +187,7 @@ final class SkillSessionController
             'session_label' => ['sometimes', 'string', 'max:40'],
             'tracking_codes' => ['required', 'array', 'min:1', 'max:2000'],
             'tracking_codes.*.code' => ['required', 'string', 'max:40'],
-            'tracking_codes.*.carrier' => ['required', 'in:spx,jt,best,ghn,hoa-toc,ngoai-san'],
+            'tracking_codes.*.carrier' => ['required', 'in:spx,jt,best,ghn,hoa-toc,hoa-toc-tiktok,ngoai-san'],
             'tracking_codes.*.channel' => ['sometimes', 'in:Shopee,TikTok,Ngoài sàn'],
             'tracking_codes.*.order_code' => ['sometimes', 'nullable', 'string', 'max:60'],
             'tracking_codes.*.lines' => ['sometimes', 'array', 'max:50'],
@@ -215,9 +215,9 @@ final class SkillSessionController
     }
 
     /**
-     * Cộng số SP của các mã vận đơn vừa thêm vào cột HT (cột nhập cả ngày) của bảng THỐNG KÊ ngày `$businessDate`.
+     * Cộng số SP của các mã vận đơn vừa thêm vào cột HT (Shopee) hoặc HT TikTok của bảng THỐNG KÊ ngày `$businessDate`.
      *
-     * @param  list<array{code: string, lines?: list<array{product_key: string, units: int}>}>  $items
+     * @param  list<array{code: string, carrier?: string, channel?: string, lines?: list<array{product_key: string, units: int}>}>  $items
      * @param  list<string>  $addedCodes  mã vận đơn mới thêm ở lần gửi này
      * @return array{units: int, unknown: array<string, int>}
      */
@@ -227,6 +227,7 @@ final class SkillSessionController
         $sanPham = DuLieuMau::sanPham();
         $cong = [];
         $unknown = [];
+        $tongCong = 0;
 
         foreach ($items as $item) {
             $ma = Str::upper(trim((string) $item['code']));
@@ -234,6 +235,10 @@ final class SkillSessionController
                 continue;
             }
             unset($chuaCong[$ma]);
+
+            $isTiktok = ($item['carrier'] ?? '') === 'hoa-toc-tiktok'
+                || Str::lower((string) ($item['channel'] ?? '')) === 'tiktok';
+            $cotKey = $isTiktok ? 'ht_tiktok' : 'ht';
 
             foreach ($item['lines'] ?? [] as $line) {
                 $pk = (string) $line['product_key'];
@@ -243,7 +248,8 @@ final class SkillSessionController
 
                     continue;
                 }
-                $cong[$pk] = ($cong[$pk] ?? 0) + $units;
+                $cong[$pk][$cotKey] = ($cong[$pk][$cotKey] ?? 0) + $units;
+                $tongCong += $units;
             }
         }
 
@@ -255,13 +261,15 @@ final class SkillSessionController
         $state = OpsPrintDayState::query()->where('business_date', $businessDate)->lockForUpdate()->firstOrFail();
         $cot = is_array($state->sheet_extra_columns) ? $state->sheet_extra_columns : [];
 
-        foreach ($cong as $pk => $units) {
-            $cot[$pk]['ht'] = (int) ($cot[$pk]['ht'] ?? 0) + $units;
+        foreach ($cong as $pk => $byCol) {
+            foreach ($byCol as $cotKey => $units) {
+                $cot[$pk][$cotKey] = (int) ($cot[$pk][$cotKey] ?? 0) + $units;
+            }
         }
 
         $state->update(['sheet_extra_columns' => $cot]);
 
-        return ['units' => array_sum($cong), 'unknown' => $unknown];
+        return ['units' => $tongCong, 'unknown' => $unknown];
     }
 
     /**

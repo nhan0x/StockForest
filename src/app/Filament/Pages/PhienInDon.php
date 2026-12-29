@@ -235,6 +235,7 @@ class PhienInDon extends Page
         'tiktok' => 'Tiktok',
         'ns' => 'NS',
         'ht' => 'HT',
+        'ht_tiktok' => 'HT TikTok',
     ];
 
     /** Số cặp cột phiên (Shopee | Tiktok) tối thiểu của bảng THỐNG KÊ, như sheet: B/C đến L/M. */

@@ -98,12 +98,13 @@ class VanDon extends Page implements HasTable
     }
 
     /** Khoá đơn vị (DanhMuc::DON_VI) có tab riêng, theo thứ tự tab. Tên tab là tên đơn vị trong danh mục. */
-    private const TAB_DON_VI = ['spx', 'jt', 'best', 'ghn', 'hoa-toc', 'ngoai-san'];
+    private const TAB_DON_VI = ['spx', 'jt', 'best', 'ghn', 'hoa-toc', 'hoa-toc-tiktok', 'ngoai-san'];
 
     /** Loại đơn khi dán mã: tự nhận đơn vị theo định dạng mã, hoặc đưa cả khối vào tab Hoả tốc / Đơn ngoài sàn. */
     private const LOAI_DAN = [
         'tu-nhan' => 'Đơn sàn: tự nhận theo mã (SHOPEE EX, J&T, BEST, GHN)',
-        'hoa-toc' => 'Đơn hoả tốc',
+        'hoa-toc' => 'Đơn hoả tốc (Shopee)',
+        'hoa-toc-tiktok' => 'Đơn hoả tốc TikTok',
         'ngoai-san' => 'Đơn ngoài sàn',
     ];
 
@@ -371,7 +372,11 @@ class VanDon extends Page implements HasTable
                         $banGhiMoi[] = VanDonKho::banGhiMoi(
                             ma: $m,
                             ngay: $ngayLuu,
-                            maPhien: $donVi === 'hoa-toc' ? VanDonKho::PHIEN_HOA_TOC : 'Phiên '.PhienInDon::soPhienHienTai(),
+                            maPhien: match ($donVi) {
+                                'hoa-toc' => VanDonKho::PHIEN_HOA_TOC,
+                                'hoa-toc-tiktok' => VanDonKho::PHIEN_HOA_TOC_TIKTOK,
+                                default => 'Phiên '.PhienInDon::soPhienHienTai(),
+                            },
                             donVi: $donVi,
                             kenh: $kenh,
                             nguon: 'dan',

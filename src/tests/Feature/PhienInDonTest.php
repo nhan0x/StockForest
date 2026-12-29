@@ -278,23 +278,23 @@ class PhienInDonTest extends TestCase
         Livewire::test(PhienInDonThongKeNgay::class)
             ->assertSee('THỐNG KÊ NGÀY '.now('Asia/Ho_Chi_Minh')->format('d/m'))
             ->assertSeeInOrder(['Gội Yoneya', 'Xả Yoneya', 'Kem ủ Yoneya', 'Dầu dưỡng Yoneya', 'Ủ 50ml', 'Ủ 30ml', 'Ủ 10ml', 'Xịt 120ml', 'Xịt 40ml', 'Gội FH 330ml', 'Xả FH 330ml', 'Gội FH 100ml', 'Xả FH 100ml', 'Mineoki'])
-            ->assertSeeInOrder(['Shopee', 'Tiktok', 'Thiếu', 'Tiktok', 'NS', 'HT'])
+            ->assertSeeInOrder(['Shopee', 'Tiktok', 'Thiếu', 'Tiktok', 'NS', 'HT', 'HT TikTok'])
             ->call('capNhatSoLuong', 'u30', 'Shopee', '4')
             ->call('capNhatSoLuong', 'u30', 'TikTok', '3')
             ->call('capNhatCotPhu', 'u30', 'ns', '5')
             ->call('capNhatCotPhu', 'g100', 'ht', '1')
             ->call('capNhatCotPhu', 'g100', 'thieu', '2')
-            // Mỗi ô có số hàng / số cột để kéo chuột chọn vùng và chép như Google Sheets: 6 cặp phiên + 4 cột nhập tay, TỔNG là cột 17.
-            ->assertSeeHtml('<td class="ts-tong" data-r="5" data-c="17">12</td>')
-            ->assertSeeHtml('<td class="ts-tong" data-r="11" data-c="17">3</td>')
-            ->assertSeeHtml('data-c="17" @click="chonCot(17)"')
+            // Mỗi ô có số hàng / số cột để kéo chuột chọn vùng và chép như Google Sheets: 6 cặp phiên + 5 cột nhập tay, TỔNG là cột 18.
+            ->assertSeeHtml('<td class="ts-tong" data-r="5" data-c="18">12</td>')
+            ->assertSeeHtml('<td class="ts-tong" data-r="11" data-c="18">3</td>')
+            ->assertSeeHtml('data-c="18" @click="chonCot(18)"')
             // Ghi clipboard đúng lúc trình duyệt chép, không phụ thuộc ô chữ ẩn còn hay đã gỡ.
             ->assertSeeHtml('@copy.window="vaoClipboard($event)"')
             ->assertSeeHtml('<td class="ts-name" data-r="5" data-c="0">Ủ 30ml</td>')
             ->assertSee('Chép như Google Sheets');
 
         $dong = collect(PhienInDon::bangThongKe()['dong'])->keyBy('khoa');
-        $this->assertSame(['thieu' => 0, 'tiktok' => 0, 'ns' => 5, 'ht' => 0], $dong['u30']['phu']);
+        $this->assertSame(['thieu' => 0, 'tiktok' => 0, 'ns' => 5, 'ht' => 0, 'ht_tiktok' => 0], $dong['u30']['phu']);
         $this->assertSame(12, $dong['u30']['tong'], '4 + 3 + 5 NS, giống TỔNG = sum(B:Q) trong sheet');
         $this->assertSame(3, $dong['g100']['tong']);
 
@@ -658,5 +658,14 @@ class PhienInDonTest extends TestCase
         $this->assertSame(['x100' => 1], $ds[0]['qua']);
         $this->assertArrayNotHasKey('qua', $ds[1]);
         $this->assertSame(1, $this->cotThieu('x100'));
+    }
+
+    public function test_hien_badge_hoa_toc_o_dau_bang_khi_cot_ht_co_so(): void
+    {
+        Livewire::test(PhienInDonThongKeNgay::class)
+            ->assertDontSee('Hỏa tốc (HT):')
+            ->call('capNhatCotPhu', 'gy', 'ht', '4')
+            ->call('capNhatCotPhu', 'xy', 'ht', '2')
+            ->assertSee('Hỏa tốc (HT): 6 SP');
     }
 }

@@ -50,6 +50,9 @@ class VanDonKho
     /** Nhãn cột Phiên của mã hoả tốc (bot gửi riêng qua nút In đơn hoả tốc, hoặc dán mã chọn loại Hoả tốc). */
     public const PHIEN_HOA_TOC = 'Hỏa tốc';
 
+    /** Nhãn cột Phiên của mã hoả tốc TikTok. */
+    public const PHIEN_HOA_TOC_TIKTOK = 'Hỏa tốc TikTok';
+
     // ---------------------------------------------------------------- đọc
 
     /** @return array<string, array<string, mixed>> */
@@ -313,12 +316,22 @@ class VanDonKho
         return Str::lower(Str::ascii(trim((string) $phien))) === 'hoa toc';
     }
 
+    public static function laPhienHoaTocTiktok(?string $phien): bool
+    {
+        return Str::lower(Str::ascii(trim((string) $phien))) === 'hoa toc tiktok';
+    }
+
     /**
-     * Tab đơn vị của một mã bot gửi. Mã gửi riêng với nhãn "Hỏa tốc" vào tab Hoả tốc (bot ghi hãng SHOPEE EX cho
-     * mọi đơn Shopee); mã Shopee mà định dạng là của hãng khác (GHN, J&T, BEST) vào đúng tab hãng đó.
+     * Tab đơn vị của một mã bot gửi. Mã gửi riêng với nhãn "Hỏa tốc TikTok" vào tab Hoả tốc TikTok;
+     * nhãn "Hỏa tốc" vào tab Hoả tốc (bot ghi hãng SHOPEE EX cho mọi đơn Shopee); mã Shopee mà định dạng
+     * là của hãng khác (GHN, J&T, BEST) vào đúng tab hãng đó.
      */
     public static function donViMaBot(string $ma, string $donVi, ?string $phien): string
     {
+        if ($donVi === 'hoa-toc-tiktok' || self::laPhienHoaTocTiktok($phien)) {
+            return 'hoa-toc-tiktok';
+        }
+
         if (self::laPhienHoaToc($phien)) {
             return 'hoa-toc';
         }

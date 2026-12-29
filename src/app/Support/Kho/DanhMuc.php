@@ -25,6 +25,7 @@ class DanhMuc
         // Mã GHN trên sheet ĐƠN HÀNG bắt đầu bằng "GY" (cột MÃ2 = GY), ví dụ GYMNGRBB.
         'ghn' => ['ten' => 'GHN', 'kenh' => null, 'mau' => 'success', 'dinh_dang' => '/^(GHNVN[A-Z0-9]{7,15}|GY[A-Z0-9]{6,10})$/'],
         'hoa-toc' => ['ten' => 'Hoả tốc', 'kenh' => null, 'mau' => 'primary', 'dinh_dang' => null],
+        'hoa-toc-tiktok' => ['ten' => 'Hoả tốc TikTok', 'kenh' => 'TikTok', 'mau' => 'danger', 'dinh_dang' => null],
         'ngoai-san' => ['ten' => 'Đơn ngoài sàn', 'kenh' => 'Ngoài sàn', 'mau' => 'gray', 'dinh_dang' => null],
         'khac' => ['ten' => 'Chưa xác định', 'kenh' => null, 'mau' => 'gray', 'dinh_dang' => null],
     ];
